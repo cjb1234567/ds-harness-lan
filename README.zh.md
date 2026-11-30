@@ -6,7 +6,7 @@
 
 在 **插件管理 → 从 GitHub 安装**中填写仓库 **`cjb1234567/ds-harness-lan`**，待 tag 发布后选择 **`v0.5.23-lan.1`**。两台电脑安装相同修订版本后重启 Harness。这是 GitHub 安装源，不是 npm 包；本文不声称该版本已在 npm 发布。
 
-在 Host 的 LAN 设置中显式开启监听，选择可信 IPv4 网卡与端口（默认 `59090`），并设置足够强的私密共享 token；在另一台电脑填写 Host 的局域网 IP、端口及相同 token。配置细节见[双语 LAN 配置与安全说明](packages/plugin/README.md)。
+在 Host 的 LAN 设置中显式开启监听，选择可信 IPv4 网卡与端口（默认 `59090`），并设置足够强的私密共享 token；保存监听后生成连接 URL，在另一台电脑的 **连接 URL** 中粘贴即可导入或连接。仍支持手动填写 IP、端口及 token；该 URL 用于插件导入，不是浏览器网页。配置细节见[双语 LAN 配置与安全说明](packages/plugin/README.md)。
 
 **安全：**首次 descriptor/token 交换使用局域网明文 HTTP，Noise IK 只加密后续业务流量，不保护首次交换。仅在可信网络与防火墙内使用，禁止公网端口转发。终端以 Host 系统用户权限执行；LAN 监听默认关闭。
 

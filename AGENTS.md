@@ -1,5 +1,12 @@
 # Repository Guide for Agents
 
+## LAN connection URL continuation (2026-11-30)
+
+本次用户指定以此 fork 为开发基础，保留现有 LAN listener + token + Noise 及后端权限边界，不采用另外的全量 HTTP 反代原型。Host 的 LAN 设置可显式生成基于已保存监听配置的 `http://IP:port/#token=encodeURIComponent(token)` 连接 URL；wildcard 监听列出检测到的非回环 IPv4。客户端导入 URL 复用现有 `lan.settings.set` / onConnect；同一 IP/端口更新已有连接，不自动发起浏览器导航。该链接不是可浏览网页，fragment 仅减少误导航泄漏，仍是秘密凭据。复制失败支持选中手动复制；修改配置隐藏已生成链接。
+
+本机验证：共享包与 Plugin 顺序 build、Plugin check、六个 LAN 核心测试文件共 32 tests、GitHub bundle 校验及 diff whitespace 检查通过。Windows bundle 校验脚本的动态 import 改用 pathToFileURL。pnpm 提示根 pnpm.overrides 在当前 bundled pnpm 中被忽略，未修改包管理器配置。没有运行 Android 或全仓测试，没有真实跨电脑或明暗主题人工验收。本机已有同名 tgz 安装；install_bundle 返回 already-installed，未卸载旧包、未变更已安装代码或配置，运行界面仍为旧版本。源码变更未提交或推送。
+
+
 ## ApiProxy retirement (2026-10-25)
 
 Host 插件、随包 Remote 客户端和 Android 已移除 Harness `0.1.1-rc.2` ApiProxy 兼容。请使用提供官方 Typert Remote carrier 的 Host；仅提供 ApiProxy 或不支持能力发现的旧 Host 会被拒绝，不再降级。CodeX/ACP 保留独立数据面，Desktop 内存投影统一使用 Typert。本轮不改独立 VS Code Client 或独立 Remote Web 仓库。

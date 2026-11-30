@@ -30,7 +30,11 @@ loopback:
   ports: [] # Explicitly add only the preview ports you intend to expose.
 ```
 
-On the client, enter that Host's IP, port and shared token in the LAN connection UI.
+After saving and enabling the Host listener, click **Generate connection URLs** in its LAN settings. When listening on all interfaces, a separate URL is generated for each detected IPv4 interface; share the one on the network reachable by the other computer. The links use saved settings and are not a connectivity test.
+
+On the client, paste the complete URL into **Connection URL** and choose **Connect using URL** (or **Save connection URL** in the plugin configuration page, then select the saved Host). You can still enter the IP, port and shared token manually.
+
+The link format is `http://192.168.1.10:59090/#token=YOUR_ENCODED_TOKEN`. This is a plugin-import link, **not a browsable web page**; no custom URL protocol handler is installed. The token is encoded in the fragment so an accidental browser HTTP request does not send it, but the complete URL is still a credential. Tokens are saved in the local connection configuration, not in conversation messages. Copy only to a trusted person; if clipboard access is unavailable, select the URL field and copy manually. Hiding the URL does not revoke access: change and save the Host token to revoke it.
 Permit the selected port only on trusted LAN interfaces in the Host firewall; do not expose it using router forwarding or a public tunnel.
 The default bind address, if omitted, is `0.0.0.0`; choose a specific trusted interface where possible. The listening-address selector offers all IPv4 interfaces or a detected non-loopback IPv4 address; IPv6 and loopback addresses are not selectable. Saved addresses outside this list remain visible as disabled entries and are not automatically replaced.
 Enable/disable interactive terminals in the Host-local settings. Terminals run with the **actual Host OS user's privileges**, independently of Agent tool approvals.
@@ -53,6 +57,8 @@ This guide does not claim build, test or cross-device validation has passed.
 - 在插件管理中选择从 GitHub 安装，填写 `cjb1234567/ds-harness-lan`，待 tag 发布后选择 `v0.5.23-lan.1`；两端安装相同修订后重启 Harness。未发布时使用本地包，不声称 npm 已有此版本，也不发布 Android 客户端或宣称 Android LAN 支持。
 - 在两端已有的 Harness 中加载插件，用 Host 的局域网 **IP + 端口**直连，不依赖账号/中继服务；不提供独立 app 或 CLI 启动入口。
 - 插件总开关 `enabled` 与 LAN 开关分开；随包配置的总开关为 `true`，**`lan.enabled` 默认为 `false`，端口为 `59090`**。在 Host 本地显式开启 LAN、配置足够强的共享 token，再在客户端填写同一 IP、端口和 token。上方 YAML 为启用示例，不是默认开启声明。
+- 保存并启用服务端监听后，点击 **生成连接 URL**，把实际可达网卡的链接私下发给客户端。在客户端 **连接 URL** 中粘贴完整链接并点击 **通过 URL 连接**；插件配置页则先 **保存连接 URL**，再选择该主机。仍支持手动填写 IP、端口和 token。
+- URL 格式为 `http://192.168.1.10:59090/#token=编码后的令牌`，仅用于插件导入，**不是可浏览的网页**，不安装系统 URL 协议处理程序。fragment 可避免误用浏览器时把 token 发到 HTTP 请求，但完整链接仍是凭据；连接配置会在本机保存 token。剪贴板不可用时可选中输入框手动复制。隐藏链接不撤销权限，泄露后须更换并保存服务端 token。生成结果使用已保存配置，不代表网络连通性验证通过。
 - 使用可信局域网网卡和防火墙规则，不做公网端口转发；未指定 `bindAddress` 时默认为 `0.0.0.0`，建议绑定具体可信网卡 IP。本机监听地址只可选择所有 IPv4 网卡或检测到的非回环 IPv4 地址，不提供 IPv6 和仅本机可访问地址；列表之外的已保存地址保留为禁用项，不自动替换。
 - **共享 token + Noise IK 保护配对认证与业务加密，但首次 descriptor/token 交换经过明文 HTTP LAN，不具备 HTTPS 保护**。只在可信网络使用，不能声称业务加密可防护首次交换时的窃听或中间人攻击。token 泄露后应更换，不记录到日志或提交到仓库。
 - 保留 Harness、CodeX、ACP 工作区及会话等原有业务，实际可用性取决于 Host 后端。终端由 Host 本地 `terminal.enabled` 控制，以 **Host 实际系统用户权限**运行，独立于 Agent 工具审批。

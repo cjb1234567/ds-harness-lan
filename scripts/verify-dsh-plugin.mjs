@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -50,7 +50,7 @@ for (const file of ['client.github.js', 'client.js']) {
   assert.match(code, /plugins\.row\.config/)
   assert.match(code, /plugins\.bundle\.config/)
 }
-const entry = await import(join(root, 'index.js'))
+const entry = await import(pathToFileURL(join(root, 'index.js')).href)
 assert.equal(entry.name, manifest.name)
 assert.equal(typeof entry.apply, 'function')
 console.log(`Verified GitHub LAN bundle ${manifest.name}@${manifest.version}`)

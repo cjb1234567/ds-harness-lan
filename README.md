@@ -6,7 +6,7 @@
 
 In **Plugin management → Install from GitHub**, use repository **`cjb1234567/ds-harness-lan`** and select tag **`v0.5.23-lan.1`** after that tag is published. Install the same revision on both computers, then restart Harness. This is a GitHub installation source, not an npm package; no npm availability is claimed.
 
-On the Host, open the LAN settings, explicitly enable LAN listening, choose a trusted IPv4 interface and port (default `59090`), and set a strong private shared token. On the other computer, enter the Host's LAN IP, port and the same token. See the [bilingual LAN configuration and security guide](packages/plugin/README.md) for configuration details.
+On the Host, open the LAN settings, explicitly enable LAN listening, choose a trusted IPv4 interface and port (default `59090`), and set a strong private shared token. Save the listener, then generate a connection URL and paste it into **Connection URL** on the other computer. Manual IP, port and token entry remains available; the URL is for plugin import, not browser navigation. See the [bilingual LAN configuration and security guide](packages/plugin/README.md) for configuration details.
 
 **Security:** initial descriptor/token exchange uses plain HTTP on the LAN; Noise IK encrypts subsequent business traffic, not that initial exchange. Use only a trusted network and firewall, never public port forwarding. Terminals execute with the Host OS user's privileges. The LAN listener is disabled by default.
 

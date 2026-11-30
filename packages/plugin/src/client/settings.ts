@@ -1,5 +1,6 @@
 import type { LocalizedMessage, Translate } from '../client-locale.js'
 import { lanStyles } from './styles.js'
+import { formatLanConnectionUrl, parseLanConnectionUrl } from '../lan-url.js'
 import type { StatusFeed } from '../status-stream.js'
 import { messageOf } from './presentation.js'
 import type { ClientReact, PluginSettingsView, RemoteStatus } from './types.js'
@@ -186,6 +187,10 @@ export function createLanSettingsPanel(React: ClientReact) {
     const [port, setPort] = React.useState('')
     const [token, setToken] = React.useState('')
     const [listenerTokenVisible, setListenerTokenVisible] = React.useState(false)
+    const [connectionUrl, setConnectionUrl] = React.useState('')
+    const [shareUrls, setShareUrls] = React.useState<string[]>([])
+    const [copied, setCopied] = React.useState(false)
+    const invalidateShare = (): void => { setShareUrls([]); setCopied(false) }
     const load = async (): Promise<void> => {
       try { setView(await props.control<LanSettingsView>('lan.settings.get')); setError(undefined) }
       catch { setError(t('lanLoadFailed')) }
@@ -193,7 +198,7 @@ export function createLanSettingsPanel(React: ClientReact) {
     React.useEffect(() => { void load() }, [])
     const validPort = (value: string): boolean => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535
     const save = async (patch: Partial<LanSettingsView['config']>): Promise<boolean> => {
-      setBusy(true); setError(undefined); setNotice(false)
+      setBusy(true); setError(undefined); setNotice(false); invalidateShare()
       try {
         await props.control('lan.settings.set', patch)
         setView(await props.control<LanSettingsView>('lan.settings.get'))
@@ -220,6 +225,34 @@ export function createLanSettingsPanel(React: ClientReact) {
         if (connect) { try { await props.onConnect?.(entry.id) } catch (reason) { setError(messageOf(reason)) } }
       }
     }
+    const importUrl = async (connect: boolean): Promise<void> => {
+      if (view === undefined) return
+      let endpoint
+      try { endpoint = parseLanConnectionUrl(connectionUrl) }
+      catch { setError(t('lanInvalidUrl')); return }
+      const existing = view.config.hosts.find(item => item.host === endpoint.host && item.port === endpoint.port)
+      const entry: LanHost = { ...endpoint, id: existing?.id ?? crypto.randomUUID(), name: name.trim() || existing?.name || endpoint.host }
+      if (await save({ hosts: existing ? view.config.hosts.map(item => item.id === existing.id ? entry : item) : [...view.config.hosts, entry] })) {
+        setConnectionUrl('')
+        if (connect) { try { await props.onConnect?.(entry.id) } catch (reason) { setError(messageOf(reason)) } }
+      }
+    }
+    const generateUrls = async (): Promise<void> => {
+      if (view === undefined) return
+      setBusy(true); setError(undefined); invalidateShare()
+      try {
+        // Always fetch the committed Host settings, never advertise an unsaved token/port.
+        const saved = await props.control<LanSettingsView>('lan.settings.get')
+        if (!saved.config.enabled || !saved.config.accessToken) { setError(t('lanUrlNeedsListener')); return }
+        const addresses = saved.config.bindAddress === '0.0.0.0' || saved.config.bindAddress === '::'
+          ? (saved.interfaces ?? []).filter(item => !item.internal && item.family === 'IPv4').map(item => item.address)
+          : [saved.config.bindAddress]
+        const urls = [...new Set(addresses)].map(host => formatLanConnectionUrl({host, port: saved.config.port, accessToken: saved.config.accessToken}))
+        if (urls.length === 0) { setError(t('lanNoShareAddress')); return }
+        setShareUrls(urls)
+      } catch { setError(t('lanGenerateUrlFailed')) }
+      finally { setBusy(false) }
+    }
     const field = (label: string, value: string, change: (value: string) => void, type = 'text'): unknown => React.createElement('label', null,
       React.createElement('span', null, label), React.createElement('input', {
         type, value, disabled: busy || !view?.writable, autoComplete: 'off',
@@ -229,7 +262,7 @@ export function createLanSettingsPanel(React: ClientReact) {
       error === undefined ? React.createElement('span', { role: 'progressbar', 'aria-label': t('loadingSettings') }) : React.createElement('div', null,
         React.createElement('p', { role: 'alert' }, error), React.createElement('button', { type: 'button', onClick: () => void load() }, t('refreshRemoteShort'))))
     const config = view.config
-    const update = (patch: Partial<LanSettingsView['config']>): void => setView({ ...view, config: { ...config, ...patch } })
+    const update = (patch: Partial<LanSettingsView['config']>): void => { invalidateShare(); setView({ ...view, config: { ...config, ...patch } }) }
     const bindOptions: { address: string; label: string; disabled?: boolean }[] = [
       { address: '0.0.0.0', label: t('lanAllIpv4') },
       ...(view.interfaces ?? [])
@@ -242,6 +275,10 @@ export function createLanSettingsPanel(React: ClientReact) {
     return React.createElement('section', { className: 'dshLanSettings' },
       React.createElement('style', null, lanStyles),
       React.createElement('p', null, t('lanDirectHint')),
+      React.createElement('form', { onSubmit: (event: Event) => { event.preventDefault(); void importUrl(props.onConnect !== undefined) } },
+        field(t('lanConnectionUrl'), connectionUrl, setConnectionUrl, 'password'),
+        React.createElement('p', null, t('lanUrlHint')),
+        React.createElement('button', { type: 'submit', disabled: busy || !view.writable || !connectionUrl.trim() }, t(props.onConnect ? 'lanConnectUrl' : 'lanImportUrl'))),
       React.createElement('ul', null, config.hosts.map(entry => React.createElement('li', { className: 'dshLanRow', key: entry.id },
         React.createElement('span', null, React.createElement('strong', null, entry.name), ' · ', `${entry.host}:${entry.port}`),
         deleting === entry.id ? React.createElement('div', { className: 'dshLanActions' },
@@ -275,6 +312,18 @@ export function createLanSettingsPanel(React: ClientReact) {
           React.createElement('div', { className: 'dshLanActions' },
             React.createElement('button', { type: 'button', 'aria-pressed': listenerTokenVisible, onClick: () => setListenerTokenVisible(current => !current) }, t(listenerTokenVisible ? 'lanHideToken' : 'lanShowToken'))),
           React.createElement('p', null, t('lanListenerTokenHint')),
+          React.createElement('div', { className: 'dshLanActions' },
+            React.createElement('button', { type: 'button', disabled: busy || !view.writable, onClick: () => void generateUrls() }, t('lanGenerateUrl')),
+            shareUrls.length ? React.createElement('button', { type: 'button', onClick: invalidateShare }, t('lanHideUrls')) : null),
+          ...shareUrls.map(url => React.createElement('label', { key: url.slice(0, url.indexOf('#')) },
+            React.createElement('span', null, t('lanConnectionUrl')),
+            React.createElement('input', { readOnly: true, value: url, autoComplete: 'off', spellCheck: false, onFocus: (event: Event) => (event.target as HTMLInputElement).select() }),
+            React.createElement('button', { type: 'button', onClick: () => {
+              if (!navigator.clipboard?.writeText) { setError(t('lanCopyUrlFailed')); return }
+              void navigator.clipboard.writeText(url).then(() => setCopied(true), () => setError(t('lanCopyUrlFailed')))
+            } }, t('lanCopyUrl')))),
+          copied ? React.createElement('p', { role: 'status' }, t('lanUrlCopied')) : null,
+          shareUrls.length ? React.createElement('p', null, t('lanShareUrlWarning')) : null,
           React.createElement('button', { type: 'button', disabled: busy || !view.writable, onClick: () => {
             if (!validPort(String(config.port))) { setError(t('lanInvalidPort')); return }
             if (config.accessToken !== '' && config.accessToken.trim().length < 16) { setError(t('lanTokenTooShort')); return }
