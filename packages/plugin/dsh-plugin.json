@@ -2,7 +2,7 @@
   "$schema": "https://dsh.community/schemas/dsh-plugin-0.15.json",
   "id": "community.ds-harness-lan",
   "name": "ds-harness-lan",
-  "version": "0.5.23-lan.1",
+  "version": "0.5.23-lan.2",
   "manifestVersion": "0.15",
   "facets": {
     "host": {
