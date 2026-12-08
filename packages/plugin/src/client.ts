@@ -73,7 +73,7 @@ function controlRouteUnavailableStatus(): RemoteStatus {
     controlUnavailable: true,
     connected: false,
     transport: 'Disconnected',
-    remoteFeatures: { commandList: false, fileViewer: false, terminal: false, codex: false, pluginRoute: false, cursor: false, antigravity: false, pi: false, opencode: false },
+    remoteFeatures: { commandList: false, fileViewer: false, terminal: false, pluginRoute: false },
     hostAuthorizationAvailable: false,
   }
 }
@@ -185,11 +185,6 @@ window.__ModuleLoader__.load({
           const workspaceSnapshot = ctx.workspaces.list.getSnapshot()
           if (!workspacesReady(workspaceSnapshot)
             || !workspaceSnapshot.items.some(workspace => workspace.workspaceId === pending.workspaceId)) return
-          const sessionSnapshot = ctx.sessions.list.getSnapshot()
-          const isVirtualBackend = pending.backend === 'codex' || pending.backend === 'cursor' || pending.backend === 'antigravity' || pending.backend === 'pi' || pending.backend === 'opencode' || pending.backend === 'claude'
-          if (isVirtualBackend && pending.sessionId !== undefined
-            && sessionSnapshot.phase !== 'ready') return
-
           opening = true
           unsubscribeWorkspaces?.()
           unsubscribeSessions?.()
@@ -201,12 +196,7 @@ window.__ModuleLoader__.load({
           const connectWorkspace = (workspaceId: string): Promise<string> => navigation !== undefined
             ? navigation.connectWorkspace(workspaceId)
             : ctx.workspaces.connectWorkspace(workspaceId)
-          const open = isVirtualBackend && pending.sessionId !== undefined
-            ? sessionSnapshot.ids.includes(pending.sessionId)
-              ? Promise.resolve(pending.sessionId)
-              : connectWorkspace(pending.workspaceId)
-            : connectWorkspace(pending.workspaceId)
-          void open.then(async sessionId => {
+          void connectWorkspace(pending.workspaceId).then(async sessionId => {
             if (disposed) return
             // Harness <= 0.1.6 exposed `sessions.open()`. Harness 0.2 moved
             // main-view retention to the UI Workspace service, while the

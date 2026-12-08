@@ -1,17 +1,12 @@
 import type { ControlResult } from './control-result.js'
-import { AgentAcpClient, CodexRemoteClient } from '@dsh-remote/client-core'
 import type { PluginRouteCallResult } from '@dsh-remote/protocol'
 import type { RtcPeerConnectionFactory } from '@dsh-remote/webrtc'
-import type { AcpVirtualWorkspaceView } from './acp/virtual-harness.js'
-import { acpCwdWorkspaceId, AcpVirtualHarness, discoverAcpVirtualWorkspaces } from './acp/virtual-harness.js'
 import type { HarnessMode } from './harness-target.js'
 import { probeRemoteHostFeatures, remoteHostFeatures } from './client-capabilities.js'
-import { ClientCodexStreams } from './client-codex-streams.js'
 import { ClientConnection } from './client-connection.js'
 import { ClientReconnect } from './client-reconnect.js'
 import { ClientControl } from './client-control.js'
 import type {
-  CodexLoopbackStream,
   ConnectedRemote,
   ConnectionProgressState,
   HostAuthorizationControl,
@@ -21,25 +16,17 @@ import type {
   RemoteWorkspaceSelection,
   RemoteWorkspaceView,
 } from './client-runtime-contract.js'
-import { ClientModeError, HOST_AUTHORIZATION_ERRORS, record, shortId } from './client-runtime-contract.js'
+import { ClientModeError, HOST_AUTHORIZATION_ERRORS, shortId } from './client-runtime-contract.js'
 import {
   readRemoteWorkspaceBaseline,
-  remoteWorkspaceTitle,
   workspaceRecordId,
 } from './client-workspace-queries.js'
-import type { CodexVirtualWorkspaceView } from './codex/virtual-harness.js'
-import {
-  codexProjectWorkspaceId,
-  CodexVirtualHarness,
-  discoverCodexVirtualWorkspaces,
-} from './codex/virtual-harness.js'
 import type { ResolvedConfig } from './config.js'
 import type { HostWebServerLike } from './control-route.js'
 import { registerControlRoute } from './control-route.js'
 import type { RemoteFileViewerEndpoint } from './file-viewer-contract.js'
 import { harnessSessionGeneration } from './harness-version.js'
 import type { HostIdentity, IdentityStore } from './identity-store.js'
-import { uuidV7 } from './ids.js'
 import type { SafeLogger } from './logging.js'
 import { LoopbackPreview } from './loopback-preview.js'
 import { discoverLanDevices } from './lan-discovery.js'
@@ -76,20 +63,11 @@ export class ClientModeRuntime {
   }
   private readonly connection: ClientConnection
   private readonly control: ClientControl
-  private readonly codexStreamBridge: ClientCodexStreams
-
   private preview?: LoopbackPreview
   private identity?: HostIdentity
   private connected?: ConnectedRemote
   private pendingWorkspaceSelection?: RemoteWorkspaceSelection
-  private codexVirtual?: CodexVirtualHarness
-  private codexVirtualSelection?: { targetDeviceId: string; workspaceId: string }
-  private readonly codexOpenedSessions = new Map<string, string>()
-  private codexOpenGeneration = 0
-  private cursorVirtual?: AcpVirtualHarness
-  private acpVirtualBackend: 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude' = 'cursor'
   private readonly gatewaySwitch: TypertGatewaySwitch
-  private readonly codexStreams = new Map<string, CodexLoopbackStream>()
   private connectionProgress?: ConnectionProgressState
   private connectionProgressRun = 0
   private closed = false
@@ -142,32 +120,14 @@ export class ClientModeRuntime {
       set preview(value) { owner.preview = value },
       listRemoteDirectory: (...args) => owner.listRemoteDirectory(...args),
       listRemoteWorkspaces: (...args) => owner.listRemoteWorkspaces(...args),
-      listCodexWorkspaces: (...args) => owner.listCodexWorkspaces(...args),
       openRemoteWorkspace: (...args) => owner.openRemoteWorkspace(...args),
-      openCodexWorkspace: (...args) => owner.openCodexWorkspace(...args),
-      createCodexWorkspace: (...args) => owner.createCodexWorkspace(...args),
-      listCursorWorkspaces: (...args) => owner.listCursorWorkspaces(...args),
-      openCursorWorkspace: (...args) => owner.openCursorWorkspace(...args),
-      createCursorWorkspace: (...args) => owner.createCursorWorkspace(...args),
       consumeWorkspaceSelection: (...args) => owner.consumeWorkspaceSelection(...args),
       callRemoteFileViewer: (...args) => owner.callRemoteFileViewer(...args),
-      activeCodexRemote: (...args) => owner.codexStreamBridge.activeCodexRemote(...args),
-      requireLocalCodex: (...args) => owner.codexStreamBridge.requireLocalCodex(...args),
-      localCodexAvailable: (...args) => owner.codexStreamBridge.localCodexAvailable(...args),
       pluginRoute: (...args) => owner.pluginRoute(...args),
-      openCodexStream: (...args) => owner.codexStreamBridge.openCodexStream(...args),
-      nextCodexFrames: (...args) => owner.codexStreamBridge.nextCodexFrames(...args),
-      closeCodexStream: (...args) => owner.codexStreamBridge.closeCodexStream(...args),
       get host() { return owner.host },
       setHostAuthorization: (...args) => owner.setHostAuthorization(...args),
       setMode: (...args) => owner.setMode(...args),
     })
-    this.codexStreamBridge = new ClientCodexStreams({
-      activeRemote: (...args) => owner.activeRemote(...args),
-      get codexStreams() { return owner.codexStreams },
-      get host() { return owner.host },
-    })
-
     this.gatewaySwitch = new TypertGatewaySwitch(typertGateway)
   }
 
@@ -248,9 +208,6 @@ export class ClientModeRuntime {
       ...(this.pendingWorkspaceSelection === undefined
         ? {}
         : { workspaceSelection: { ...this.pendingWorkspaceSelection } }),
-      backend: this.cursorVirtual !== undefined
-        ? this.acpVirtualBackend
-        : this.codexVirtual === undefined ? 'harness' : 'codex',
       hostAuthorizationAvailable: this.config.lan !== undefined || this.host !== undefined,
       ...(this.host === undefined ? {} : { host: this.host.hostStatus() }),
     }
@@ -365,7 +322,6 @@ export class ClientModeRuntime {
   async clearClientAuthorization(): Promise<void> {
     if (this.config.lan !== undefined) throw new ClientModeError('LAN_ACCOUNT_UNAVAILABLE', 'Account authorization is unavailable in LAN mode. Configure LAN Host access locally.')
     const cleanup = this.leaveRemote()
-    this.codexOpenedSessions.clear()
     const results = await Promise.allSettled([cleanup, this.server.revokeCurrentDevice()])
     // Local identity rotation also completes when Server revocation fails.
     this.identity = await this.identities.reset(this.config.deviceName)
@@ -414,12 +370,8 @@ export class ClientModeRuntime {
     this.connected = next
     this.connection.clearConnectionProgress(next.progressRunId)
     this.pendingWorkspaceSelection = undefined
-    await this.closeCodexVirtual()
-    this.assertRemoteCurrent(next, signal)
-    await this.closeCursorVirtual()
     this.assertRemoteCurrent(next, signal)
     this.selectRemoteTarget(next)
-    await this.codexStreamBridge.closeCodexStreams(previous?.client)
     await previous?.client.close().catch(() => undefined)
     this.logger.info('Harness target switched', { mode: 'remote', targetDeviceId: shortId(next.target.deviceId) })
     return this.status()
@@ -442,46 +394,18 @@ export class ClientModeRuntime {
 
   /** Read-only Agent discovery owns a temporary carrier, never the UI selection. */
   async discoverToolWorkspaces(targetDeviceId: string, signal: AbortSignal): Promise<{
-    workspaces: Array<RemoteWorkspaceView & { backend: string }>
-    unavailable: Array<{ backend: string; code: string }>
+    workspaces: Array<RemoteWorkspaceView & { backend: 'harness' }>
+    unavailable: Array<{ backend: 'harness'; code: string }>
   }> {
     return this.withToolRemote(targetDeviceId, signal, async (remote, activeSignal) => {
-      const workspaces: Array<RemoteWorkspaceView & { backend: string }> = []
-      const unavailable: Array<{ backend: string; code: string }> = []
-      const read = async (backend: string, query: () => Promise<RemoteWorkspaceView[]>) => {
+      activeSignal.throwIfAborted()
+      try {
+        const rows = await readRemoteWorkspaceBaseline(new RemoteTypertGateway(remote.client), activeSignal)
+        return { workspaces: rows.map(row => ({ ...row, backend: 'harness' as const })), unavailable: [] }
+      } catch {
         activeSignal.throwIfAborted()
-        try {
-          for (const row of await query()) {
-            workspaces.push({ backend, workspaceId: row.workspaceId, path: row.path, title: row.title })
-          }
-        } catch {
-          activeSignal.throwIfAborted()
-          unavailable.push({ backend, code: 'BACKEND_UNAVAILABLE' })
-        }
+        return { workspaces: [], unavailable: [{ backend: 'harness', code: 'BACKEND_UNAVAILABLE' }] }
       }
-      if (remote.features.remoteGateway) {
-        await read('harness', () => readRemoteWorkspaceBaseline(new RemoteTypertGateway(remote.client), activeSignal))
-      }
-      if (remote.features.codex) {
-        await read('codex', () => discoverCodexVirtualWorkspaces(new CodexRemoteClient(remote.client), activeSignal))
-      }
-      for (const backend of ['cursor', 'antigravity', 'pi', 'opencode', 'claude'] as const) {
-        if (!remote.features[backend]) continue
-        // Use the existing ACP catalog RPC directly: optional UI discovery swallows
-        // backend errors, whereas a tool must distinguish unavailable from empty.
-        await read(backend, async () => {
-          const rows = await new AgentAcpClient(remote.client).call('dsh/workspaceList', { backend }, activeSignal)
-          if (!Array.isArray(rows)) throw new ClientModeError('INVALID_MESSAGE', 'Invalid workspace catalog.')
-          return rows.map(row => {
-            if (typeof row?.path !== 'string' || !row.path.trim()
-              || (row.title !== undefined && typeof row.title !== 'string')) {
-              throw new ClientModeError('INVALID_MESSAGE', 'Invalid workspace catalog row.')
-            }
-            return { workspaceId: acpCwdWorkspaceId(row.path, backend), path: row.path, title: row.title ?? remoteWorkspaceTitle(row.path) }
-          })
-        })
-      }
-      return { workspaces, unavailable }
     })
   }
 
@@ -530,10 +454,6 @@ export class ClientModeRuntime {
       ...(signal === undefined ? {} : { signal }),
     }) as { workspace: unknown; created: boolean }
     this.assertRemoteCurrent(remote, signal)
-    await this.closeCodexVirtual()
-    this.assertRemoteCurrent(remote, signal)
-    await this.closeCursorVirtual()
-    this.assertRemoteCurrent(remote, signal)
     this.selectRemoteTarget(remote)
     const workspaceId = workspaceRecordId(workspace.workspace)
     this.pendingWorkspaceSelection = { targetDeviceId: remote.target.deviceId, workspaceId }
@@ -541,206 +461,10 @@ export class ClientModeRuntime {
     return { ...this.status(), workspace }
   }
 
-  async listCodexWorkspaces(targetDeviceId: string, signal?: AbortSignal): Promise<CodexVirtualWorkspaceView[]> {
-    const remote = await this.ensureConnected(targetDeviceId, signal)
-    remote.features = await probeRemoteHostFeatures(remote.client, remote.clientVersion)
-    if (!remote.features.codex) {
-      throw new ClientModeError('FEATURE_NOT_SUPPORTED', 'The selected Host does not provide CodeX workspaces.')
-    }
-    return discoverCodexVirtualWorkspaces(new CodexRemoteClient(remote.client), signal)
-  }
-
-  async openCodexWorkspace(
-    targetDeviceId: string,
-    workspaceId: string,
-    signal?: AbortSignal,
-  ): Promise<Record<string, unknown>> {
-    const generation = ++this.codexOpenGeneration
-    const remote = await this.ensureConnected(targetDeviceId, signal, () => this.codexOpenGeneration === generation)
-    const assertCurrent = (): void => {
-      signal?.throwIfAborted()
-      if (this.closed || this.connected !== remote || this.codexOpenGeneration !== generation) {
-        throw new ClientModeError('CANCELLED', 'The CodeX workspace selection was superseded or disconnected.')
-      }
-    }
-    assertCurrent()
-    remote.features = await probeRemoteHostFeatures(remote.client, remote.clientVersion)
-    assertCurrent()
-    if (!remote.features.codex) {
-      throw new ClientModeError('FEATURE_NOT_SUPPORTED', 'The selected Host does not provide CodeX workspaces.')
-    }
-    this.assertLocalHarnessCarrierAvailable()
-    const virtual = CodexVirtualHarness.remote(remote.client, {
-      deviceId: remote.hostDeviceId ?? remote.target.deviceId,
-      name: remote.target.name,
-    }, harnessSessionGeneration(this.host?.localHarnessVersion?.()), new RemoteTypertGateway(remote.client))
-    try {
-      let workspace: CodexVirtualWorkspaceView
-      try {
-        workspace = await virtual.selectWorkspace(workspaceId, signal)
-      } catch {
-        assertCurrent()
-        throw new ClientModeError('WORKSPACE_NOT_FOUND', 'The selected CodeX workspace is no longer available.')
-      }
-      assertCurrent()
-      await this.closeCodexVirtual(false)
-      assertCurrent()
-      await this.closeCursorVirtual()
-      assertCurrent()
-      const selectionKey = JSON.stringify([remote.target.deviceId, workspaceId])
-      const preferredSessionId = await virtual.preferredSessionId(signal, this.codexOpenedSessions.get(selectionKey))
-      assertCurrent()
-      this.codexVirtual = virtual
-      this.codexVirtualSelection = { targetDeviceId: remote.target.deviceId, workspaceId }
-      this.selectCodexTarget(virtual, remote)
-      this.pendingWorkspaceSelection = {
-        targetDeviceId: remote.target.deviceId,
-        workspaceId,
-        backend: 'codex',
-        ...(preferredSessionId === undefined ? {} : { sessionId: preferredSessionId }),
-      }
-      this.logger.info('CodeX virtual workspace opened', { targetDeviceId: shortId(remote.target.deviceId) })
-      return { ...this.status(), workspace }
-    } catch (error) {
-      await virtual.close()
-      throw error
-    }
-  }
-
-  async createCodexWorkspace(
-    targetDeviceId: string,
-    path: string,
-    signal?: AbortSignal,
-  ): Promise<Record<string, unknown>> {
-    const trimmedPath = path.trim()
-    if (trimmedPath === '') throw new ClientModeError('INVALID_MESSAGE', 'A CodeX project directory is required.')
-    const remote = await this.ensureConnected(targetDeviceId, signal)
-    remote.features = await probeRemoteHostFeatures(remote.client, remote.clientVersion)
-    if (!remote.features.codex) {
-      throw new ClientModeError('FEATURE_NOT_SUPPORTED', 'The selected Host does not provide CodeX workspaces.')
-    }
-    this.assertLocalHarnessCarrierAvailable()
-    const result = record(await new CodexRemoteClient(remote.client).request('project/create', {
-      name: remoteWorkspaceTitle(trimmedPath),
-      roots: [{ path: trimmedPath }],
-      idempotencyKey: uuidV7(),
-    }, signal))
-    const project = record(result.project)
-    this.assertRemoteCurrent(remote, signal)
-    if (typeof project.id !== 'string' || project.id.length === 0) {
-      throw new ClientModeError('INVALID_MESSAGE', 'The Host returned an invalid CodeX project.')
-    }
-    return this.openCodexWorkspace(targetDeviceId, codexProjectWorkspaceId(project.id), signal)
-  }
-
-  async listCursorWorkspaces(targetDeviceId: string, signal?: AbortSignal, backend: 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude' = 'cursor'): Promise<AcpVirtualWorkspaceView[]> {
-    const remote = await this.ensureConnected(targetDeviceId, signal)
-    remote.features = await probeRemoteHostFeatures(remote.client, remote.clientVersion)
-    if (!remote.features[backend]) {
-      throw new ClientModeError('FEATURE_NOT_SUPPORTED', `The selected Host does not provide ${backend} workspaces.`)
-    }
-    if (this.cursorVirtual !== undefined && this.connected?.target.deviceId === targetDeviceId && this.acpVirtualBackend === backend) {
-      return this.cursorVirtual.workspaces()
-    }
-    const acpClient = new AgentAcpClient(remote.client)
-    const workspaces = await discoverAcpVirtualWorkspaces(acpClient, backend, signal)
-    return workspaces
-  }
-
-  async openCursorWorkspace(
-    targetDeviceId: string,
-    workspaceId: string,
-    signal?: AbortSignal,
-    backend: 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude' = 'cursor',
-  ): Promise<Record<string, unknown>> {
-    const remote = await this.ensureConnected(targetDeviceId, signal)
-    remote.features = await probeRemoteHostFeatures(remote.client, remote.clientVersion)
-    if (!remote.features[backend]) {
-      throw new ClientModeError('FEATURE_NOT_SUPPORTED', `The selected Host does not provide ${backend} workspaces.`)
-    }
-    this.assertLocalHarnessCarrierAvailable()
-    const virtual = AcpVirtualHarness.remote(remote.client, {
-      deviceId: remote.hostDeviceId ?? remote.target.deviceId,
-      name: remote.target.name,
-    }, backend, remote.features.acpModelLoadsSession ? ['agent.acp.antigravity.model-load.v1'] : [], new RemoteTypertGateway(remote.client))
-    let workspace: AcpVirtualWorkspaceView
-    try {
-      try {
-        workspace = await virtual.selectWorkspace(workspaceId)
-      } catch {
-        this.assertRemoteCurrent(remote, signal)
-        throw new ClientModeError('WORKSPACE_NOT_FOUND', `The selected ${backend} workspace is no longer available.`)
-      }
-      this.assertRemoteCurrent(remote, signal)
-      await this.closeCodexVirtual()
-      this.assertRemoteCurrent(remote, signal)
-      await this.closeCursorVirtual()
-      this.assertRemoteCurrent(remote, signal)
-      const preferredSessionId = await virtual.preferredSessionId()
-      this.assertRemoteCurrent(remote, signal)
-      this.cursorVirtual = virtual
-      this.acpVirtualBackend = backend
-      this.selectCursorTarget(virtual, remote)
-      this.pendingWorkspaceSelection = {
-        targetDeviceId: remote.target.deviceId,
-        workspaceId: workspace.workspaceId,
-        backend,
-        ...(preferredSessionId === undefined ? {} : { sessionId: preferredSessionId }),
-      }
-    } catch (error) {
-      await virtual.close()
-      throw error
-    }
-    this.logger.info(`${backend} virtual workspace opened`, { targetDeviceId: shortId(remote.target.deviceId) })
-    return { ...this.status(), workspace }
-  }
-
-  async createCursorWorkspace(
-    targetDeviceId: string,
-    path: string,
-    signal?: AbortSignal,
-    backend: 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude' = 'cursor',
-  ): Promise<Record<string, unknown>> {
-    const trimmedPath = path.trim()
-    if (trimmedPath === '') throw new ClientModeError('INVALID_MESSAGE', `A ${backend} project directory is required.`)
-    const remote = await this.ensureConnected(targetDeviceId, signal)
-    remote.features = await probeRemoteHostFeatures(remote.client, remote.clientVersion)
-    if (!remote.features[backend]) {
-      throw new ClientModeError('FEATURE_NOT_SUPPORTED', `The selected Host does not provide ${backend} workspaces.`)
-    }
-    this.assertLocalHarnessCarrierAvailable()
-    const virtual = AcpVirtualHarness.remote(remote.client, {
-      deviceId: remote.hostDeviceId ?? remote.target.deviceId,
-      name: remote.target.name,
-    }, backend, remote.features.acpModelLoadsSession ? ['agent.acp.antigravity.model-load.v1'] : [], new RemoteTypertGateway(remote.client))
-    try {
-      const workspace = await virtual.selectOrCreateWorkspace(trimmedPath)
-      this.assertRemoteCurrent(remote, signal)
-      await this.closeCodexVirtual()
-      this.assertRemoteCurrent(remote, signal)
-      await this.closeCursorVirtual()
-      this.assertRemoteCurrent(remote, signal)
-      this.cursorVirtual = virtual
-      this.acpVirtualBackend = backend
-      this.selectCursorTarget(virtual, remote)
-      this.pendingWorkspaceSelection = {
-        targetDeviceId: remote.target.deviceId,
-        workspaceId: workspace.workspaceId,
-        backend,
-      }
-      this.logger.info(`${backend} virtual workspace created`, { targetDeviceId: shortId(remote.target.deviceId) })
-      return { ...this.status(), workspace }
-    } catch (error) {
-      await virtual.close()
-      throw error
-    }
-  }
-
   private consumeWorkspaceSelection(selection: RemoteWorkspaceSelection): Record<string, unknown> {
     const pending = this.pendingWorkspaceSelection
     if (pending?.targetDeviceId === selection.targetDeviceId
-      && pending.workspaceId === selection.workspaceId
-      && (pending.backend ?? 'harness') === (selection.backend ?? 'harness')) {
+      && pending.workspaceId === selection.workspaceId) {
       this.pendingWorkspaceSelection = undefined
     }
     return this.status()
@@ -770,10 +494,7 @@ export class ClientModeRuntime {
     // Detach authority synchronously. Closing the carrier also releases pending
     // stream RPCs; one failed stream/preview must never skip carrier cleanup.
     const results = await Promise.allSettled([
-      this.closeCodexVirtual(),
-      this.closeCursorVirtual(),
       this.closePreview(),
-      this.codexStreamBridge.closeCodexStreams(previous?.client),
       previous?.client.close(),
     ])
     const failure = results.find(result => result.status === 'rejected')
@@ -826,45 +547,6 @@ export class ClientModeRuntime {
     )
   }
 
-  private selectCodexTarget(virtual: CodexVirtualHarness, remote: ConnectedRemote): void {
-    this.recoverable = undefined
-    const target = { deviceId: remote.target.deviceId, name: remote.target.name }
-    this.gatewaySwitch.selectRemote(virtual, undefined, target)
-  }
-
-  private async closeCodexVirtual(invalidatePending = true): Promise<void> {
-    if (invalidatePending) this.codexOpenGeneration += 1
-    const virtual = this.codexVirtual
-    const selection = this.codexVirtualSelection
-    this.codexVirtual = undefined
-    this.codexVirtualSelection = undefined
-    // Keep only navigation IDs in memory, scoped to the Host and Workspace.
-    // Capture before the first await: transport close clears `connected` first.
-    if (selection !== undefined && virtual !== undefined) {
-      for (const [workspaceId, sessionId] of virtual.openedSessions) {
-        const key = JSON.stringify([selection.targetDeviceId, workspaceId])
-        this.codexOpenedSessions.delete(key)
-        this.codexOpenedSessions.set(key, sessionId)
-        if (this.codexOpenedSessions.size > 64) {
-          this.codexOpenedSessions.delete(this.codexOpenedSessions.keys().next().value!)
-        }
-      }
-    }
-    await virtual?.close()
-  }
-
-  private async closeCursorVirtual(): Promise<void> {
-    const virtual = this.cursorVirtual
-    this.cursorVirtual = undefined
-    await virtual?.close()
-  }
-
-  private selectCursorTarget(virtual: AcpVirtualHarness, remote: ConnectedRemote): void {
-    this.recoverable = undefined
-    const target = { deviceId: remote.target.deviceId, name: remote.target.name }
-    this.gatewaySwitch.selectRemote(virtual, undefined, target)
-  }
-
   private assertRemoteCompatible(remote: ConnectedRemote): void {
     const localRemoteGateway = this.gatewaySwitch.supportsCarrier()
     const localSessionGeneration = harnessSessionGeneration(this.host?.localHarnessVersion?.())
@@ -878,14 +560,6 @@ export class ClientModeRuntime {
     throw new ClientModeError(
       'HARNESS_VERSION_INCOMPATIBLE',
       'Both this Client and the selected Host must provide a compatible Harness Typert Remote Gateway transport.',
-    )
-  }
-
-  private assertLocalHarnessCarrierAvailable(): void {
-    if (this.gatewaySwitch.supportsCarrier()) return
-    throw new ClientModeError(
-      'HARNESS_VERSION_INCOMPATIBLE',
-      'This Client does not provide a compatible Harness carrier for the selected remote workspace.',
     )
   }
 
@@ -950,13 +624,8 @@ export class ClientModeRuntime {
     this.connectionProgress = undefined
     this.pendingWorkspaceSelection = undefined
     this.gatewaySwitch.disconnectRemote()
-    const cleanup = Promise.allSettled([
-      this.closePreview(), this.closeCodexVirtual(), this.closeCursorVirtual(),
-      this.codexStreamBridge.closeCodexStreams(remote.client), remote.client.close(),
-    ])
+    const cleanup = Promise.allSettled([this.closePreview(), remote.client.close()])
     this.logger.warn('remote Harness transport closed', { targetDeviceId: shortId(remote.target.deviceId) })
-    // CodeX/ACP have separate virtual workspace lifetimes; never replace them
-    // with Harness authority after a disconnect.
     if (!recover || this.closed) return
     this.reconnect.start(async signal => {
       await cleanup

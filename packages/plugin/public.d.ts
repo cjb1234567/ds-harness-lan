@@ -25,10 +25,6 @@ export interface Config {
     maxDelayMs?: number
     jitter?: number
   }
-  codex?: {
-    enabled?: boolean
-    binary?: string
-  }
 }
 
 export declare const name: 'ds-harness-lan'

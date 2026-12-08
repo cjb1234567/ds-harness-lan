@@ -1,59 +1,59 @@
-import { ChatImageView } from '../../ui/chat-image'
 import {
-  ArrowUp,
-  Bot,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  Code2,
-  ListTree,
-  RefreshCw,
-  ShieldAlert,
-  Sparkles,
-  Terminal,
-  User,
-  X,
+ArrowUp,
+Bot,
+Check,
+ChevronDown,
+ChevronRight,
+ChevronUp,
+Code2,
+ListTree,
+RefreshCw,
+ShieldAlert,
+Sparkles,
+Terminal,
+User,
+X,
 } from 'lucide-react-native'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo,useEffect,useMemo,useRef,useState } from 'react'
 import {
-  AccessibilityInfo,
-  Alert,
-  Animated,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
+AccessibilityInfo,
+Alert,
+Animated,
+Pressable,
+ScrollView,
+Text,
+TextInput,
+useWindowDimensions,
+View,
 } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
+import Svg,{ Path } from 'react-native-svg'
 import { strings as zhCN } from '../../locales/i18n'
-import { foldHistory, hasVisibleMessageText } from '../../state/event-reducer'
-import { readToolHistoryDetail, useAppStore } from '../../state/store'
+import type { BotObject } from '../../services/bot-catalog'
+import { hasVisibleMessageText } from '../../state/event-reducer'
+import { useAppStore } from '../../state/store'
 import type { UiArtifact } from '../../state/ui-artifacts'
 import type {
-  ApprovalActivity,
-  ChatImage,
-  ChatItem,
-  ChatMessage,
-  QuestionActivity,
-  ToolActivity,
-  ToolDisplayDetail,
+ApprovalActivity,
+ChatImage,
+ChatItem,
+ChatMessage,
+QuestionActivity,
+ToolActivity,
+ToolDisplayDetail,
 } from '../../types'
-import { Button, IconButton } from '../../ui/components'
-import { FISH_LOGO_PATH, FISH_LOGO_VIEWBOX } from '../../ui/fish-logo'
-import { NativeMarkdown, useMarkdownLink } from '../../ui/markdown'
+import { ChatImageView } from '../../ui/chat-image'
+import { Button,IconButton } from '../../ui/components'
 import { PresentedFileCard } from '../../ui/file-card'
+import { FISH_LOGO_PATH,FISH_LOGO_VIEWBOX } from '../../ui/fish-logo'
+import { NativeMarkdown,useMarkdownLink } from '../../ui/markdown'
 import { useTheme } from '../../ui/theme-context'
 import { useThemedStyles } from '../../ui/use-themed-styles'
 import { parseBotReplies } from '../bot/replies'
 import { BotReplies } from '../bot/reply-view'
-import type { BotObject } from '../../services/bot-catalog'
-import type { ProcessActivity, ProcessSegment } from '../chat-process'
-import { completedProcessTitle, processDetail, processSegments, toolActivity, toolDisplayName } from '../chat-process'
-import { MessageActions } from '../message-actions'
+import type { ProcessActivity,ProcessSegment } from '../chat-process'
+import { completedProcessTitle,processDetail,processSegments,toolActivity,toolDisplayName } from '../chat-process'
 import { IntelligentUiCard } from '../intelligent-ui-card'
+import { MessageActions } from '../message-actions'
 import { createStyles } from './styles'
 
 /** Only activity ranges fold; completing a turn must never hide spoken replies. */
@@ -70,10 +70,7 @@ export const ChatProcessGroup = memo(function ChatProcessGroup({ items, artifact
   const styles = useThemedStyles(createStyles)
   const backend = useAppStore(state => state.selectedSession?.backend)
   const last = items.at(-1)
-  const codexClosed = backend === 'codex' && !items.some(isActiveChatItem)
-    && last?.kind === 'message' && last.role === 'assistant'
   const end = items.find(item => item.turnEnd !== undefined)?.turnEnd
-    ?? (codexClosed ? { reason: 'completed' as const, time: 0 } : undefined)
   const segments = useMemo(() => processSegments(items).flatMap((segment):
     (ProcessSegment | { kind: 'botReplies'; key: string; rows: BotObject[]; groupRelay: boolean })[] => {
     if (segment.kind === 'response') return [segment]
@@ -372,32 +369,14 @@ function ReasoningDisclosure({ item }: { item: ChatMessage }) {
 }
 
 function ToolRow({ item: original, compact }: { item: ToolActivity; compact: boolean }) {
-  const [loaded, setLoaded] = useState<ToolActivity>()
-  const [loadingDetail, setLoadingDetail] = useState(false)
-  const [detailError, setDetailError] = useState<string>()
-  const detailAbort = useRef<AbortController | undefined>(undefined)
-  const item = loaded ?? original
-  useEffect(() => {setLoaded(undefined); setLoadingDetail(false); setDetailError(undefined); return () => detailAbort.current?.abort()}, [original.remoteDetail?.detailId])
-  const loadDetail = async () => {
-    if (loadingDetail || loaded !== undefined || original.remoteDetail === undefined) return
-    const controller = new AbortController(); detailAbort.current = controller
-    setLoadingDetail(true); setDetailError(undefined)
-    try {
-      const record = await readToolHistoryDetail(original.remoteDetail, controller.signal) as {event: import('../../types').NativeSessionEvent; view?: import('../../types').HistoryEntry['view']}
-      if (controller.signal.aborted) return
-      const full = foldHistory([record], original.sessionId).find(row => row.kind === 'tool' && row.id === original.id)
-      if (full?.kind !== 'tool') throw new Error(zhCN.comfort.toolInvalid)
-      setLoaded({...original, ...full, callDetail: original.callDetail, remoteDetail: undefined})
-    } catch (error) {if (!controller.signal.aborted) setDetailError(error instanceof Error ? error.message : zhCN.comfort.toolUnavailable)}
-    finally {if (!controller.signal.aborted) setLoadingDetail(false)}
-  }
+  const item = original
   const { colors } = useTheme()
   const styles = useThemedStyles(createStyles)
   const [expanded, setExpanded] = useState(false)
   const stateText = item.state === 'running' ? zhCN.status.running : item.state === 'failed' ? zhCN.chat.failed : zhCN.chat.completed
   const detail = processDetail(item)
   const name = toolDisplayName(item)
-  const hasDetail = !compact && (item.callDetail !== undefined || item.resultDetail !== undefined || item.remoteDetail !== undefined)
+  const hasDetail = !compact && (item.callDetail !== undefined || item.resultDetail !== undefined)
   return (
     <View style={[styles.toolCard, expanded && styles.toolCardExpanded]}>
       <Pressable
@@ -405,7 +384,7 @@ function ToolRow({ item: original, compact }: { item: ToolActivity; compact: boo
         accessibilityLabel={hasDetail ? (expanded ? zhCN.chat.toolCollapse(name) : zhCN.chat.toolExpand(name)) : undefined}
         accessibilityState={hasDetail ? { expanded } : undefined}
         disabled={!hasDetail}
-        onPress={() => {if (!expanded) void loadDetail(); setExpanded(value => !value)}}
+        onPress={() => {setExpanded(value => !value)}}
         style={({ pressed }) => [styles.toolRow, pressed && hasDetail && styles.toolRowPressed]}
       >
         <View style={styles.toolIcon}>{/command|bash|shell|命令|终端/i.test(item.toolName)
@@ -423,8 +402,6 @@ function ToolRow({ item: original, compact }: { item: ToolActivity; compact: boo
       {item.images !== undefined && item.images.length > 0 && <ChatImages images={item.images} tool />}
       {expanded && hasDetail && (
         <View style={styles.toolDetails}>
-          {loadingDetail && <Text>{zhCN.comfort.toolLoading}</Text>}
-          {detailError !== undefined && <Pressable accessibilityRole="button" onPress={() => void loadDetail()}><Text>{detailError} · {zhCN.common.retry}</Text></Pressable>}
           {item.callDetail !== undefined && <ToolDetailView label={zhCN.chat.toolCall} detail={item.callDetail} />}
           {item.resultDetail !== undefined && <ToolDetailView label={zhCN.chat.toolResult} detail={item.resultDetail} />}
         </View>

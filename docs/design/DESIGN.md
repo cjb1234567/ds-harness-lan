@@ -1,5 +1,7 @@
 # DSH Remote 界面设计系统
 
+> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+
 更新时间：2026-10-27；以下描述当前源码与交互规则，不代表真机可访问性验收。
 
 ## 1. 设计来源
@@ -7,7 +9,6 @@
 Android token 以 [theme.ts](../../apps/android/src/ui/theme.ts)为准，主题切换由
 [theme-context.tsx](../../apps/android/src/ui/theme-context.tsx)管理，导航以 [App.tsx](../../apps/android/App.tsx)为准。
 Desktop 复用 Harness 官方 Workspace / Session / Conversation UI；Remote 只增加账号、Host/工作区选择、设置和 Header。
-CodeX / ACP 在内存中投影到同一原生 UI，不增加独立会话页面或持久化展示数据库。
 
 ## 2. 主题与颜色
 
@@ -99,15 +100,15 @@ spacing：4、8、12、16、20、24、32、40 dp；radius：8、12、16 dp 和 p
 
 输入栏 `+` 提供附件与工具访问入口；「快捷提示词」在 `+` 旁单独展示，打开后可选择发送、管理和编辑。
 Files / Terminal 从「工具访问」选择；轨迹同时有标题栏入口。`/` 命令和 `@` 上下文菜单沿用 Host 支持的语义。
-文字/图片发送根据当前后端与 capability 限制；Cursor 仅文字，AGY 图片必须遵守其大小、数量和缓存提示。
-未知模型显示沿用 Host 设置；AGY 选择模型/effort 待 Host 确认，历史回复不因后续切换而改标。
+文字/图片发送遵循官方 Harness capability 与大小、数量限制。
+未知模型显示沿用 Host 设置；模型/effort 变更等待 Host 确认，历史回复不因后续切换而改标。
 
 会话离线显示文字状态和恢复动作，禁止向无输入权终端或无效会话继续提交操作。
 Agent 单次审批、会话权限策略选择、终端输入权是不同交互，不能混为一个开关。
 
 ## 6. Files 与 Terminal
 
-当前工具按 Harness / CodeX / ACP 的会话 scope 和 capability 接入；CodeX 工具不再属于禁止项。
+当前工具仅按官方 Harness 会话 scope 和 capability 接入。
 不支持某 endpoint 的 Host/后端显示明确错误，不将工具操作转到另一后端。
 
 Files：目录优先、显示当前路径，刷新与层级返回位于面板 Header；文本等宽、可选择、分页只读。
@@ -128,8 +129,7 @@ Remote 模态框展示账号授权、Host、后端分组、实际就绪状态和
 Header 显示远端 Host、传输路径、加密说明、退出和「预览服务」。本机 preview URL 不作为 Android / Remote Web 地址。
 
 详细 Remote 设置中，终端开关切换即保存；端口输入右侧「保存访问设置」只提交 loopback 白名单。
-Agent 后端统一列表展示 CodeX / Cursor / AGY，命令可发现不等于已登录或就绪；检测失败关闭后端，检测恢复后由用户开启。
-配置保存热更新对应后端，不需要重启整个 DSH。访问设置仅 Host 本地可编辑。
+访问设置仅 Host 本地可编辑。
 
 ## 8. 状态、文案与验证
 
@@ -142,7 +142,6 @@ Agent 后端统一列表展示 CodeX / Cursor / AGY，命令可发现不等于�
 
 移动端不再持久化对话正文预览，也不提供清理历史缓存入口。草稿、收藏、阅读位置与最近访问仍加密保存，旧版正文预览在恢复本机状态时移除。
 
-
 ### Android Bot 模式（2026-10-22）
 
 主机工作区标题栏「＋」左侧为 Bot 入口，Bot 模式右上角三点菜单左侧为工作区切换图标，首页三点按钮复用首页操作菜单（设备、设置、关于、检查更新），新建 Bot / 群聊通过对应分区旁的「＋」进入。标题居中，主机标题点击打开设备信息，不承担模式切换。Bot 模式使用独立的原生
@@ -152,7 +151,6 @@ Harness 历史、流式内容与审批，DS Bot 问答/交互卡片用原生控�
 其他主机数据。记忆、连接器等 Host 本地管理边界不变。源码实现不等于真机/跨设备验收。
 
 Bot 控件统一复用 App Button/IconButton、ModalSurface 与 theme token：主提交用 primary，拒绝用 secondary、取消与历史加载用 quiet；危险操作使用分隔后的红色图标行。BotChoice 统一模型、成员、问答和卡片的单/多选样式与 checked/disabled 语义；弹层统一标题、关闭入口和内容间距。样式随浅色/深色主题切换。
-
 
 ### DS Bot 0.2.1 cards (2026-10-24)
 

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { createRpcRequest } from '@dsh-remote/protocol'
 import { compactHistory } from '../src/compact-history.js'
 import { RpcRouter } from '../src/rpc-router.js'
-import { CodexPeerBridge } from '../src/codex/peer-bridge.js'
 
 const output = 'sensitive tool output '.repeat(4000)
 const page = () => ({ cursor: 91, throughSeq: 91, hasMore: true, activeTurnId: 'turn-2', records: [
@@ -31,23 +30,7 @@ describe('compact history recovery contract', () => {
     expect(hiddenError.data.message.content.at(-1)).toMatchObject({ toolCallId: 'other-tool', isError: true })
   })
 
-  it('isolates authenticated peer modes and restores complete responses when disabled', async () => {
-    const source = page(), call = vi.fn(async () => source)
-    const domain = { call, detachPeer: vi.fn(async () => undefined) }
-    const a = new CodexPeerBridge(domain as never, { connectionId: 'a' } as never, async () => undefined)
-    const b = new CodexPeerBridge(domain as never, { connectionId: 'b' } as never, async () => undefined)
-    const router = new RpcRouter(128, undefined, undefined, undefined, undefined, a)
-    const request = { method: 'dsh/sessionHistory', params: { threadId: 'thread' } }
-    expect(await router.handle(createRpcRequest('remote.history.configure', { compact: true }))).toMatchObject({ type: 'rpc.response' })
-    expect(await a.call(request)).toEqual(compactHistory(source))
-    expect(await b.call(request)).toEqual(source)
-    await router.handle(createRpcRequest('remote.history.configure', { compact: false }))
-    expect(await a.call(request)).toEqual(source)
-    expect(await router.handle(createRpcRequest('remote.history.configure', { compact: 'yes' }))).toMatchObject({ type: 'rpc.error' })
-    expect(a.compactHistoryEnabled).toBe(false)
-    expect(await a.call({ method: 'thread/read', params: { threadId: 'thread' } })).toEqual(source)
-    await a.closeAll(); await b.closeAll()
-  })
+
 })
 
 it('compacts Harness snapshots and older pages while forwarding live events unchanged', async () => {

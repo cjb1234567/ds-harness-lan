@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH LAN",
-    "description": "Connect directly by LAN IP address and port, retaining Harness, CodeX and ACP workspace access, sessions, tools, files, terminals and authorized previews over Noise-encrypted business channels."
+    "description": "Connect directly by LAN IP address and port, providing native Harness workspace access, sessions, tools, files, terminals and authorized previews over Noise-encrypted business channels."
   }
 }

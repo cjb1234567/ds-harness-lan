@@ -1,5 +1,7 @@
 # DSH Remote 设计文档
 
+> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+
 核对日期：2026-10-27；这是设计快照，不代表当前版本已发布或完成新增运行时验收。
 
 本目录描述当前产品和实现边界。运行方式见[根 README](../../README.md)，线协议以
@@ -16,8 +18,6 @@
 | [Plugin 功能设计](plugin/functional-design.md) | 生命周期、数据面、allowlist、工具与恢复 |
 | [共享基础](shared-foundation.md) | 身份、授权、加密、传输和共享包职责 |
 | [协议 Schema 对齐](protocol-schema-alignment.md) | schema、fixtures、版本与验证边界 |
-| [CodeX 内存展示投影](codex-session-history-projection-prompt.md) | App Server authority、原生 UI 载体与生命周期 |
-| [OpenCode 原生归档](acp-session-archive.md) | 直接调用原生 HTTP API、能力协商、跨连接目录同步及并发边界；不含恢复 |
 
 [原始需求提示词](../archive/vibe-coding.md)已归档，只用于追溯需求；当前设计不以原始提示词作为实现依据。
 
@@ -36,28 +36,26 @@
 | 领域 | Host 接入 | Client 展示 | 边界 |
 | --- | --- | --- | --- |
 | Harness | 官方 Typert Remote Gateway（rc.2 ApiProxy 已移除） | Desktop 原生 UI、Android / VS Code Client | 原生会话契约，固定 endpoint allowlist |
-| CodeX | stdio App Server，`codex.app.*` | Desktop 内存载体、Android 内存投影 | 不写 DSH 存储；Project / Thread authority |
-| Cursor / AGY / Pi / OpenCode / Claude | ACP gateway，`agent.acp.*` | 浏览器可用的 Desktop 内存载体、Android 投影 | 独立后端 capability、工作区 ID 与会话归属 |
 
-当前兼容范围见[兼容说明](../compatibility.zh.md)：开发基线 `0.2.1-rc.1`，保留 `0.2.0-rc.2` / rc.1，并接纳后续 `0.2.2` RC 版本。Host / Android legacy ApiProxy 实现已移除。Client 按加密 capability 与 `workspaceTypes.available` 判断协议支持及实际就绪；未来版本范围接纳不代表 runtime 已验收。
+当前兼容范围见[兼容说明](../compatibility.zh.md)：开发基线 `0.2.1-rc.1`，保留 `0.2.0-rc.2` / rc.1，并接纳后续 `0.2.2` RC 版本。Host / Android legacy ApiProxy 实现已移除。Client 按加密 capability 判断官方 Harness carrier 支持及实际就绪；未来版本范围接纳不代表 runtime 已验收。
 
 ## 主路径
 
 1. Host 通过账号密码、GitHub/知乎授权或主机匹配码加入账号；实际授权方式取决于 Server 支持。
 2. Client 使用同一账号获得独立身份和设备凭据；Server membership 与 Host 本地 pinned trust 同时成立。
 3. Client 固定 Host identity，经 Noise IK 建立加密业务通道。
-4. 选择可用后端和工作区，再进入会话；既有 Harness 工作区和 CodeX Project 均可在 Remote 入口选择。
+4. 选择原生 Harness 工作区，再进入会话。
 5. Prompt、stream、审批和会话工具进入对应领域的固定 allowlist；退出或断线清理旧句柄，恢复时重新读取历史。
 
 ## 访问与配置
 
-- 文件树和预览只读；Harness 使用官方 `workspaceFiles` / `officeToPdf` 或 dsh-file-viewer provider，CodeX / ACP 使用 Host 验证过的会话根和受限工具载体。
+- 文件树和预览只读；Harness 使用官方 `workspaceFiles` / `officeToPdf` 或 dsh-file-viewer provider。
 - 原生终端默认开启，可在 Host 本地关闭；按设备固定归属、按连接校验输入权，断线不重放输入。
 - `loopback.ports` 默认空；仅允许 Host 出站访问 `127.0.0.1` 的明确白名单端口。Desktop 的预览代理只监听本机。
-- Remote 不得修改插件自身终端、loopback 或后端访问设置。后端开关热更新对应进程和 capability，ACP 初始化不阻塞 Harness Remote。
-- AGY 图片缓存仅写专用私有 tmp；独立 `workspace.upload.v1` 允许向 Host 验证的当前会话工作区根上传文件，不接受 Client 自报路径。官方 `workspace/create` 可创建缺失的 Harness 工作区目录；CodeX Project 仍只注册已有目录。具体边界见[协议](../protocol.md)。
+- Remote 不得修改插件自身终端、loopback 或 LAN 访问设置。
+- 独立 `workspace.upload.v1` 允许向 Host 验证的当前会话工作区根上传文件，不接受 Client 自报路径。官方 `workspace/create` 可创建缺失的 Harness 工作区目录。具体边界见[协议](../protocol.md)。
 
 ## 验证边界
 
-已有 Harness / CodeX Desktop、Android 主链路和 WebRTC 互操作验证；后续新增工具、模型选择、AGY 加密跨设备链路、Windows、原生 APK、长连接及复杂 HMR 需按 TODO 单独验收。
+已有上游 Harness 主链路记录不等于本 LAN 分支跨电脑验收；原生工具、Windows、长连接及复杂 HMR 需按 TODO 单独验收。
 本次文档同步不增加运行时验收记录。

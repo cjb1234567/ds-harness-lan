@@ -19,7 +19,6 @@ import { HostPluginRuntime } from './service.js'
 import { ClientServerApi } from './server-api.js'
 import { ServerCredentialStore } from './server-credentials.js'
 import type { TypertGatewayLike } from './typert-gateway-contract.js'
-import { subprocessTerminalSpawner, type HostSubprocessLike } from './codex-workspace-bridge.js'
 import { TypertGatewaySwitch } from './typert-gateway-switch.js'
 import type { FileViewerHostServiceLike } from './file-viewer-bridge.js'
 import { createPluginRouteDispatcher, type PluginRouteConnectionLike } from './plugin-route-dispatcher.js'
@@ -223,10 +222,6 @@ async function activate(
       }
     }
   }
-  // The Host `subprocess` service owns PTY allocation, containment, and process
-  // termination for remote terminals. Profiles without it fall back to the plain
-  // pipe spawner inside the bridge.
-  const subprocess = ctx.get('subprocess', false) as HostSubprocessLike | undefined
   const createRuntimes = (config: ResolvedConfig) => {
     const hostIdentities = new IdentityStore({
       directory: config.serverUrl === undefined
@@ -239,7 +234,6 @@ async function activate(
       logger,
       localTypertGateway,
       () => ctx.get('fileViewerHost') as FileViewerHostServiceLike | undefined,
-      subprocess === undefined ? undefined : subprocessTerminalSpawner(subprocess),
       peer => createPluginRouteDispatcher(
         () => ctx.get('connection') as PluginRouteConnectionLike | undefined,
         () => (ctx.get('webServer') as DshWebServerPortLike | undefined)?.port,
@@ -488,14 +482,6 @@ export { ClientSecureTransport } from './client-secure-transport.js'
 export { HARNESS_REMOTE_ALLOWLIST, HarnessRemoteBridge } from './harness-remote-bridge.js'
 export { RemoteTypertGateway } from './remote-typert-gateway.js'
 export { RemoteFileViewerBridge } from './file-viewer-bridge.js'
-export { CodexRemoteDomain } from './codex/domain.js'
-export { CodexPeerBridge } from './codex/peer-bridge.js'
-export { CodexAppServerClient, CodexAppServerError } from './codex/app-server.js'
-export { CODEX_APP_ALLOWLIST } from './codex/method-policy.js'
-export { AcpRemoteGateway } from './acp/gateway.js'
-export { AcpPeerBridge } from './acp/peer-bridge.js'
-export { CursorAcpClient, CursorAcpError } from './acp/adapters/cursor-process.js'
-export { ACP_METHOD_ALLOWLIST } from './acp/method-policy.js'
 export { createRemoteFileContentProvider } from './remote-file-content-provider.js'
 export { TypertGatewaySwitch } from './typert-gateway-switch.js'
 export { runCli } from './cli.js'
@@ -509,5 +495,3 @@ export type {
   TypertRpcResult,
 } from './typert-gateway-contract.js'
 export type { AuthenticatedPeerChannel } from './types.js'
-export { AcpGateway } from './acp.js'
-export type { AcpBackendAdapter } from './acp.js'

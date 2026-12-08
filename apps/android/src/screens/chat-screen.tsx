@@ -1,150 +1,149 @@
-import { ChatImageProvider } from '../ui/chat-image'
-import { isSubagentSession } from '../lib/session-kind'
 import * as DocumentPicker from 'expo-document-picker'
 import { File } from 'expo-file-system'
-import * as ImagePicker from 'expo-image-picker'
-import { AnimatedEllipsis } from '../ui/animated-ellipsis'
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  Camera,
-  ChevronDown,
-  ChevronRight,
-  CircleStop,
-  FileText,
-  Folder,
-  Images,
-  Layers,
-  ListTree,
-  Menu,
-  MessageSquare,
-  Plus,
-  RefreshCw,
-  ShieldAlert,
-  Sparkles,
-  Terminal,
-  Users,
-  X,
-} from 'lucide-react-native'
-import {
-  type StagedFile,
-  documentImageReadBudget,
-  readDocumentImageBase64,
-  formatUploadedFilesPrompt,
-  formatFileBytes,
-  isTextFile,
-  isValidUtf8Text,
-  MAX_SINGLE_FILE_BYTES,
-  MAX_TOTAL_FILES_BYTES,
-} from './chat-files'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Alert,
-  BackHandler,
-  FlatList,
-  Image,
-  Keyboard,
-  Modal,
-  PanResponder,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
 import * as Haptics from 'expo-haptics'
-import { shouldConfirmSwipeRightOpen, shouldStartSwipeRightToOpen } from '../lib/gesture-swipe-rules'
+import * as ImagePicker from 'expo-image-picker'
+import {
+ArrowDown,
+ArrowLeft,
+ArrowUp,
+Camera,
+ChevronDown,
+ChevronRight,
+CircleStop,
+FileText,
+Folder,
+Images,
+Layers,
+ListTree,
+Menu,
+MessageSquare,
+Plus,
+RefreshCw,
+ShieldAlert,
+Sparkles,
+Terminal,
+Users,
+X,
+} from 'lucide-react-native'
+import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
+import type { LayoutChangeEvent,NativeScrollEvent,NativeSyntheticEvent } from 'react-native'
+import {
+AccessibilityInfo,
+ActivityIndicator,
+Alert,
+BackHandler,
+FlatList,
+Image,
+Keyboard,
+Modal,
+PanResponder,
+Pressable,
+ScrollView,
+StyleSheet,
+Text,
+TextInput,
+View,
+} from 'react-native'
 import Svg,{ Path } from 'react-native-svg'
+import { shouldConfirmSwipeRightOpen,shouldStartSwipeRightToOpen } from '../lib/gesture-swipe-rules'
+import { isSubagentSession } from '../lib/session-kind'
+import { workspaceStableKey } from '../lib/workspace-key'
 import { strings as zhCN } from '../locales/i18n'
 import { sessionPermissions } from '../services/session-permissions'
 import type { SkillEntry } from '../services/session-tools'
 import type { CustomPrompt } from '../services/storage'
-import { BUILT_IN_PROMPTS, loadCustomPrompts, saveCustomPrompts } from '../services/storage'
+import { BUILT_IN_PROMPTS,loadCustomPrompts,saveCustomPrompts } from '../services/storage'
 import { hasVisibleMessageText } from '../state/event-reducer'
 import type { ChatSection } from '../state/message-helpers'
 import {
-  chatSections,
-  computeStreamingSignature,
-  inboxQueuedItems,
-  inboxRpcIds,
-  LATEST_EDGE_PX,
-  mergeReplyReasoning,
+chatSections,
+computeStreamingSignature,
+inboxQueuedItems,
+inboxRpcIds,
+LATEST_EDGE_PX
 } from '../state/message-helpers'
-import { chatImageConnectionGeneration, requireSessionTools, sessionChatImageLoader, useAppStore } from '../state/store'
-import { placeUiArtifacts, projectUiArtifacts, type UiArtifact } from '../state/ui-artifacts'
+import { chatImageConnectionGeneration,requireSessionTools,sessionChatImageLoader,useAppStore } from '../state/store'
+import { placeUiArtifacts,projectUiArtifacts,type UiArtifact } from '../state/ui-artifacts'
 import type {
-  ChatItem,
-  ModelCatalogModel,
-  ModelProviderGroup,
-  PermissionSelect,
-  PromptImage,
-  TeamMemberSnapshot,
-  TeamTaskSnapshot,
-  WorkspaceView,
+ChatItem,
+ModelCatalogModel,
+ModelProviderGroup,
+PermissionSelect,
+PromptImage,
+TeamMemberSnapshot,
+TeamTaskSnapshot,
+WorkspaceView,
 } from '../types'
-import { BlurHeaderFrame, IconButton, TopBar } from '../ui/components'
-import { FISH_LOGO_PATH, FISH_LOGO_VIEWBOX } from '../ui/fish-logo'
+import { AnimatedEllipsis } from '../ui/animated-ellipsis'
+import { ChatImageProvider } from '../ui/chat-image'
+import { BlurHeaderFrame,IconButton,TopBar } from '../ui/components'
+import { FISH_LOGO_PATH,FISH_LOGO_VIEWBOX } from '../ui/fish-logo'
 import { KeyboardInset } from '../ui/keyboard-inset'
-import { markdownFilePath, MarkdownLinkProvider } from '../ui/markdown'
-import type { MentionGroup, MentionItem, MentionType } from '../ui/mention-popover'
+import { markdownFilePath,MarkdownLinkProvider } from '../ui/markdown'
+import type { MentionGroup,MentionItem,MentionType } from '../ui/mention-popover'
 import {
-  detectMention,
-  fileMentionText,
-  filterByQuery,
-  maskPersonalPath,
-  MentionPopover,
-  sessionMentionText,
-  splitDraftSegments,
+detectMention,
+fileMentionText,
+filterByQuery,
+maskPersonalPath,
+MentionPopover,
+sessionMentionText,
+splitDraftSegments,
 } from '../ui/mention-popover'
 import { OfficialMenuIcons } from '../ui/official-menu-icons'
 import { useResponsiveLayout } from '../ui/responsive'
 import { spacing } from '../ui/theme'
 import { useTheme } from '../ui/theme-context'
 import { useThemedStyles } from '../ui/use-themed-styles'
-import { promptImageFromAsset, promptImageFromBase64, sessionImageLimits, validatePromptImages } from './chat-images'
-import { ChatTrajectory } from './chat-trajectory'
+import { AutomationTasksModal } from './automation-tasks-modal'
 import { ChatErrorBoundary } from './chat-error-boundary'
-import { ChildAgentPanel, TeamAgentPanel } from './chat/agents'
 import {
-  ChatImages,
-  ChatItemView,
-  ChatProcessGroup,
-  isActiveChatItem,
-  QueueDock,
-  ReplyStatusDots,
-  WelcomeMessage,
+documentImageReadBudget,
+formatFileBytes,
+formatUploadedFilesPrompt,
+isTextFile,
+isValidUtf8Text,
+MAX_SINGLE_FILE_BYTES,
+MAX_TOTAL_FILES_BYTES,
+readDocumentImageBase64,
+type StagedFile,
+} from './chat-files'
+import { promptImageFromAsset,promptImageFromBase64,sessionImageLimits,validatePromptImages } from './chat-images'
+import { ChatTrajectory } from './chat-trajectory'
+import { ChildAgentPanel,TeamAgentPanel } from './chat/agents'
+import {
+ChatImages,
+ChatItemView,
+ChatProcessGroup,
+isActiveChatItem,
+QueueDock,
+ReplyStatusDots,
+WelcomeMessage,
 } from './chat/messages'
-import { ModalSurface, usePickerListMaxHeight } from './chat/modal'
+import { ModalSurface,usePickerListMaxHeight } from './chat/modal'
 import {
-  agentPresetName,
-  builtinPresetName,
-  ModelPicker,
-  ModePicker,
-  permissionDisplayName,
-  PermissionPicker,
-  PromptEditor,
-  PromptsManager,
-  PromptsPicker,
-  ToolAccessPicker,
-  WorkspacePicker,
+agentPresetName,
+builtinPresetName,
+ModelPicker,
+ModePicker,
+permissionDisplayName,
+PermissionPicker,
+PromptEditor,
+PromptsManager,
+PromptsPicker,
+ToolAccessPicker,
+WorkspacePicker,
 } from './chat/pickers'
-import { relativeTime, sessionTitle } from './chat/presentation'
+import { relativeTime,sessionTitle } from './chat/presentation'
+import { SessionInfo } from './chat/session-info'
 import { createStyles } from './chat/styles'
 import { useLiveSessionStatus } from './device-screens'
-import { SessionInfo } from './chat/session-info'
-import { workspaceStableKey } from '../lib/workspace-key'
 import { HostSessionsDrawer } from './host-sessions-drawer'
-import { AutomationTasksModal } from './automation-tasks-modal'
 import { PluginsModal } from './plugins-modal'
 import { resolveSessionDisplayTitle } from './session-title'
 import { SessionToolsPanel } from './session-tools-panel'
 
-import { browseScope, browseKey, useBrowseMemory, updateBrowseEntry } from '../services/browse-memory'
+import { browseKey,browseScope,updateBrowseEntry,useBrowseMemory } from '../services/browse-memory'
 const EMPTY_IMAGES: PromptImage[] = []
 const EMPTY_CHAT_ITEMS: ChatItem[] = []
 const EMPTY_UI_ARTIFACTS: UiArtifact[] = []
@@ -174,7 +173,7 @@ function sameArtifacts(a: readonly UiArtifact[], b: readonly UiArtifact[]): bool
 /** Soft hint threshold; the composer accepts longer input instead of silently truncating. */
 const LONG_DRAFT_HINT = 12_000
 
-/** Hard cap mirroring the largest backend prompt budget (ACP/CodeX 256 KiB). */
+/** Hard cap for the mobile native Harness prompt composer. */
 const LONG_DRAFT_MAX = 256_000
 
 export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspaces }: { onBack: () => void; onOpenDevices: () => void; onNewSession?: () => void; onOpenWorkspaces?: (focusWorkspaceKey?: string) => void }) {
@@ -186,7 +185,6 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
   const hostPlatform = useAppStore(state => state.selectedDevice?.platform)
   const messages = useAppStore(state => session === undefined ? EMPTY_CHAT_ITEMS : state.messages[session.sessionId] ?? EMPTY_CHAT_ITEMS)
   const busy = useAppStore(state => state.busyAction)
-  const codexReadySessionId = useAppStore(state => state.codexReadySessionId)
   const connection = useAppStore(state => state.connection)
   const imageGeneration = chatImageConnectionGeneration()
   const imageLoader = useMemo(() => session === undefined || connection.phase !== 'connected'
@@ -294,7 +292,7 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
     setPermissionOptions(undefined)
     setPermissionError(undefined)
     setPermissionLoading(false)
-    if (session === undefined || session.backend === 'codex' || connection.phase !== 'connected') return
+    if (session === undefined || connection.phase !== 'connected') return
     const projected = sessionPermissions(session)
     if (projected === undefined || projected.options.length > 0) return
     const controller = new AbortController()
@@ -328,7 +326,7 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
   }, [connection.phase, customPrompts])
   // The mode (agent-preset) roster is deployment-level; fetch it once per connection.
   useEffect(() => {
-    if (connection.phase !== 'connected' || session?.backend === 'codex') return
+    if (connection.phase !== 'connected') return
     if (useAppStore.getState().agentPresetOptions !== undefined) return
     void loadAgentPresets()
   }, [connection.phase, session?.sessionId, session?.backend, loadAgentPresets])
@@ -345,7 +343,7 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
   useEffect(() => {
     const sessionId = session?.sessionId
     if (mentionType === null || sessionId === undefined) return
-    if (session?.backend === 'codex' || session?.backend === 'claude' || connection.phase !== 'connected') return
+    if (connection.phase !== 'connected') return
     if (mentionType === 'command' && skillCatalog === undefined && skillRequestedRef.current !== sessionId) {
       skillRequestedRef.current = sessionId
       void Promise.resolve().then(() => requireSessionTools().listSkills(sessionId))
@@ -393,7 +391,7 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
   /** Mirrors the floating jump button so scroll events only re-render on a crossing. */
   const awayFromLatestRef = useRef(false)
   const [awayFromLatest, setAwayFromLatest] = useState(false)
-  const visibleMessages = useMemo(() => (session?.backend === 'codex' ? mergeReplyReasoning(messages) : messages).filter(item =>
+  const visibleMessages = useMemo(() => (messages).filter(item =>
     item.kind !== 'message' || (item.role !== 'system' && !item.context && item.sendState !== 'queued'
       && (
       hasVisibleMessageText(item.text)
@@ -908,7 +906,7 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
     onPress: () => insertMentionText(`/${row.name} `),
   })), [skillCatalog])
   // 「@」菜单：对话 / 文件 两组，均支持模糊检索。
-  const sessionItems: MentionItem[] = useMemo(() => sessions.filter(item => item.sessionId !== session?.sessionId && item.backend !== 'codex')
+  const sessionItems: MentionItem[] = useMemo(() => sessions.filter(item => item.sessionId !== session?.sessionId)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map(item => {
       const title = resolveSessionDisplayTitle(item) ?? item.title ?? item.sessionId
@@ -934,7 +932,7 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
   }), [workspaceFileRefs])
 
   const openFileLink = useCallback((href: string) => {
-    if (session?.backend === 'claude') return
+
     const path = markdownFilePath(href)
     if (path === undefined) return
     setFileLinkPath(path)
@@ -1093,7 +1091,6 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
   }
 
   const canAttachImages = sessionImageLimits(session) !== undefined
-    || session.backend === 'antigravity' || session.backend === 'cursor' || session.backend === 'codex'
 
   const pickFiles = async () => {
     const targetSessionId = session.sessionId
@@ -1308,7 +1305,6 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
   const connectionRetrying = reconnectingSession || connection.phase === 'connecting' || connection.phase === 'reconnecting'
   const connected = connection.phase === 'connected' && !reconnectingSession
   const sendReady = connected && !busy?.startsWith('session:')
-    && (session?.backend !== 'codex' || codexReadySessionId === session.sessionId)
   const hasActiveChatItem = visibleMessages.some(isActiveChatItem)
   const canStop = connected && (busy === 'send-message' || busy === 'stop-session' || session.running || hasActiveChatItem)
   const stopping = busy === 'stop-session'
@@ -1463,8 +1459,8 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
     const apply = () => void selectPermission(preset)
     if (preset === 'danger-full-access') {
       Alert.alert(
-        session.backend === 'codex' ? zhCN.chat.codexFullAccessTitle : zhCN.chat.fullAccessTitle,
-        session.backend === 'codex' ? zhCN.chat.codexFullAccessBody : zhCN.chat.fullAccessBody,
+        zhCN.chat.fullAccessTitle,
+        zhCN.chat.fullAccessBody,
         [
           { text: zhCN.common.cancel, style: 'cancel' },
           { text: zhCN.chat.enable, style: 'destructive', onPress: apply },
@@ -1710,7 +1706,6 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
         )}
       </>}</ChatErrorBoundary>}</BlurHeaderFrame>
 
-
       {mentionType !== null && (
         <Pressable
           style={styles.mentionBackdrop}
@@ -1765,12 +1760,12 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
         {replyActive && (
           <View
             accessible
-            accessibilityLabel={stopping ? zhCN.chat.stopping : session.backend === 'codex' ? zhCN.chat.codexGenerating : session.backend === 'cursor' ? zhCN.chat.cursorGenerating : session.backend === 'claude' ? zhCN.chat.claudeGenerating : session.backend === 'opencode' ? zhCN.chat.opencodeGenerating : session.backend === 'pi' ? zhCN.chat.piGenerating : session.backend === 'antigravity' ? zhCN.chat.antigravityGenerating : zhCN.chat.generating}
+            accessibilityLabel={stopping ? zhCN.chat.stopping : zhCN.chat.generating}
             accessibilityLiveRegion="polite"
             style={styles.replyStatus}
           >
             <Svg width={18} height={18} viewBox={`0 0 ${FISH_LOGO_VIEWBOX.width} ${FISH_LOGO_VIEWBOX.height}`} accessible={false}><Path d={FISH_LOGO_PATH} fill={colors.accent} /></Svg>
-            <Text style={styles.replyStatusText}>{stopping ? zhCN.chat.stopping : session.backend === 'codex' ? zhCN.chat.codexGenerating : session.backend === 'cursor' ? zhCN.chat.cursorGenerating : session.backend === 'claude' ? zhCN.chat.claudeGenerating : session.backend === 'opencode' ? zhCN.chat.opencodeGenerating : session.backend === 'pi' ? zhCN.chat.piGenerating : session.backend === 'antigravity' ? zhCN.chat.antigravityGenerating : zhCN.chat.generating}</Text>
+            <Text style={styles.replyStatusText}>{stopping ? zhCN.chat.stopping : zhCN.chat.generating}</Text>
             {!stopping && <ReplyStatusDots />}
           </View>
         )}
@@ -1783,25 +1778,13 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
             {/* Native attributed text keeps references blue without an opaque Android value layer. */}
             <TextInput
               ref={composerInputRef}
-              accessibilityLabel={session.backend === 'codex'
-                ? zhCN.chat.codexMessageLabel
-                : session.backend === 'cursor'
-                  ? zhCN.chat.cursorMessageLabel
-                  : session.backend === 'claude' ? zhCN.chat.claudeMessageLabel : session.backend === 'opencode' ? zhCN.chat.opencodeMessageLabel : session.backend === 'pi' ? zhCN.chat.piMessageLabel : session.backend === 'antigravity'
-                    ? zhCN.chat.antigravityMessageLabel
-                    : zhCN.chat.messageLabel}
+              accessibilityLabel={zhCN.chat.messageLabel}
               style={[styles.composerInput, compactComposer && { maxHeight: composerInputMaxHeight }]}
               onChangeText={onChangeText}
               onSelectionChange={onSelectionChange}
 
               selection={selection}
-              placeholder={session.backend === 'codex'
-                ? zhCN.chat.codexPlaceholder
-                : session.backend === 'cursor'
-                  ? zhCN.chat.cursorPlaceholder
-                  : session.backend === 'claude' ? zhCN.chat.claudePlaceholder : session.backend === 'opencode' ? zhCN.chat.opencodePlaceholder : session.backend === 'pi' ? zhCN.chat.piPlaceholder : session.backend === 'antigravity'
-                    ? zhCN.chat.antigravityPlaceholder
-                    : zhCN.chat.placeholder}
+              placeholder={zhCN.chat.placeholder}
               placeholderTextColor={colors.muted}
               multiline
               editable={connected && !permissionSelecting}
@@ -1895,13 +1878,7 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
             composer is visible; keep the privacy note for roomier windows. */}
         {!compactComposer && (
           <Text style={styles.composerHint}>
-            {session.backend === 'codex'
-              ? zhCN.chat.codexPolicyHint
-              : session.backend === 'cursor'
-                ? zhCN.chat.cursorPolicyHint
-                : session.backend === 'claude' ? zhCN.chat.claudePolicyHint : session.backend === 'opencode' ? zhCN.chat.opencodePolicyHint : session.backend === 'pi' ? zhCN.chat.piPolicyHint : session.backend === 'antigravity'
-                  ? zhCN.chat.antigravityPolicyHint
-                  : zhCN.chat.policyHint}
+            {zhCN.chat.policyHint}
           </Text>
         )}
         </View>
@@ -1969,7 +1946,7 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
                 <ChevronRight size={16} color={colors.muted} />
               </View>
             </Pressable>
-            {session.backend !== 'codex' && session.backend !== 'cursor' && session.backend !== 'antigravity' && session.backend !== 'pi' && session.backend !== 'opencode' && session.backend !== 'claude' && (
+            {(
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={zhCN.chat.selectMode}
@@ -1988,7 +1965,7 @@ export function ChatScreen({ onBack, onOpenDevices, onNewSession, onOpenWorkspac
                 </View>
               </Pressable>
             )}
-            {connected && session.backend !== 'claude' && (
+            {connected && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={zhCN.chat.toolAccess}

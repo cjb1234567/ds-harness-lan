@@ -1,11 +1,13 @@
 # DSH Remote 文档
 
+> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+
 ## 当前仓库边界
 
 本仓库只实现以下内容：
 
 - DeepSeek Harness Plugin（常驻 Host + 本地 Remote 工作区入口，无用户可见的 Client 模式）
-- Android Client（账号授权 + Adaptive transport + Typert Remote 数据面 + 可选 Codex Remote）
+- Android Client（上游应用；原生 Harness Typert Remote 数据面，不属于本 LAN 分支发布范围）
 - VS Code Client（账号授权 + Host 信任固定 + rc.2 ApiProxy / v0.1.2 Typert Remote 会话/Prompt）
 - Browser Chrome/Edge MV3 入口（独立设备凭据、在线 Host 列表、打开 Remote Web）
 - `protocol`、`crypto`、`webrtc`、`client-core` 等共享包
@@ -29,9 +31,6 @@
 - [隐私说明](PRIVACY.md)：说明数据处理与隐私边界。
 - [插件安装指南](installation.zh.md)（[English](installation.md)）：已有 Harness 插件安装、Desktop 插件管理、profile 选择与插件卸载。
 - [dsh-TUI Remote 使用指南](dsh-tui.md)：介绍 dsh-TUI profile 安装、`/remote` 命令、扫码登录、状态查询、Typert carrier 兼容与排障。
-- [Codex Remote 技术说明](codex-remote.md)：说明 Codex 工作区展示、数据边界、配置、安全限制和当前验证状态。
-- [Agent 工作区接入指南](acp-integration.md)：启用 Cursor / AGY / Pi / OpenCode / Claude / Codex，以及新增 ACP adapter 的接入点。
-- [ACP Remote / Agent adapters](acp-remote.md)：说明 Agent ACP gateway、后端 adapter、allowlist 与配置。
 - [端到端加密](end-to-end-encryption.md)：解释 Noise IK、设备身份固定、密钥生命周期、Server 可见元数据、重放保护与安全边界。
 - [网络与传输](network.md)：解释出站连接、Control/Data plane、LAN/P2P/TURN/Relay 选路、NAT、降级、断线恢复与当前验证状态。
 - [版本兼容说明](compatibility.zh.md)（[English](compatibility.md)）：记录 Plugin 与各版本 DeepSeek Harness 的 carrier、Session 和 Desktop 兼容范围。
@@ -47,7 +46,6 @@
 - **项目介绍与快速开始**：默认入口为[English README](../README.md)，中文版见[中文 README](../README.zh.md)。
 - **在 dsh-TUI 中使用 Remote**：先读[dsh-TUI Remote 使用指南](dsh-tui.md)，再按需查看[插件包说明](../packages/plugin/README.md)。
 - **安装或使用其他 Plugin 入口**：先读[根 README](../README.md)，再读[插件包说明](../packages/plugin/README.md)。
-- **了解 Codex Remote 的实现边界**：先读[Codex Remote 技术说明](codex-remote.md)，需要实现级字段时再查[协议](protocol.md)。
 - **了解安全与网络边界**：先读[端到端加密](end-to-end-encryption.md)和[网络与传输](network.md)，需要实现级字段时再查[协议](protocol.md)。
 - **实现或审查 Plugin**：读[功能设计](design/plugin/functional-design.md)和[Host 接入指南](plugin-integration.md)。
 - **实现外部 Server**：以[协议](protocol.md)为线协议权威，再参考[Server 设计](server.md)。

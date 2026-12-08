@@ -18,22 +18,13 @@ export function createRemotePluginOptions(React: ClientReact) {
     const [remoteToolsEnabled, setRemoteToolsEnabled] = React.useState(true)
     const [loaded, setLoaded] = React.useState(false)
     const [writable, setWritable] = React.useState(false)
-    const [busy, setBusy] = React.useState(false)
     const [terminalEnabled, setTerminalEnabled] = React.useState(false)
     const [terminalBusy, setTerminalBusy] = React.useState(false)
-    const [acpBackends, setAcpBackends] = React.useState<Array<{ id: string; enabled: boolean }>>([])
-    const [acpAvailability, setAcpAvailability] = React.useState<Record<string, boolean>>({})
-    const [acpChecking, setAcpChecking] = React.useState<Record<string, boolean>>({})
-    const [acpCheckResults, setAcpCheckResults] = React.useState<Record<string, boolean | undefined>>({})
     const [notice, setNotice] = React.useState<LocalizedMessage | undefined>(undefined)
     const [error, setError] = React.useState<string | undefined>(undefined)
-    const [settingsView, setSettingsView] = React.useState<PluginSettingsView | undefined>(undefined)
     const applyView = (view: PluginSettingsView): void => {
-      setSettingsView(view)
       setTerminalEnabled(view.config.terminal?.enabled ?? true)
       setRemoteToolsEnabled(view.config.remoteTools?.enabled ?? true)
-      setAcpBackends((view.config.acp?.backends ?? []).map(item => ({ id: item.id, enabled: item.enabled !== false })))
-      setAcpAvailability(view.acpAvailability ?? {})
       setWritable(view.writable)
       setLoaded(true)
     }
@@ -75,75 +66,19 @@ export function createRemotePluginOptions(React: ClientReact) {
       finally { setRemoteToolsBusy(false) }
     }
 
-    const checkAcp = async (backend: string): Promise<void> => {
-      if (acpChecking[backend]) return
-      setAcpChecking(current => ({ ...current, [backend]: true }))
-      setAcpCheckResults(current => ({ ...current, [backend]: undefined }))
-      setError(undefined)
-      try {
-        const view = await props.control<PluginSettingsView>('settings.get')
-        applyView(view)
-        const available = view.acpAvailability?.[backend] === true
-        if (!available && view.writable && view.config.acp?.backends?.some(item => item.id === backend && item.enabled !== false)) {
-          applyView(await props.control<PluginSettingsView>('settings.acp.set', { backend, enabled: false }))
-        }
-        setAcpCheckResults(current => ({ ...current, [backend]: available }))
-        setNotice({ key: available ? 'acpAvailable' : 'acpUnavailable' })
-        window.setTimeout(() => setAcpCheckResults(current => ({ ...current, [backend]: undefined })), 5_000)
-      } catch (reason) {
-        setError(messageOf(reason))
-      } finally {
-        setAcpChecking(current => ({ ...current, [backend]: false }))
-      }
-    }
-
-    const removeAcp = async (backend: string): Promise<void> => {
-      setBusy(true)
-      setError(undefined)
-      try {
-        const view = await props.control<PluginSettingsView>('settings.acp.remove', { id: backend })
-        applyView(view)
-      } catch (reason) {
-        setError(messageOf(reason))
-      } finally {
-        setBusy(false)
-      }
-    }
-
     const developmentSetting = React.createElement('section', { className: 'dshRemoteDevelopmentSettings' },
       React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
         React.createElement('div', null, React.createElement('strong', null, t('terminalRemote')),
           React.createElement('p', null, t('terminalRemoteHint'))),
         React.createElement('input', {
           type: 'checkbox', role: 'switch', checked: terminalEnabled,
-          disabled: busy || terminalBusy || !writable, 'aria-label': t('terminalRemote'),
+          disabled: terminalBusy || !writable, 'aria-label': t('terminalRemote'),
           onChange: (event: Event) => void setTerminalRemote((event.target as HTMLInputElement).checked)
         })),
       React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
         React.createElement('div', null, React.createElement('strong', null, t('remoteTools')), React.createElement('p', null, t('remoteToolsHint'))),
         React.createElement('input', { type: 'checkbox', role: 'switch', checked: remoteToolsEnabled, disabled: remoteToolsBusy || !writable, 'aria-label': t('remoteTools'), onChange: (event: Event) => { const enabled = (event.target as HTMLInputElement).checked; setRemoteToolsEnabled(enabled); void setRemoteTools(enabled) } })),
       )
-
-    const acpSetting = React.createElement('details', { className: 'dshRemoteAuthorizationSetting dshRemoteAcpSetting' },
-      React.createElement('summary', null,
-        React.createElement('div', { className: 'dshRemoteAcpSummaryText' },
-          React.createElement('strong', null, t('agentBackends')),
-          React.createElement('p', null, t('acpHint'), React.createElement('a', {
-            href: 'https://github.com/liguobao/ds-harness-remote/blob/feat/cursor-remote/docs/acp-remote.md',
-            target: '_blank', rel: 'noopener noreferrer',
-            onClick: (event: Event) => event.stopPropagation(),
-          }, t('acpDocumentation'))))),
-      React.createElement('div', { className: 'dshRemoteAcpList' }, acpBackends.map(item => React.createElement('div', { key: item.id, className: 'dshRemoteAuthorizationSetting' },
-        React.createElement('div', null, React.createElement('strong', null, item.id === 'codex' ? 'CodeX' : item.id === 'cursor' ? 'Cursor' : item.id === 'antigravity' ? 'AGY' : item.id === 'claude' ? 'Claude' : item.id === 'pi' ? 'Pi' : item.id === 'opencode' ? 'OpenCode' : item.id), null),
-        React.createElement('span', { className: 'dshRemoteAcpCheckCell' },
-          React.createElement('a', { href: `#check-acp-${item.id}`, className: `dshRemoteAcpCheckLink${acpChecking[item.id] ? ' isChecking' : acpCheckResults[item.id] === undefined ? '' : acpCheckResults[item.id] ? ' isPassed' : ' isFailed'}`, onClick: (event: Event) => { event.preventDefault(); void checkAcp(item.id) } },
-            acpChecking[item.id] ? t('checkingAcp') : acpCheckResults[item.id] === undefined ? t('checkAcp') : t(acpCheckResults[item.id] ? 'acpCheckPassed' : 'acpCheckFailed'))),
-        ['codex', 'cursor', 'antigravity', 'pi', 'claude', 'opencode'].includes(item.id) ? null : React.createElement('a', { href: `#remove-acp-${item.id}`, className: 'dshRemoteAcpRemoveLink', onClick: (event: Event) => { event.preventDefault(); void removeAcp(item.id) } }, t('removeAcp')),
-        React.createElement('input', {
-          type: 'checkbox', role: 'switch', checked: settingsView?.config.acp?.enabled === true && item.enabled && acpAvailability[item.id] === true, 'aria-label': item.id, disabled: busy || !writable || acpChecking[item.id] === true || acpAvailability[item.id] !== true,
-          onChange: (event: Event) => void props.control<PluginSettingsView>('settings.acp.set', { backend: item.id, enabled: (event.target as HTMLInputElement).checked }).then(view => { applyView(view); setAcpBackends((view.config.acp?.backends ?? []).map(v => ({ id: v.id, enabled: v.enabled !== false }))) }).catch(reason => setError(messageOf(reason)))
-        }))),
-        ))
 
     if (props.view === 'summary') return React.createElement('span', null, t('pluginDescription'))
 
@@ -153,7 +88,6 @@ export function createRemotePluginOptions(React: ClientReact) {
       React.createElement('div', { className: 'dshRemotePluginCardBody' },
         React.createElement(LanSettingsPanel, { control: props.control, t }),
         loaded ? developmentSetting : null,
-        loaded ? acpSetting : null,
         error === undefined && notice === undefined ? null : React.createElement('p', { className: error === undefined ? 'dshRemoteNotice' : 'dshRemoteError', role: error === undefined ? 'status' : 'alert' }, error ?? t(notice!.key, notice!.params))))
   }
 

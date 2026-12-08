@@ -1,33 +1,33 @@
-import { isSubagentSession } from '../lib/session-kind'
-import { useEffect, useRef, useState } from 'react'
-import { AnimatedEllipsis } from '../ui/animated-ellipsis'
 import * as Haptics from 'expo-haptics'
-import { AccessibilityInfo, ActivityIndicator, Alert, Animated, BackHandler, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Archive, ArrowLeft, ChevronRight, CircleCheck, Code2, Laptop, MessageSquareText, MoreVertical, Pencil, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react-native'
-import { useAppStore } from '../state/store'
-import type { ConnectionProbeTransport, ConnectionStage, RemoteDevice, RemoteSession, WorkspaceShortcut } from '../types'
-import { workspaceStableKey } from '../lib/workspace-key'
-import {
-  BlurHeaderFrame,
-  Button,
-  EmptyState,
-  IconButton,
-  KeyValue,
-  LoadingRows,
-  RefreshAction,
-  Screen,
-  SectionTitle,
-  StatusBadge,
-  TopBar,
-} from '../ui/components'
-import { radius, spacing, type } from '../ui/theme'
-import { useTheme, type ThemeColors } from '../ui/theme-context'
-import { useResponsiveLayout } from '../ui/responsive'
-import { useThemedStyles } from '../ui/use-themed-styles'
-import { strings as zhCN } from '../locales/i18n'
+import { Archive,ArrowLeft,ChevronRight,CircleCheck,Laptop,MessageSquareText,MoreVertical,Pencil,ShieldCheck,Trash2,X } from 'lucide-react-native'
+import { useEffect,useRef,useState } from 'react'
+import { AccessibilityInfo,ActivityIndicator,Alert,Animated,BackHandler,Easing,PanResponder,Pressable,StyleSheet,Text,View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { resolveSessionDisplayTitle } from './session-title'
+import { isSubagentSession } from '../lib/session-kind'
+import { workspaceStableKey } from '../lib/workspace-key'
+import { strings as zhCN } from '../locales/i18n'
+import { useAppStore } from '../state/store'
+import type { ConnectionProbeTransport,ConnectionStage,RemoteDevice,RemoteSession,WorkspaceShortcut } from '../types'
+import { AnimatedEllipsis } from '../ui/animated-ellipsis'
+import {
+BlurHeaderFrame,
+Button,
+EmptyState,
+IconButton,
+KeyValue,
+LoadingRows,
+RefreshAction,
+Screen,
+SectionTitle,
+StatusBadge,
+TopBar,
+} from '../ui/components'
+import { useResponsiveLayout } from '../ui/responsive'
+import { radius,spacing,type } from '../ui/theme'
+import { useTheme,type ThemeColors } from '../ui/theme-context'
+import { useThemedStyles } from '../ui/use-themed-styles'
 import { DeviceRenameModal } from './device-rename-modal'
+import { resolveSessionDisplayTitle } from './session-title'
 
 export function DevicesScreen({ onDevice, onBack, onMore, onShortcut }: {
   onDevice: (device: RemoteDevice) => void
@@ -597,11 +597,7 @@ export function SwipeableSessionRow({ session, open, locked, busy, opening = fal
 
   const displayTitle = title ?? sessionTitle(session)
   const displayMeta = meta ?? updatedText(session.updatedAt)
-  const SessionIcon = session.backend === 'codex'
-    ? Code2
-    : session.backend === 'cursor' || session.backend === 'antigravity' || session.backend === 'pi'
-      ? Sparkles
-      : MessageSquareText
+  const SessionIcon = MessageSquareText
 
   return (
     <View

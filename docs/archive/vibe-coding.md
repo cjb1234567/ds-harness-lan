@@ -1,3 +1,5 @@
+> **Current scope / 当前范围（2026-12-08）：本 LAN 插件仅接入原生 Harness；外部 Agent 接入均已移除。以下历史记录原样保留供追溯，不构成当前功能、配置、兼容或实现要求。Native Harness only; historical external-backend entries are not current support claims.**
+
 # DeepSeek Harness Remote — Full Vibecoding Development Prompt
 
 > 历史归档：本文保留原始需求背景，不作为当前实现任务。权威边界见[根 README](../../README.md)、[AGENTS](../../AGENTS.md)和[当前设计](../design/README.md)。本仓库提供 Plugin、Client、共享协议和 `apps/server` 最小自部署版本；完整 Server、Remote Web 与 Admin 仍由独立仓库实现。

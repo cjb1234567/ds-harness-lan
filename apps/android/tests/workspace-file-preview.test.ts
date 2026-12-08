@@ -156,11 +156,11 @@ describe('workspace bytes through the shared Remote Gateway', () => {
         const tools = new HarnessSessionTools(new RemoteTypertGateway({ rpc } as unknown as RemoteClientCore))
         if (kind === 'download') {
           const written: Uint8Array[] = []
-          await loadWorkspaceDownload(tools, 'codex:thread', path, chunk => { written.push(chunk) })
+          await loadWorkspaceDownload(tools, 'session', path, chunk => { written.push(chunk) })
           expect(written).toHaveLength(2)
           expect(Buffer.concat(written)).toEqual(Buffer.from(bytes))
         } else {
-          const preview = await loadWorkspacePreview(tools, 'codex:thread', path, kind)
+          const preview = await loadWorkspacePreview(tools, 'session', path, kind)
           expect(preview).toEqual({ data: base64(bytes), mimeType: kind === 'image' ? 'image/png' : 'application/pdf', missingFonts: [] })
           if (kind === 'image') expect(rpc.mock.calls.filter(([, request]) => request.endpoint === 'workspaceFiles/readBytes')).toHaveLength(2)
         }
@@ -750,7 +750,6 @@ describe('workspace download interruption', () => {
     })))
   })
 })
-
 
 describe('workspace download maximum', () => {
   it('streams exactly 100 MiB without accumulating the file', async () => {

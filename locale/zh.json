@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH 局域网连接",
-    "description": "通过局域网 IP 地址和端口直连，保留 Harness、CodeX、ACP 工作区、会话、工具、文件、终端及授权预览等原有业务，业务通道使用 Noise 加密。"
+    "description": "通过局域网 IP 地址和端口直连，仅接入原生 Harness 工作区、会话、工具、文件、终端及授权预览等原有业务，业务通道使用 Noise 加密。"
   }
 }

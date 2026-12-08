@@ -274,8 +274,6 @@ function remoteStatusLines(target: TuiRemoteTarget | undefined): readonly string
   const { runtime, config } = target
   const status = runtime.hostStatus()
   const diagnostics = runtime.diagnostics()
-  const codex = runtime.codexStatus()
-  const cursor = runtime.acpStatus()
   const capabilities = new Set(diagnostics.capabilities)
   const connection = status.online
     ? 'online'
@@ -302,8 +300,6 @@ function remoteStatusLines(target: TuiRemoteTarget | undefined): readonly string
           ? 'available (Typert Remote)'
         : 'unavailable'}`,
     `Remote clients: ${diagnostics.activeConnections}`,
-    `Codex Remote: ${codex.enabled ? codex.state : 'disabled'}`,
-    `Agent ACP: ${cursor.enabled ? cursor.state : 'disabled'}`,
     '',
     'Commands: /remote login [provider|list] · /remote status · /remote logout',
   ]

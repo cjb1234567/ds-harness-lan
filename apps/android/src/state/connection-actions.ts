@@ -1,7 +1,7 @@
-import { browseScope, useBrowseMemory } from '../services/browse-memory'
-import { friendlyError, isSessionAuthError } from '../lib/errors'
+import { friendlyError,isSessionAuthError } from '../lib/errors'
 import { initialProbeTransports } from '../lib/network-route'
 import { strings as zhCN } from '../locales/i18n'
+import { browseScope,useBrowseMemory } from '../services/browse-memory'
 import { resolveAutomaticPreferredTransports } from '../services/network-route'
 import { serverSession } from '../services/server-session'
 import { saveLastConnectedDeviceId } from '../services/storage'
@@ -35,19 +35,14 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
         permissionSelecting: false,
         modelSelecting: false,
         busyAction: undefined,
-        codexReadySessionId: undefined,
+
         selectedDevice: device,
         connection: { phase: 'connecting', stats: { mode: 'Disconnected', connected: false } },
         connectionStage: 'authenticating',
         connectionProbeOrder: [],
         connectionNetworkDetails: undefined,
         hostDescriptor: undefined,
-        codexAvailable: false,
-        cursorAvailable: false,
-        antigravityAvailable: false,
-        piAvailable: false,
-        opencodeAvailable: false,
-        claudeAvailable: false,
+
         workspaceCatalog: undefined,
         workspaces: sameHost ? state.workspaces : cached?.workspaces ?? [],
         sessions: sameHost ? state.sessions : cached?.sessions ?? [],
@@ -58,8 +53,7 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
       try {
         await runtime.connection.prepareConnection(recovering)
         if (generation !== runtime.connectionGeneration) return false
-        await runtime.closeActiveCodexStream(false)
-        await runtime.closeActiveCursorStream(false)
+
         const { api, credentials } = await serverSession.authenticate(config.baseUrl, identity)
         const preference = get().transportPreference
         const forceRelay = options.forceRelay === true || preference === 'relay'
@@ -80,15 +74,7 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
             fetchIceServers: async connectionId => api.turnCredentials(connectionId),
             preferredTransports: [...preferredTransports],
             forceRelay,
-            onOpencodeArchived: nativeId => {
-              if (generation !== runtime.connectionGeneration) return
-              const sessionId = `opencode:${nativeId}`
-              set(state => ({
-                sessions: state.sessions.filter(item => item.sessionId !== sessionId),
-                workspaces: state.workspaces.map(workspace => ({ ...workspace, sessionIds: workspace.sessionIds.filter(id => id !== sessionId) })),
-              }))
-              if (get().workspaceCatalog?.backend === 'opencode') void get().refreshWorkspaces('opencode')
-            },
+
             onSecureHandshake: () => {
               if (generation !== runtime.connectionGeneration) return
               set(state => ({
@@ -100,20 +86,14 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
             onClose: closeOptions => {
               if (generation !== runtime.connectionGeneration) return
               // Drop local stream handles so reconnect opens a fresh stream.
-              void runtime.closeActiveCodexStream(false)
-              void runtime.closeActiveCursorStream(false)
+
               if (get().connection.phase !== 'disconnected') {
                 ++runtime.connectionGeneration
                 ++runtime.sessionLoadGeneration
                 set({
                   connection: { phase: 'offline', stats: { mode: 'Disconnected', connected: false }, error: zhCN.runtime.hostClosed,
                     retryable: closeOptions?.retryable !== false },
-                  codexAvailable: false,
-                  cursorAvailable: false,
-                  antigravityAvailable: false,
-                  piAvailable: false,
-                  opencodeAvailable: false,
-                  claudeAvailable: false,
+
                   busyAction: undefined,
                 })
               }
@@ -129,12 +109,7 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
         if (generation !== runtime.connectionGeneration) return false
         set({
           hostDescriptor,
-          codexAvailable: runtime.connection.hasCodex(),
-          cursorAvailable: runtime.connection.hasCursor(),
-          antigravityAvailable: runtime.connection.hasAntigravity(),
-          piAvailable: runtime.connection.hasPi(),
-          opencodeAvailable: runtime.connection.hasOpencode(),
-          claudeAvailable: runtime.connection.hasClaude(),
+
           connectionStage: 'ready',
           connectionNetworkDetails,
           lastConnectedDeviceId: device.deviceId,
@@ -155,12 +130,7 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
         const message = friendlyError(error)
         set({
           connection: { phase: 'offline', stats: { mode: 'Disconnected', connected: false }, error: message },
-          codexAvailable: false,
-          cursorAvailable: false,
-          antigravityAvailable: false,
-          piAvailable: false,
-          opencodeAvailable: false,
-          claudeAvailable: false,
+
           error: message,
         })
         return false
@@ -239,10 +209,9 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
       ++runtime.sessionLoadGeneration
       runtime.reconnectFlight = undefined
       runtime.clearPendingMuxFrames()
-      await runtime.closeActiveCodexStream(false)
-      await runtime.closeActiveCursorStream(false)
+
       await runtime.connection.close()
-      runtime.codexModelSelections.clear()
+
       set({
         connection: disconnected,
         connectionStage: undefined,
@@ -250,12 +219,7 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
         connectionNetworkDetails: undefined,
         selectedDevice: undefined,
         hostDescriptor: undefined,
-        codexAvailable: false,
-        cursorAvailable: false,
-        antigravityAvailable: false,
-        piAvailable: false,
-        opencodeAvailable: false,
-        claudeAvailable: false,
+
         workspaceCatalog: undefined,
         workspaces: [],
         archivedSessionIds: [],
@@ -282,13 +246,9 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
         set({
           connection: { phase: 'offline', stats: { mode: 'Disconnected', connected: false }, error: zhCN.runtime.networkUnavailable,
             ...(get().connection.retryable === false ? { retryable: false } : {}) },
-          codexAvailable: false,
+
           busyAction: undefined,
-          cursorAvailable: false,
-          antigravityAvailable: false,
-          piAvailable: false,
-          opencodeAvailable: false,
-          claudeAvailable: false,
+
         })
       }
     },

@@ -15,7 +15,6 @@
 - Account authorization、Host 注册码、设备注册/刷新与 Browser 授权交换。
 - Connect、Noise 握手 forwarding、Relay、Signaling、Error 和关闭状态。
 - Harness Typert tunnel、事件及有界 transfer。
-- CodeX / ACP 独立 RPC、stream、transfer、capability 和工作区类型。
 - 原生只读文件、终端输入权、loopback 固定目标限制，以及各领域工具 scope。
 
 不复制 Harness 官方业务对象的完整 schema，不新增另一套 Session / Message / Permission wire format。

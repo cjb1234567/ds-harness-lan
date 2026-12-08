@@ -62,7 +62,7 @@ export function createPluginRouteFetch(original: Fetch, baseUrl: string, options
       if (!isRecord(status)) throw new PluginRouteFailure('remote-plugin/authority-unavailable', 'The Remote plugin route authority is unavailable.')
       if (status.mode === 'local') return original(input, init)
       // Once Remote owns the page, never read the local plugin's roster on a
-      // disconnect, missing capability, or virtual CodeX/ACP Session catalog.
+      // disconnect or missing capability.
       if (status.mode !== 'remote') throw new PluginRouteFailure('remote-plugin/authority-unavailable', 'The Remote plugin route authority is unavailable.')
       if (status.connected !== true) throw new PluginRouteFailure('remote-plugin/disconnected', 'The Remote Host is disconnected. Reconnect to load DS Bot.')
       if (!isRecord(status.remoteFeatures) || status.remoteFeatures.pluginRoute !== true) throw new PluginRouteFailure('remote-plugin/host-unsupported', 'The selected Host does not support plugin route forwarding. Update and reload Remote on the Host, then reconnect.')

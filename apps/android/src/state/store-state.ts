@@ -1,34 +1,34 @@
-import type { AgentAcpFrameData } from '@dsh-remote/protocol'
-import type { AppLanguage, LanguagePreference } from '../locales/i18n'
-import type { OAuthProviderInfo, OAuthQrPollResult, OAuthQrSession } from '../services/api'
+
+import type { AppLanguage,LanguagePreference } from '../locales/i18n'
+import type { OAuthProviderInfo,OAuthQrPollResult,OAuthQrSession } from '../services/api'
 import type {
-  AgentBackend,
-  AgentPresetOption,
-  ChatItem,
-  ChatMessage,
-  ConnectionNetworkDetails,
-  ConnectionProbeTransport,
-  ConnectionSnapshot,
-  ConnectionStage,
-  DefaultPermissionPreset,
-  DeviceIdentity,
-  HostDescriptor,
-  ModelSelection,
-  MuxStreamFrame,
-  PromptImage,
-  RedirectLoginMethod,
-  RemoteDevice,
-  RemoteSession,
-  ScheduleCatalogEntry,
-  ScheduleDeliveryRecord,
-  SendMessageResult,
-  ServerConfig,
-  SessionModels,
-  TransportPreference,
-  WorkspaceShortcut,
-  WorkspaceView,
+AgentBackend,
+AgentPresetOption,
+ChatItem,
+ChatMessage,
+ConnectionNetworkDetails,
+ConnectionProbeTransport,
+ConnectionSnapshot,
+ConnectionStage,
+DefaultPermissionPreset,
+DeviceIdentity,
+HostDescriptor,
+ModelSelection,
+MuxStreamFrame,
+PromptImage,
+RedirectLoginMethod,
+RemoteDevice,
+RemoteSession,
+ScheduleCatalogEntry,
+ScheduleDeliveryRecord,
+SendMessageResult,
+ServerConfig,
+SessionModels,
+TransportPreference,
+WorkspaceShortcut,
+WorkspaceView,
 } from '../types'
-import type { ThemePreference, TypographyDensity } from '../ui/theme'
+import type { ThemePreference,TypographyDensity } from '../ui/theme'
 
 type BootPhase = 'loading' | 'ready' | 'error'
 
@@ -59,12 +59,7 @@ export interface AppState {
   connectionProbeOrder: ConnectionProbeTransport[]
   connectionNetworkDetails?: ConnectionNetworkDetails
   hostDescriptor?: HostDescriptor
-  codexAvailable: boolean
-  cursorAvailable: boolean
-  antigravityAvailable: boolean
-  piAvailable: boolean
-  opencodeAvailable: boolean
-  claudeAvailable: boolean
+
   workspaceCatalog?: { backend: AgentBackend; loading: boolean; error?: string }
   workspaces: WorkspaceView[]
   favoriteWorkspaces: WorkspaceShortcut[]
@@ -73,8 +68,7 @@ export interface AppState {
   archivedSessionIds: string[]
   sessions: RemoteSession[]
   selectedSession?: RemoteSession
-  /** History and the current connection's Codex event subscription are ready. */
-  codexReadySessionId?: string
+
   /** Successfully opened in this remote-use lifecycle; retained across transport recovery. */
   currentWorkSessionIds: string[]
   messages: Record<string, ChatItem[]>
@@ -165,7 +159,7 @@ export interface AppState {
   loadAgentPresets(): Promise<boolean>
   selectAgentPreset(preset: string): Promise<boolean>
   loadOlderHistory(): Promise<void>
-  workspaceCreate(path: string, backend?: 'harness' | 'codex' | 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude'): Promise<WorkspaceView | undefined>
+  workspaceCreate(path: string, backend?: 'harness'): Promise<WorkspaceView | undefined>
   workspaceRename(workspaceId: string, title: string): Promise<boolean>
   workspaceDelete(workspaceId: string): Promise<boolean>
   workspaceMove(workspaceId: string, beforeWorkspaceId?: string): Promise<boolean>
@@ -187,9 +181,7 @@ export interface AppState {
   setOffline(): void
   clearError(): void
   handleMuxFrame(frame: MuxStreamFrame): void
-  handleCodexFrame(frame: { method: string; params: unknown }): void
-  handleCodexFrames(frames: { method: string; params: unknown }[]): void
-  handleCursorFrame(frame: AgentAcpFrameData): void
+
 }
 
 export const disconnected: ConnectionSnapshot = {
@@ -198,8 +190,8 @@ export const disconnected: ConnectionSnapshot = {
 }
 
 export function initialData(): Pick<AppState,
-  'config' | 'account' | 'devices' | 'selectedDevice' | 'connection' | 'hostDescriptor' | 'codexAvailable' | 'cursorAvailable' | 'antigravityAvailable' | 'piAvailable' | 'opencodeAvailable' | 'claudeAvailable' | 'workspaceCatalog' | 'workspaces' |
-  'favoriteWorkspaces' | 'recentWorkspaces' | 'archivedSessionIds' | 'sessions' | 'selectedSession' | 'codexReadySessionId' | 'currentWorkSessionIds' | 'messages' | 'sessionModels' | 'modelSelecting' | 'permissionSelecting' |
+  'config' | 'account' | 'devices' | 'selectedDevice' | 'connection' | 'hostDescriptor' | 'workspaceCatalog' | 'workspaces' |
+  'favoriteWorkspaces' | 'recentWorkspaces' | 'archivedSessionIds' | 'sessions' | 'selectedSession' | 'currentWorkSessionIds' | 'messages' | 'sessionModels' | 'modelSelecting' | 'permissionSelecting' |
   'historyHasMore' | 'historyLoadingOlder' | 'oldestLoadedSeq' | 'transportPreference' | 'authPhase' | 'refreshing' | 'busyAction' | 'error' |
   'connectionProbeOrder' | 'connectionNetworkDetails' | 'reauthRequired' | 'feedbackBySession' | 'commandResult' | 'sessionLifecycles' | 'sessionProjectionSeqs'> {
   return {
@@ -211,12 +203,7 @@ export function initialData(): Pick<AppState,
     connectionProbeOrder: [],
     connectionNetworkDetails: undefined,
     hostDescriptor: undefined,
-    codexAvailable: false,
-    cursorAvailable: false,
-    antigravityAvailable: false,
-    piAvailable: false,
-    opencodeAvailable: false,
-    claudeAvailable: false,
+
     workspaceCatalog: undefined,
     workspaces: [],
     favoriteWorkspaces: [],
@@ -224,7 +211,7 @@ export function initialData(): Pick<AppState,
     archivedSessionIds: [],
     sessions: [],
     selectedSession: undefined,
-    codexReadySessionId: undefined,
+
     currentWorkSessionIds: [],
     messages: {},
     sessionLifecycles: {},

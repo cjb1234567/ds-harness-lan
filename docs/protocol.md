@@ -1,16 +1,14 @@
 # DSH Remote Protocol v1
 
-2026-10-25 实现边界：Host 插件、随包 Remote 客户端和 Android 已移除 Harness `0.1.1-rc.2` ApiProxy 兼容。请使用提供官方 Typert Remote carrier 的 Host；仅提供 ApiProxy 或不支持能力发现的旧 Host 会被拒绝，不再降级。CodeX/ACP 保留独立数据面，Desktop 内存投影统一使用 Typert。本轮不改独立 VS Code Client 或独立 Remote Web 仓库。
+> 当前范围（2026-12-08）：仅原生 Harness。保留认证、Noise、安全传输、官方 Typert carrier、受限文件/终端、上传与 loopback；不提供任何外部 Agent 接入或配置语义。LAN listener/token 首次明文 HTTP 交换的边界见[插件说明](../packages/plugin/README.md)。
+
+2026-10-25 实现边界：Host 插件、随包 Remote 客户端和 Android 已移除 Harness `0.1.1-rc.2` ApiProxy 兼容。请使用提供官方 Typert Remote carrier 的 Host；仅提供 ApiProxy 或不支持能力发现的旧 Host 会被拒绝，不再降级。当前仅允许原生 Harness；外部 Agent 的配置、能力、RPC、发现和会话投影均不属于本协议。本轮不改独立 VS Code Client 或独立 Remote Web 仓库。
 `harness.api.*` 方法/事件/capability 的以下定义仅保留为历史线协议与旧 Client 类型契约；当前 Host 不注册这些方法，调用返回 `METHOD_NOT_FOUND`。
 
 状态：Draft v0.2（首版发布前，不保留旧业务 RPC 兼容）
 日期：2026-09-10
 协议版本：`1`
 实现状态：**当前仓库实现 Client/Plugin 侧协议与最小单账号 Relay Server；完整 Server 由独立项目实现**
-
-### Claude ACP Host 实验性接入（Issue #125）
-
-`claude` 是独立 ACP backend ID，默认关闭，只使用现有加密 `agent.acp.*` 数据面及固定方法 allowlist；`initialize`、`session/new`、`session/prompt` 的 backend 可显式选择 `claude`。不得按命令名称猜测后端或在其不可用时回退到 Cursor。Host 使用本机预授权的 `claude-agent-acp` stdio adapter，不发送 Cursor `authenticate(cursor_login)`。权限响应仍仅允许现有单次允许/拒绝契约。Host 通过固定 `dsh/workspaceList` / `dsh/sessionList` 使用上游 ACP `session/list` 的分页目录与 Session authority；只接受 Host realpath 验证的真实 cwd。Claude `session/load` 必须显式指定 backend，并由 Host catalog 或本机已创建的 Session 确认 cwd，不能接受 Client 自报路径；活动回复期间禁止重新 load，独立 history 读取不受此限制。`dsh/sessionHistory` 可使用 `claude:<native-session-id>`，前缀必须匹配 backend；历史只经独立临时 ACP process 的 `session/load` replay 获取，不读本机 transcript 文件，最多 8 MiB / 10,000 更新，超限显式失败，读取失败不得返回成功的部分历史或伪造空历史。保留最多 30 个 live/loading Session，以及一个临时 history process；重复 load 不重放污染 live stream。`session/cancel` 使用标准无请求 ID 的 notification；Gateway 同步撤销该会话待审批句柄并隔离迟到权限请求，其他会话/后端不受影响，最终完成状态由上游 `cancelled` 确认，不伪造停止成功。Claude Desktop/Android 使用 `claude:cwd:` 工作区与 `claude:` 会话前缀，仅作客户端内存投影。模型目录与切换复用下述固定 `dsh/sessionModels` / `dsh/selectModel`，不开放 Claude 图片、文件或终端扩展。恢复会话发送 Prompt 前，Host 必须使用可信 cwd 加载；准备期间取消不启动迟到回复，也不清除后续重试。加密跨设备及原生设备验收仍待完成。
 
 ## 0. 文档地位与仓库边界（规范性）
 
@@ -684,13 +682,9 @@ Plugin Host 的 Harness 业务路由只接受 capability 对应的官方 Typert 
 `harness.remote.transfer.commit`、`harness.remote.transfer.read`、`harness.remote.transfer.close`、
 `harness.remote.stream.open`、`harness.remote.stream.close`。所有新旧 Host 都可接受只读的
 `harness.transport.describe` capability 探测；旧 Host 对此返回 `METHOD_NOT_FOUND`。
-文件预览使用 `fileviewer.read.v1` capability 下的 `fileviewer.call`。可选 Codex 领域仍属于同一个 Remote Plugin，
-但在线上仍使用独立的 `codex.appserver.v1` / `codex.appserver.transfer.v1` capability、
-`codex.app.*` RPC 和 event namespace；只有认证 Client Plugin 内的临时展示 target 可以把它包装成
-原生 Harness Session carrier，Android Client 则只能在本机内存中投影到已有移动端状态。Host、Server
-与 Android 都不得伪造或持久化第二份 Harness/CodeX Session。
+文件预览使用 `fileviewer.read.v1` capability 下的 `fileviewer.call`。
 工作区根目录写入只通过独立 `workspace.upload.v1` 的四个固定 RPC，
-不得将其加入 Harness / CodeX / ACP 的任意方法透传。参见 [Workspace upload](#workspace-upload)。
+不得将其加入 Harness 的任意方法透传。参见 [Workspace upload](#workspace-upload)。
 旧 `system.info`、`workspace.get`、`sessions.*`、`session.*`、
 `permissions.respond`、`connection.ping` 与 `sync.from` 已退出 Plugin 协议，Host 必须返回
 `METHOD_NOT_FOUND`。Android 旧原型不是兼容目标。
@@ -807,7 +801,7 @@ loopback HTTP；不存在可用 carrier 时返回 503，未注册路由保留官
 浏览器兼容入口在 Client bundle 注册时安装，仅拦截同源 `POST api/bot`（含文档代理前缀）。
 每次请求先通过本机控制接口读取当前 authority；控制 HTTP 请求必须使用官方
 `{ type: "client-request", rpcId, method, payload }`，响应按 `rpcId` 关联。只有明确的本地模式
-才调用原始本地路由；远程模式断线、缺少 capability 或当前使用 CodeX/ACP 会话目录时拒绝，
+才调用原始本地路由；远程模式断线、缺少 capability 或当前会话目录不属于原生 Harness 时拒绝，
 不得回落到本地数据。成功 roster 或会话创建/更新响应发布前，Client 校验响应引用的
 Bot 当前/历史 Session、群聊及成员 Session、Agent Session 已存在于官方 Session 目录。
 Agent 的 roster ID 不作为 Session ID。目录缺少引用时通过公开 `sessions.refresh` 最多
@@ -818,8 +812,7 @@ Agent 的 roster ID 不作为 Session ID。目录缺少引用时通过公开 `se
 兼容入口，不代表任意插件前端已完成适配。
 
 该兼容入口的拒绝使用 DS Bot 原生的 HTTP 200 + `{ ok: false, error: { code, message,
-details } }`；这不是调用成功，Client 必须读取 `ok`。断线、Host 缺少路由能力、CodeX/ACP
-catalog、Host 未注册 `api/bot`（404）、Host carrier 不可用（503）及 Session catalog
+details } }`；这不是调用成功，Client 必须读取 `ok`。断线、Host 缺少路由能力、非 Harness catalog、Host 未注册 `api/bot`（404）、Host carrier 不可用（503）及 Session catalog
 未就绪分别返回固定错误码与安全说明，不以统一 HTTP 502 隐藏原因。取消仍拒绝 fetch。
 Host 的 Bot/Agent 界面模式仅为页面本地偏好，不影响 `api/bot` 的注册；Host 需在连接的
 同一 DSH 实例/profile 中启用 `ds-bot`。
@@ -835,16 +828,12 @@ Host handshake 的 capability 例子：
   "harness.remote.transfer.v1",
   "harness.remote.stream.transfer.v1",
   "fileviewer.read.v1",
-  "workspace.upload.v1",
-  "codex.appserver.v1",
-  "codex.appserver.transfer.v1",
-  "agent.acp.v1",
-  "agent.acp.transfer.v1"
+  "workspace.upload.v1"
 ]
 ```
 
 建立 Noise channel 后，Desktop/Web/Android Client 必须先调用 `harness.transport.describe`，Params 为
-空对象，Result 为 `{ "capabilities": string[], "workspaceTypes"?: RemoteWorkspaceTypeDescription[] }`。当前 Host 按实际注入服务动态返回
+空对象，Result 为 `{ "capabilities": string[] }`。当前 Host 按实际注入服务动态返回
 `harness.remote.v1` 或 `harness.remote.v3`，不得宣告不存在的 carrier。
 Typert Host 必须只宣告与本机 Session wire 对应的一项：v0.1.2 使用
 `harness.remote.v1`，v0.1.5 rc.1 使用 `harness.remote.v3`；禁止同时宣告两项。旧 Host 返回
@@ -856,87 +845,17 @@ Params 为严格的 `{ "compact": boolean }`，Result 回显 `{ "compact": boole
 不影响其他 Client。移动端全局偏好在每次打开会话前设置，重连重新打开时再次设置。
 未声明该能力的旧 Host 不发送此 RPC，也不在移动端做本地精简兜底。
 
-精简作用于 Typert `session/page|history` 与 `session/follow` snapshot、
-CodeX 和 ACP 的 `dsh/sessionHistory`，包括既有分块 transfer 路径。保留正文、历史记录顺序、
+精简作用于 Typert `session/page|history` 与 `session/follow` snapshot，包括既有分块 transfer 路径。保留正文、历史记录顺序、
 seq/cursor/throughSeq/hasMore、轮次生命周期及工具关联/错误状态；工具参数和输出转为有界摘要，
 省略完整工具展示投影。实时流与审批原样传递，允许的 RPC/权限边界不变。
-关闭模式后重新打开会话加载完整历史；CodeX 已有的详情句柄与按需读取继续有效。
+关闭模式后重新打开会话加载完整历史。
 此能力只减少 Host → Client 历史载荷，不保证减少后端读取历史成本。
-
-ACP 的 `agent.acp.v1` / `agent.acp.transfer.v1` 及 `agent.acp.<backend>.v1` 声明表示
-Host 已启用且实现该后端协议，不代表 CLI 已初始化完成。ACP 后台初始化不阻塞 Harness Remote
-上线；初始化中或启动失败时，`workspaceTypes` 对应项的 `available` 必须为 `false`，数据面调用
-返回不可用。关闭的后端不声明能力；明确选择的后端不可用时禁止转发到其他后端。后端就绪后，
-再次调用 `harness.transport.describe` 可取得最新可用性，无需重新建立加密连接。
 
 `workspace.upload.v1` 声明独立的当前会话工作区根目录上传能力，固定方法为
 `workspace.upload.open|chunk|commit|abort`。Client 必须以加密通道内的
 `harness.transport.describe` 结果确认该能力；它不表示任意目录可写，也不扩展原生
 附件、图片 transfer 或只读预览 allowlist。协议详见 [Workspace upload](#workspace-upload)。
 未声明该能力时不调用上传 RPC；旧 Host 的入口保持禁用。
-
-### 17.1 工作区类型能力声明（workspaceTypes）
-
-为支持 Web 等客户端动态渲染工作区类型选择器并避免在前端硬编码判断，Host 在 `harness.transport.describe`
-响应中提供结构化的工作区类型列表 `workspaceTypes`：
-
-```json
-{
-  "capabilities": [
-    "transport.relay",
-    "harness.api.v1",
-    "harness.api.transfer.v1",
-    "codex.appserver.v1",
-    "codex.appserver.transfer.v1"
-  ],
-  "workspaceTypes": [
-    {
-      "id": "codex",
-      "name": "CodeX",
-      "capability": "codex.appserver.v1",
-      "available": true
-    }
-  ]
-}
-```
-
-#### 概念区分
-
-在 Remote 协议中明确区分以下三层概念：
-
-1. **工作区类型（workspace type）**：
-   - 表示 Host 支持的工作区类型与协议载体形态（例如 CodeX）。
-   - `id` 使用稳定的小写标识符（如 `codex`）；`name` 仅用于展示（如 `CodeX`）；`capability` 为关联的底层能力标识（如 `codex.appserver.v1`）；`available` 表示当前真实可调用。
-   - Web 端与客户端通过遍历 `workspaceTypes` 动态渲染工作区类型入口，无需为新类型增加前端分支判断。
-   - 严禁将项目路径、会话内容、prompt、文件内容或 tool output 放入能力描述响应。
-2. **工作区 / 项目（workspace / project）**：
-   - 表示 Host 上的具体项目目录实体（例如 CodeX 的具体 project root 目录，或 Harness 原生 workspace 目录）。
-   - 具体项目依然通过各工作区领域的数据面接口（例如 `project/list`、`thread/list` 中的 cwd 或 Harness workspace 列表）获取，绝不混入类型声明。
-3. **会话（session / thread）**：
-   - 表示在具体工作区/项目上下文中的具体交互会话。
-   - 例如 CodeX Thread（`codex:<threadId>`）或 Harness Session ID，由各会话生命周期与消息流管理。
-
-#### 准确性与兼容约束
-
-1. **真实可用性判定**：
-   - 只有真实可调用工作区运行时（如 CodeX App Server）且能力协商完成（`account/read` 成功确认已登录）时，才声明 `available: true`。
-   - 若服务启动失败、权限不足、未登录、协议不兼容或能力未协商成功，必须返回不可用或直接省略该条目，严禁仅根据本地安装文件存在就声明可用。
-2. **双向兼容性**：
-   - 继续保留现有的 `capabilities` 字符串数组；不支持 `workspaceTypes` 的旧客户端仍可通过 `codex.appserver.v1` 工作。
-   - 新客户端支持读取 `workspaceTypes`，并在未提供时平滑回退；遇到 malformed 数据安全容错，不得崩溃。
-   - 不修改现有的 Harness Remote、WebRTC、Relay、Noise 加密和 Server 中继协议。
-3. **新增工作区类型扩展规范**：
-   - 后续扩展新的工作区类型时，必须配套提供：
-     1. 对应的 `capability` 标识；
-     2. `workspaceTypes` 中的声明条目（稳定小写 `id` 与展示名称 `name`）；
-     3. 对应的数据面 RPC / Stream / Event allowlist 策略及通道隔离实现。
-
-Web 接入时，`workspaceTypes` 是现有 `harness.transport.describe` 响应的可选加法字段，
-无需修改 Server 中继或握手协议。既有 Harness / CodeX 数据面应直接复用；新客户端优先读取
-有效的类型条目及 `available`，旧 Host 未提供该字段时才沿用 `capabilities` 判断。类型列表
-不是 Harness 入口的完整替代：当前 Host 单独声明 CodeX 和已启用的 ACP 后端，Harness
-入口由 `harness.remote.v1|v3` 能力决定。未知类型可以展示其 `name`，
-但只有已有对应 RPC / 数据面处理器时才允许进入，不得据类型声明代理任意方法。
 
 Typert Remote contract 随 Desktop Plugin 发布物升级，新增的可选业务能力保持加法兼容。
 rc.2 ApiProxy 已明确移除。当前实现不翻译 rc.2 与 Typert 的完整 Harness 业务模型：本地与远端
@@ -1076,7 +995,7 @@ Params：
 `workspace/create` 可在 Host 用户权限下递归创建缺失目录，独立于终端开关。Host 在写入前
 拒绝空路径、NUL、相对路径与根目录；创建和官方注册必须使用完全相同的路径（保留空格及
 符号链接路径语义）。官方注册失败时保留已创建目录，不执行递归清理。此授权只适用于
-Harness 工作区创建，不新增通用写入 RPC，不改变 CodeX `project/create` 的已有目录限制。
+Harness 工作区创建，不新增通用写入 RPC。
 
 Result 必须保持官方 Connection RPC 结果：`{ "ok": true, "value"?: ... }` 或
 `{ "ok": false, "error": { "code", "message", "details" } }`。Host 通过启动时捕获的本地
@@ -1186,19 +1105,17 @@ Android 用户可显式下载工作区原文件到系统目录选择器授权的
 `officeToPdf/generation|render`。Host 官方 Session lookup、组合文件系统、分页与大小限制继续生效。
 注意：上游 `list` / `changes` 限于工作区；文件读取遵循 Session 文件系统权限，允许工作区外的已授权文件，
 不能把“只读”表述成“只能读取 cwd 内文件”。旧 `fileviewer.read.v1` 仍使用 provider 授权。
-对 `codex:<threadId>` scope，Host 使用 CodeX thread 当前 `cwd` 作为独立根目录，并额外拒绝根目录之外的路径；
-该映射不改变 Harness Session 的既有工作区权限。CodeX 终端同样按 thread 建立独立 context。
 
 `terminal.enabled` 默认 true。Host 本地开关切换即保存并更新拦截，在后续加密 capability 探测中宣告 `harness.terminal.v1`。
 只允许 unary `terminal/environment|shells|list|create|write|resize|rename|close` 与 stream
 `terminal/follow|retain`；不允许 wildcard、exec、spawn 或改变官方终端语义。
 Harness 从 `0.2.1-alpha.3` 起将原生输入改为 `terminal/attach` 双向流，RC.1 沿用此契约。
 本仓库不增加通用 uplink RPC：Desktop 在本地将原生 attach 转成既有 follow/write/resize，
-Host 在通过终端策略后将 Harness follow 转成官方 attach；CodeX/ACP 保留各自终端域。
+Host 在通过终端策略后将 Harness follow 转成官方 attach。
 每个 attachment 的输入 sequence 从 1 递增，Host ack 后才完成 write/resize；拒绝、取消或
 断线不能确认或重放输入。Host 每 attachment 至多 32 个待确认输入，队列上限 64 项/256 KiB；
 原生客户端侧输出缓冲最多 256 项/4 MiB。状态快照按官方 writable 映射既有 controllerId。
-旧 Host 与 CodeX/ACP 的终端环境在本地补充 `maxBufferedBytes=262144`，不扩展 Host 权限。
+旧 Host 的终端环境在本地补充 `maxBufferedBytes=262144`，不扩展 Host 权限。
 
 关闭时，任何终端调用都返回 `TERMINAL_DISABLED`，提示用户在 Host 本地开启开关后重试。
 这个提示不能用于一般登录/连接失败。开关是对受信任 Remote 设备的 Shell 授权，不是 Agent 审批：
@@ -1281,216 +1198,11 @@ Host 必须调用 `fileViewerHost` 服务，让被选中的 File Viewer provider
 重命名、执行和任意 endpoint。Host 未安装 File Viewer、请求超限、provider 拒绝或返回异常时
 必须 fail closed。错误不得回显 Host 内部路径或原始 filesystem 异常。
 
-### Agent ACP domain
-
-Agent ACP 是现有 Remote Plugin 内部的通用业务面（见 #65），不是第二个 Plugin，也不是
-Codex 专用 API。Host 通过 `acp.enabled` 和 `acp.backends` 独立配置 Cursor / Antigravity / Pi
-adapter 的启用、command、args 与 cwd；旧 `cursor.enabled` / `cursor.binary` 仅兼容 Cursor。
-`agent.acp.v1`、`agent.acp.transfer.v1` 与 `agent.acp.<backend>.v1` 表示启用且已实现的协议；
-实际就绪状态见 `workspaceTypes.available`，后台初始化不得阻塞 Harness Remote。
-现有 `harness.api.*` / `harness.remote.*` 和 `codex.app.*` 的线协议、路由与能力不受影响。
-
-业务 RPC 固定为 `agent.acp.call|respond|stream.*|transfer.*`，事件固定为
-`agent.acp.frame|stream.closed|catalog.changed`，所有 Client（包括 Web）使用同一独立 ACP 数据面。
-`agent.acp.call` 不是通用代理；编译期 allowlist 仅含 `initialize`、`session/new`、`session/load`、
-`session/prompt`、`session/cancel`、以及 Host 扩展 `dsh/directoryList`、`dsh/workspaceList`、
-`dsh/sessionList`、`dsh/sessionHistory`、`dsh/sessionArchive`。这些 `dsh/` 名称是 ACP call 内的 Host 扩展，
-不得通过 Harness ApiProxy / Typert 业务端点调用。
-
-`dsh/sessionHistory` 是只读访问：已认证且受信任的同账号连接通过 backend、会话目录 authority
-与真实 cwd 校验后，可以读取其他 Remote 连接正在使用的会话历史，包括活动回复期间；
-读取不得取得或转移 live session owner。Pi / Claude / OpenCode 使用独立 history reader，
-不向 live stream 重放历史。`session/load`、Prompt、cancel、模型切换、审批和工具的既有
-归属与权限检查保持不变。
-
-OpenCode 原生归档要求 `agent.acp.opencode.archive.v1`。`dsh/sessionArchive` 的严格参数
-为 `{ backend: "opencode", sessionId: nativeId }`，不接受 Client cwd、URL 或附加 payload。
-Host 按 CLI 帮助中的参数能力决定是否启动私有 HTTP listener；不支持网络参数的 ACP
-构建仍可通过 stdio 提供会话列表、历史和对话。此时归档返回 `OPENCODE_ARCHIVE_UNAVAILABLE`，
-目录使用原生 ACP 列表，不请求不存在的 HTTP listener，也不伪造归档状态。
-Host 以可信 catalog / realpath 和原生返回的 ID/目录确认会话归属，只调用同一 ACP 进程的
-认证 loopback 原生 HTTP GET / PATCH，将 `time.archived` 设为当前时间。原生确认后返回
-`{ backend: "opencode", sessionId: nativeId, archived: true }`，并向当前认证 ACP peers 发布
-`agent.acp.catalog.changed`，data 同响应。事件用于目录更新，不表示 turn 完成，不断线重放。
-原生列表逐项核对归档状态，默认目录隐藏归档项，但保留其可信 cwd 以读取历史；分页遍历后再
-应用 limit。无 Host 归档索引、不写 DSH 持久化、不删除会话，不提供 unarchive 或已归档查询。
-
-加载、Prompt 准备/执行、模型写入、待审批与归档互斥；冲突返回 `ACP_SESSION_BUSY`。
-归档后写操作返回 `ACP_SESSION_ARCHIVED`；只读历史仍不要求 live owner。空闲会话允许其他
-受信任同账号连接归档。原生失败或响应未确认返回 `OPENCODE_ARCHIVE_UNAVAILABLE`，后端
-关闭或替换不能返回迟到成功。Desktop/Android 在成功确认后更新内存，失败保留原状态。
-其他 ACP 后端无此能力，禁止仅移除本地投影并返回归档成功。具体进程隔离与验证边界见
-[OpenCode 原生归档设计](design/acp-session-archive.md)。
-
-Client 侧 `initialize` 由 Gateway 返回 backend-neutral 能力描述，不把 Cursor 私有 method 名暴露为公共面。AGY 的
-`dsh/sessionList` 在指定有效工作目录时可异步预热该目录的一个空闲进程，不等待初始化、
-不发送 prompt，也不注册客户端 Session；`session/new` 才领取预热进程。AGY 摘要数据库
-中零步数且无标题的记录若已有持久化 transcript，历史发现应按数据库中的工作区归属
-恢复该会话；没有 transcript 的空闲预热进程不显示为历史会话。Remote 在 AGY 回复完成
-和历史重新发现时读取持久化标题，并以有序 title projection 更新已有会话；AGY 标题
-为空时使用 transcript 中首条用户消息的摘要，不修改 AGY 数据库。`session/new`
-强制 `mcpServers: []`，cwd 必须经 `realpath` 确认为 Host 上已存在的绝对目录。Cursor Prompt
-仅允许文本块；AGY 还允许 `{ type: "image", mimeType, data }`（canonical base64、PNG/JPEG/WebP/GIF，
-每张最多 8 MiB，每次最多 4 张）。`session/prompt.backend` 可显式指定后端，必须与已有会话后端
-一致，图片不能转发到 Cursor。图片 Prompt 和含图片的 History 使用已有 ACP transfer 分块通道。
-按用户 2026-10-07 授权，Host 在 tmp 专用私有缓存按会话哈希目录和随机文件名保存图片，
-总量上限 512 MiB，拒绝越界和 symlink；24 小时后在后续上传时清理，系统也可能提前清理 tmp。
-AGY 1.3.0 的 stream-json 不接受 image block，Host 将缓存目录加入 AGY `--add-dir`，
-用 text 内的受限引用让其 `view_file` 读取图片。缓存目录不作为 Workspace 暴露。
-Remote 将图片投影到原生 user/message 与 session/attachment，仅返回所属 Session 引用的图片；
-历史从该 AGY transcript 的引用恢复仍有效的附件，用户文案移除内部缓存引用。
-ACP transfer 不得接受 Client 提交的文件路径，不提供通用文件上传 RPC，也不写入项目目录。独立的工作区根目录上传仅通过 `workspace.upload.v1`，见 [Workspace upload](#workspace-upload)。权限类上游请求经 `agent.acp.respond` 回传，仅允许 `allow-once` / `reject-once` / `cancel`；禁止 `allow-always` 或其他持久授权。Host 按上游 `options[].kind` 的 `allow_once` / `reject_once` 映射本次请求真实 `optionId`（不可假设拒绝 ID 为 `reject-once`），仅接受唯一、有效的单次选项；`cancel` 取消待审批请求而不授权。权限回复不得附带任意 `result` 绕过映射。审批句柄绑定 Host 后端实例、会话与所有者连接，跨连接、重放、断线或重配后的旧句柄必须拒绝；无主或未知上游请求 fail closed，不向其他设备广播。Cursor 专属 plan/question 只保留明确的受限响应形状，不扩展通用 RPC。有序 `session/update` 与 `session/request_permission` 经 `agent.acp.frame` 下发；Host 生成的 requestHandle/sessionId/upstreamMethod 不得被上游字段覆盖。
-
-Web / Desktop 可在 Client 内存中把 ACP Workspace / Session 投影到原生 Harness UI，
-该投影不改变 Harness Host API，也不写入 DSH SessionStore、Workspace 数据库或日志。
-客户端工作区发现与历史读取只调用 ACP 接口，不回退读取 Client 本机的 AGY 数据库或文件。
-新工作区 ID 分别使用 `cursor:cwd:<encoded-path>` 和 `antigravity:cwd:<encoded-path>`；
-工作区只接受所属后端前缀，不兼容旧 AGY 的 `cursor:cwd:` ID，也不接受无前缀路径作为 ID。既有 Session ID（Cursor `cursor:`、AGY `acp:`）
-保持不变。`agent.acp.v1` 仅表示公共 ACP 数据面；Cursor 和 AGY 分别必须明确声明
-`agent.acp.cursor.v1` 和 `agent.acp.antigravity.v1`。不提供早期 ACP
-配置或工作区 ID 的迁移逻辑；该限制不表示 ACP 尚未实现或发布。
-`dsh/sessionHistory` 使用有界 ACP transfer 读取含图片或大文本的响应；图片 Prompt 的
-transfer commit 使用与普通 Prompt 相同的长超时，chunk 顺序、大小与连接归属校验不变。
-History 显式后端及 Session 前缀必须与已绑定的后端一致；Cursor History 不读取 AGY transcript。
-
-Pi 使用独立 `agent.acp.pi.v1`，工作区 ID 为 `pi:cwd:<encoded-path>`、展示 Session ID 为 `pi:<native-id>`。Pi 首版仅接收文字 Prompt，不因上游支持 image 而放宽 Remote 图片策略。Host 从 `pi-acp` 的标准 `session/list` 获取目录 authority，所有目录仍须 `realpath` 确认为真实目录；历史经独立 wrapper 的 `session/load` 通知恢复。活动 Session 的 wrapper 不与历史读取共享，Client 断线不取消正在运行的 Prompt。Pi 工具由本机 Pi 执行，默认无逐工具审批；Host Pi 扩展发出的 confirm 经上游 `session/request_permission` 使用同一单次审批契约，Remote 不自动安装扩展或虚构工具沙箱。Pi 目录/历史读取失败必须保留错误，不投影为成功的空结果。历史工具输出使用原生 `tool/result` 事件，并保留 bash terminal 输出及失败状态；`pi-acp@0.0.34` 未重放的原始 thinking、工具输入、消息 ID 和时间不能由 Remote 伪造，未知时间为 `0`，消息 ID 仅为稳定投影标识。后端前缀、归属和工具 scope 校验与其他 ACP 后端相同，不扩大 Harness/Codex API。
-
-Pi 首次 Prompt 的可信 cwd / `session/load` 准备阶段也接受 `session/cancel`；已取消的准备任务不得再向上游提交 Prompt，原 Prompt call 最终返回 `{ accepted: false, stopReason: 'cancelled' }`。旧准备任务完成或失败不能释放后续新 turn 的 reservation，不向新 turn 发送迟到的旧 completion。已提交的 Prompt 仍由上游确认停止；断线不取消 Prompt。Client 投影须区分 `prompt_failed`、`stopReason: 'cancelled'`、`max_tokens` 与正常结束，不得把失败或中断改写为完成。
-
-Cursor adapter 实现细节见 [ACP Remote](acp-remote.md)。
-
-### Codex App Server domain
-
-Codex 是现有 Remote Plugin 内部的可选独立业务领域，不是第二个 Plugin。Host 本机配置
-`codex.enabled: true` 后，Plugin 才可使用配置的 `codex.binary` 启动 `codex app-server`。Plugin
-与 App Server 只使用默认 stdio JSONL；App Server 不监听 Remote/公网端口。初始化与账户状态探测
-成功后，Host 才宣告 `codex.appserver.v1` 与 `codex.appserver.transfer.v1`；Workspace authority 在
-首次读取时按下述规则解析，空 `project/list` 不得让已经可用的 Codex domain 整体降级。
-当 `codex.binary` 保持默认值时，macOS Host 可以优先发现 ChatGPT App 内置 Codex 后再回退到
-`PATH`；用户显式配置的 binary 不得被替换或补充候选项。
-
-Client Plugin 可在用户从 Remote 工作区选择器进入 CodeX 模式后，将已认证的 `codex.app.*`
-carrier 包装成临时 Typert target。该 target 只在内存中把 CodeX 工作目录、
-Thread、History/live frame 映射为 DSH 原生 Workspace/Session/Event，使原生 Conversation Renderer
-和 Composer 可以消费；它不是新的线协议，也不得把虚拟记录写入 DSH SessionStore、Workspace
-数据库或 Harness 日志。退出 CodeX 模式或连接关闭时必须销毁 target 和全部 stream。
-Android Client 可在相同 capability 探测后直接消费该 `codex.app.*` carrier，并只在 Android 内存中
-把 Workspace catalog、Thread 与 History/live frame 投影到已有 Workspace/Session/Chat 状态；不得据此
-恢复冻结的旧 Android `sessions.*`/`session.*` RPC，也不得持久化第二份 CodeX 数据。
-
-业务 RPC 固定为：
-
-- `codex.app.call`、`codex.app.respond`；
-- `codex.app.stream.open`、`codex.app.stream.close`；
-- `codex.app.transfer.open|chunk|commit|read|close`。
-
-`codex.app.call` envelope 为 `{ "method": string, "params": unknown }`，但它不是通用 JSON-RPC
-代理。Host 编译期 allowlist 仅包含 `account/read`、`model/list`、`project/list`、`project/create`、`thread/list`、
-`thread/read`、`dsh/sessionHistory`、`dsh/directoryList`、`thread/start`、`thread/resume`、`thread/fork`、
-`thread/name/set`、`thread/archive`、`thread/unarchive`、`thread/unsubscribe`、`turn/start`、
-`turn/steer` 与 `turn/interrupt`，且每个 params 都必须通过严格 schema。`thread/delete`、
-`thread/shellCommand`、`thread/inject_items`、`thread/rollback`、background terminal、
-`command/*`、`process/*`、`config/*`、登录写接口和未显式列出的实验 API 一律返回 `METHOD_NOT_ALLOWED`。
-
-CodeX App Server 的 `project/list` 是虚拟 Workspace 的首选来源。只要它返回至少一个带绝对根目录的
-有效项目，Client Plugin 与 Android Client 就只投影这些项目，`thread/list` 里不能归属到任一 project id
-或 project root 的 Thread 不得返回为可见 Session。当 `project/list` 返回空列表、全部项目均无有效根
-目录，或该方法不可用时，Host 才可把 App Server 自己通过 `thread/list` 返回的绝对 `cwd` 作为精确
-Workspace authority；Client Plugin、Remote Web 与 Android Client 可为这些 `cwd` 生成只读后备
-Workspace。不得从多个 `cwd` 推测或提升到共同父目录。没有绝对 `cwd` 的 Thread 在后备模式下不可见。
-
-`project/create` 只允许 `{ name, roots: [{ path }], idempotencyKey }`：`name` 为 1..256 字符，
-`idempotencyKey` 为 16..256 字符，且 `roots` 必须恰好包含一个 1..4096 字符的绝对目录。Host 必须在
-调用 App Server 前对该路径执行 `resolve`、`realpath` 和目录类型校验，并把 canonical path 作为新增
-project root。返回值只保留 project 的 `id`、`name`、绝对 `roots`、`position`、`createdAt` 与
-`updatedAt`，不得转发 metadata。该操作会显式扩展后续的 Workspace authority，但不会创建目录、
-写入 DSH Workspace 存储或开放任意 App Server method。
-
-其它带 `threadId` 的调用必须先用只读 `thread/read(includeTurns:false)` 重新验证该 Thread 仍属于当前
-Workspace authority；如果该只读验证因 App Server 当前状态临时失败，Host 最多只能用同一 authority
-下的 `thread/list` 结果兜底。Remote 创建 Thread 时 Host 只能接受 `project/list` 暴露的项目根目录、
-后备模式中 `thread/list` 已返回的绝对 `cwd`，或这些 authority 根目录经过词法路径与 `realpath` 双重
-校验后仍位于根内的真实子目录。不得接受越过 authority 根的 Client 自报路径、`..` 跳转或符号链接
-逃逸。`dsh/directoryList` 只供 CodeX 虚拟 Workspace 的原生新建会话流程浏览目录，Host 只能对上述
-authority 根内的真实目录返回单层只读子目录元数据、面包屑和截断标记，不得返回文件内容、执行打开、
-创建目录或把符号链接越界目标暴露为可选目录。虚拟 Session 的原生权限控件
-只暴露 `workspace-write` 与 `danger-full-access` 两个固定 preset；Client 传 preset 名，Host 映射为
-App Server 的审批与 sandbox 字段，不接受任意 sandbox、writable roots 或额外授权。默认
-`workspace-write` 映射为 `approvalPolicy: "on-request"`、`sandbox: "workspace-write"` 和
-`sandboxPolicy.type: "workspaceWrite"`；用户显式确认的 `danger-full-access` 映射为
-`approvalPolicy: "never"`、`sandbox: "danger-full-access"` 和
-`sandboxPolicy.type: "dangerFullAccess"`。`thread/start` 未带 preset 时使用 `workspace-write` 作为
-Remote 新 Thread 的保守默认；已有 Thread 的 `thread/resume|fork` 与 `turn/start` 未带 preset 时，
-Host 不注入审批或 sandbox 覆盖，让 App Server 继承该 Thread 已保存的默认值。只要 Client 显式提交
-preset，Host 仍必须重新映射为 canonical 策略，不能接受 Client 提交的底层字段或 Thread 历史里的旧策略。
-审批响应本身仍只允许单次 accept/decline/cancel，不提供 `allow_session`。
-
-CodeX App Server 可把 `turn/start` 的部分配置覆盖作为同一 Thread 后续 turn 的默认值；Remote 可从
-`thread/start|resume|fork` 响应或 `thread/settings/updated` 事件里的有效 `approvalPolicy` 与
-`sandbox/sandboxPolicy` 反推上述两个固定 preset。`thread/list` / `thread/read` 的 `Thread` 元数据本身
-不携带该设置，所以 Android Client 仍可以把用户显式选择的 CodeX preset 作为本地 UI 偏好，按 Host
-设备与 Thread 维度保存，并在之后需要显式覆盖时继续提交同一个 preset。
-
-Web 与 Desktop Remote 的审批控件按 Thread 回显 Host 已确认的 preset，不能把客户端默认值或
-同工作区其它 Thread 的选择当成当前策略。`dsh/sessionHistory` 可附带
-`permissionPreset: "workspace-write" | "danger-full-access" | null`：Host 只从成功的 App Server
-响应、明确完成的设置更新和 `thread/settings/updated` 记录内存快照；不支持的策略组合、未知设置
-以及 Host App Server 重启后返回 `null`，旧 Host 可省略该字段。纯查看不得调用 `thread/resume`。
-Client 未获知策略时显示沿用 Host 设置，发送与 fork 默认省略 preset，避免缓存覆盖其它客户端的修改。
-新 Thread 仍显式采用 `workspace-write`，不继承相邻 Thread 的 Full access。
-
-显式 `thread/resume(permissionPreset)` 由 Host 优先调用官方 `thread/settings/update` 落实到
-已加载的 Thread；未加载或旧 App Server 可回退到 resume，但返回策略不匹配时必须再次设置成功，
-否则返回错误，不得假报切换成功。该内部调用只含固定映射后的审批、sandbox 和已允许的 model，
-不扩大 Remote method allowlist。另一连接持有 active writer 时拒绝权限切换；成功后同步同 Thread
-观察者，并在后续只读 History 中回显。
-
-CodeX 虚拟 Session 接受文本，以及 Desktop Composer 从剪贴板或 Android 系统图片选择器产生的
-PNG、JPEG、WebP、GIF 图片 Prompt。
-Client 只能把原生 `{ type: "image", mediaType, data }` 转为 CodeX 领域的同形受限 input，并在存在
-图片时使用 `codex.appserver.transfer.v1`；Host 必须验证 MIME、canonical base64、part 数量与
-288 MiB envelope 上限，再转换为 App Server 的 `{ type: "image", url: "data:..." }`。禁止外部
-URL、Host path、临时文件、attachment id 和其它 input 类型。由于不开放通用文件附件，Client 仍
-隐藏 Composer 的“+”入口；Host 不能依赖 UI 隐藏作为安全边界。
-
-每条认证连接拥有独立的 `streamId -> threadId` 订阅与 transfer 容器。一个 Thread 同时只允许
-一个 connection 持有 active turn mutation lease。`codex.app.frame` 只发送给订阅该 Thread 的
-connection；`codex.app.stream.closed` 结束对应虚拟 stream。命令执行和文件变更审批只路由给
-active turn owner，并以 Host 生成的 opaque `requestHandle` 暴露。`codex.app.respond` 只接受
-`accept|decline|cancel`，错误 connection、重复、过期或伪造 handle 必须 fail closed；断线时未决
-审批自动 decline。`acceptForSession`、execpolicy amendment 和额外 permission grant 不得进入
-Remote frame。
-
-`codex.appserver.transfer.v1` 使用独立的 512 KiB chunk、288 MiB 总上限、canonical base64，
-承载大 History 响应和图片 Prompt request；它保持严格有序/恰好一次、每连接输入/输出各两个
-transfer 和 2 分钟 idle 清理。重组后的内容必须再次
-解析为 `codex.app.call` 并经过同一 allowlist / project-list policy，不能借分块扩权。
-
-App Server 意外退出或 stdio 失效时，Host 立即撤回动态 capability、清空 active-turn lease 与审批
-handle，并以 `failed` 结束全部旧 Codex stream。Host 按 `1s -> 2s -> 4s -> 8s -> 15s` 最多五次
-重启 App Server；重启只重新执行 initialize/account probe，禁止重放任何 call/mutation。Desktop
-Client 必须重新探测 capability，重新打开 stream，并以 Host 分页 `dsh/sessionHistory` 替换本地
-baseline 后继续归并 live event；旧 Host 不支持分页扩展时才回退到 `thread/read(includeTurns:true)`。
-Android Client 同样必须重新探测 capability、重开 stream，并以
-Host 分页 `dsh/sessionHistory` 替换移动端 baseline；若分页基线包含仍在运行的 Turn，Host 必须保留
-open step/turn 语义并返回顶层 `activeTurnId`，以便同一连接或同一设备的替换连接可以发起
-`turn/interrupt`。任何一端都不得自动重放不确定的 mutation。
-
-Desktop 打开 Thread 时使用 Host 分页 `dsh/sessionHistory` 建立持久化 baseline；Host 可通过
-`thread/turns/list` / `thread/items/list` 读取，并兼容旧版 `thread/read(includeTurns:true)`。
-读取失败（包括 busy、超时和异常分页响应）不得被转换为成功的空 baseline；真正为空的成功响应
-仍可展示空会话。Desktop 重新进入 CodeX 工作区时，可在内存中按 Host／工作区记住上次成功打开的
-Thread；仅当它仍属于该工作区的 Host catalog 时恢复，否则选择最近更新的 Thread。
-该记忆不写入 Harness 持久化，退出账号清除，也不得用于重放任何写操作。Remote stream
-只是 Host 侧的事件过滤器，不得因纯查看自动调用 `thread/resume`。用户明确继续发送前才
-resume；如果 App Server 因 Thread 已在本进程加载而拒绝重复 resume，Host 可在已经完成
-`thread/read` 归属校验后把该操作视为幂等成功。不确定结果的 turn、rename 或 archive 不自动重放。
-
 ### Workspace upload
 
 `workspace.upload.v1` 是将文件保存到**当前会话工作区根目录**的可选能力。四个 RPC
 只在已认证的端到端加密业务通道内调用，Server 仅转发密文，不接收、暂存或解析文件。
-该能力独立于 Harness / CodeX / ACP 的业务 carrier、图片 transfer 和只读文件预览。
+该能力独立于 Harness 的业务 carrier、图片 transfer 和只读文件预览。
 消息继续使用原有 text/image 结构；本扩展不新增消息 `attachments` 字段或文件内容 part。
 
 #### 能力协商与会话范围
@@ -1502,12 +1214,8 @@ resume；如果 App Server 因 Thread 已在本进程加载而拒绝重复 resum
 | 会话来源 | 公开 sessionId | Host 目录 authority |
 | --- | --- | --- |
 | Harness Session V3 | 原生 Session ID | 当前已认证官方 Peer 的 `session/list` 中，精确匹配可见会话的绝对 `cwd` |
-| CodeX | `codex:<threadId>` | CodeX 领域验证过的 Thread workspace |
-| Antigravity | `acp:<nativeSessionId>` | ACP 领域已记录的同一 backend/session 的可信 `cwd` |
-| Cursor / Pi / OpenCode / Claude | `cursor:` / `pi:` / `opencode:` / `claude:` 加原生会话 ID | ACP 领域已记录的同一 backend/session 的可信 `cwd` |
 
-ACP 同时要求调用连接的 peer 仍有效、backend 可用、session owner 匹配；拥有者断开后，
-按已有 ACP 规则重新取得会话归属。Harness 旧 carrier、未知或不可见会话、缺失绝对目录、
+Harness 旧 carrier、未知或不可见会话、缺失绝对目录、
 后端不可用时必须拒绝，不能回退到 Client 自报目录。Web 对旧 Host 或当前不支持的会话禁用入口。
 
 #### RPC 参数与结果
@@ -1607,15 +1315,12 @@ Web 在选择、拖拽或粘贴文件后开始上传，每个输入栏最多保�
 | `UPLOAD_CLOSED` | 上传连接已关闭 |
 | `UPLOAD_FAILED` | 文件系统或其他内部操作失败，不公开原始异常 |
 
-后端的 `ACP_*`、`CURSOR_*`、`CODEX_*` 等 authority 错误也可能直接返回，不表示可回退
-到另一后端。Client 不应只按这张表推断全部错误。失败可能使该活动上传被清理；除仍在缓存
+Harness authority 校验失败也可能直接返回错误。Client 不应只按这张表推断全部错误。失败可能使该活动上传被清理；除仍在缓存
 内的 commit 重试外，用户重新上传应创建新的 UUID，不自动重放有副作用的调用。
 
 ## 20. Events
 
-Plugin 按 Harness 代际发送 `harness.api.frame` / `harness.api.stream.closed`，或
-`harness.remote.frame` / `harness.remote.stream.closed`。可选 Codex 领域发送
-`codex.app.frame` / `codex.app.stream.closed`。
+当前 Plugin 仅发送 `harness.remote.frame` / `harness.remote.stream.closed`。以下 `harness.api.*` 定义仅为已退役的原生 Harness 历史契约。
 
 冻结 Android 原型事件（`session.created`、`session.updated`、`message.created`、
 `message.delta`、`tool.started`、`tool.updated`、`tool.finished`、
@@ -1777,7 +1482,7 @@ pong 回显 nonce。Heartbeat 不能携带业务数据。
 错误 message 面向用户但不包含内部路径、stack、secret 或原始异常。`retryable` 只表示同一操作稍后重试可能成功，不代表 Client 应自动重放非幂等请求。`error.payload.connectionId` 为可选字段；存在时错误作用域仅限该逻辑连接。
 
 错误码字段可以使用非空扩展字符串。子系统扩展应使用稳定前缀。
-当前前缀包括 `CODEX_*`、`FILE_VIEWER_*` 和 `UPLOAD_*`。扩展码不属于上面的 v1 标准错误码集合。
+当前前缀包括 `FILE_VIEWER_*` 和 `UPLOAD_*`。扩展码不属于上面的 v1 标准错误码集合。
 上传错误及重试语义见 [Workspace upload](#workspace-upload)。
 
 ## 24. 默认限制
@@ -1791,7 +1496,6 @@ pong 回显 nonce。Heartbeat 不能携带业务数据。
 | Reassembled secure message | 4 MiB |
 | Harness business transfer chunk（解码后） | 512 KiB |
 | Harness ApiProxy / Typert Remote transfer | 288 MiB；每连接输入/输出各 2 个；2 min idle |
-| Codex App Server transfer | 512 KiB chunk；288 MiB；每连接输入/输出各 2 个；2 min idle |
 | File Viewer range / RPC | 512 KiB |
 | File Viewer directory entries / RPC | 1,000 |
 | RPC text input | 64 KiB |
@@ -1821,7 +1525,7 @@ pong 回显 nonce。Heartbeat 不能携带业务数据。
 4. TLS/WSS 不能替代 Noise secure channel。
 5. Client 不能请求通用 shell/filesystem RPC 绕过 Harness；原生 terminal、loopback 与经 capability 协商的 `workspace.upload.v1` 各自遵循固定边界。上传只写入 Host 为当前会话验证的根目录，不接受 Client 目标路径。
 6. Permission 只能映射 Harness 当前 request，默认 fail closed。
-7. `harness.api.call.method`、`harness.remote.call.endpoint` 与 `codex.app.call.method` 必须命中各自编译期固定 allowlist；禁止通过对象反射、Typert/Cordis registry、service 名或任意 endpoint 扩权。
+7. `harness.remote.call.endpoint` 必须命中各自编译期固定 allowlist；禁止通过对象反射、Typert/Cordis registry、service 名或任意 endpoint 扩权。
 8. 当前 Harness v1 只允许 Remote `allow_once`/`deny`，不得伪造 session grant。
 9. Device revoke 使 token、membership 和现有 connection 失效。
 10. 重放/乱序/身份不匹配的 secure frame 必须拒绝。
@@ -1831,7 +1535,6 @@ pong 回显 nonce。Heartbeat 不能携带业务数据。
 12. 日志禁止记录 token、code 明文、key、prompt、source、workspace 和 tool output。
 13. Admin 无法从数据库或 API 获取 E2EE conversation。
 14. 未协商 capability 的功能不得调用或展示为可用。
-15. Codex Thread 继续归 Codex App Server 所有；Remote 可在 Client Plugin 内临时伪装为原生 Workspace/Session/Event，也可在 Android 内存中投影为已有移动端 Workspace/Session/Chat 供展示与操作，但不得写入 DSH SessionStore、Workspace 数据库、Harness 日志或另建 CodeX 数据存储。
 
 ## 26. Conformance 测试
 
@@ -1866,150 +1569,6 @@ UI 排版、静态说明和 Admin 普通筛选不属于协议 conformance。
 - Server 只解析 control envelope，不解析 relay plaintext。
 - Host Typert bridge allowlist 与真实 Harness API 一致。
 - Web/Host/Mock Host 至少两两互操作。
-
-### CodeX Session workspace and terminal scope
-
-A Remote `workspaceFileScopeId` or terminal `agentId` may identify either a Harness
-Session or a CodeX Session. CodeX sessions use the form `codex:<threadId>` and are
-resolved by the Host; they are never looked up as Harness agents. The Host obtains
-the current CodeX thread `cwd`, creates an independent workspace-file scope and
-terminal context per thread, and applies the same path normalization, realpath,
-symlink, size, terminal ownership, and Remote settings checks as Harness sessions.
-A CodeX scope cannot access paths outside that thread's `cwd`; invalid, ended, or
-cwd-less threads return stable `CODEX_SESSION_INVALID`, `CODEX_THREAD_UNAVAILABLE`,
-or `CODEX_WORKSPACE_UNAVAILABLE` errors. Server transport only forwards encrypted
-RPC and does not perform this mapping or authorization.
-
-CodeX terminals reuse the official `terminal/*` semantics unchanged: `environment`
-returns `{cwd,maxInputBytes,maxCols,maxRows,scrollback}`, `shells` returns
-`{path,args,name}`, and `list` / `create` / every snapshot and state `info` carry the
-official `WebTerminalInfo` including `controllerId`. `write|resize|rename|close`
-resolve to void, `retain` acknowledges with `{type:"retained"}` without taking input
-ownership, and `follow` starts with `{type:"snapshot",sequence,screen,info}` followed
-by `{type:"output",sequence,data}` where each `sequence` is exactly the previous one
-plus one. CodeX and ACP share a Host-owned `RemoteTerminalController`, without
-registering Harness Agents or writing SessionStore. Shell discovery uses the
-Host subprocess execution environment and verifies installed candidates. The
-provider's default shell is first; ordinary POSIX shells use `-i`, PowerShell uses
-`-NoLogo`, and cmd uses no extra arguments. `create.request.shellPath` may select
-only an exact verified candidate. An unavailable declared default fails rather
-than silently selecting a different shell. Older local providers without discovery
-verify only the Host-local environment/account default shell, without treating
-unclassified provider errors as missing candidates.
-
-The Host starts shells through its `subprocess` service (PTY, supported shell
-activity inspection, containment and process-range termination) when available.
-Allocation cancellation is detached after publication: request timeouts and
-transport disconnects cannot kill committed terminals. The compatibility fallback
-is a plain pipe; it cannot provide PTY resize or terminal job control.
-After allocation passes its cancellation and enable checks and starts the output
-pump, creation remains successful even if the request is cancelled before its
-response returns; this preserves the committed terminal's device claim.
-
-The controller maintains a bounded xterm headless screen and serializes its current
-state for `snapshot.screen`; Clients reset their emulator before applying it. A
-snapshot may include fewer scrollback rows to stay within 256 KiB. Each output
-frame contains at most 16,384 UTF-16 code units, preserving surrogate pairs, and
-slow followers fail explicitly when their queued JSON frames exceed 1 MiB. A new
-attachment recovers the screen; input is never replayed. Terminal policy and tool
-dispatch must resolve the same session; conflicting `agentId`, `sessionId` or
-`workspaceFileScopeId` values fail closed.
-
-Creation is idempotent for an active `(sessionId,id)`, including pending allocation;
-there are at most 8 retained/pending terminals per session and 256 per domain.
-`follow` grants input to that physical attachment; a newer follower or detachment
-revokes the old input claim. `retain` keeps a window hold without taking input.
-Input additionally requires that the current controller follower belongs to the
-calling connection; reusing an attachment ID on another connection does not grant
-the old connection access. Disconnect also fences pending follower opens.
-A shell is reclaimed only after two hours of continuously confirmed idle activity
-without holds or followers; unsupported/unknown activity and busy jobs never
-qualify. Disconnect only detaches subscriptions. Backend reconfiguration and Host
-shutdown cancel pending allocations and await process cleanup; failed cleanup
-keeps the terminal and its device ownership closed to input for explicit retry
-and periodic cleanup retry. No terminal output is written to logs or persistence.
-ACP cleanup errors do not skip changed backend shutdown. Unfinished backend
-reconfiguration is retained separately from the desired configuration: affected
-backends cannot accept RPC or restart until cleanup succeeds, and saving the same
-settings retries that cleanup. Unchanged backends remain usable.
-
-### ACP catalog reads without prewarming
-
-`agent.acp.call` 内的 `dsh/sessionList` Params 新增可选布尔字段 `prewarm`，默认 `true`。
-`false` 仅关闭该次列表读取触发的空闲 CLI 预热，不改变后端选择、身份/权限校验或 catalog
-来源；Android 批量读取各目录时使用它，防止为每个目录启动一个进程。此字段不扩展 method
-allowlist，也不提供文件写入能力。
-
-### ACP shared workspace tools and live AGY models
-
-`agent.acp.workspace-files.v1` enables readonly workspace files. `agent.acp.terminal.v1`
-is advertised only while the Host Remote terminal setting is enabled. Both work for
-Cursor and Antigravity; session scope is supplied by the backend, never a client cwd.
-`agent.acp.antigravity.models.v1` enables the live installed AGY model catalog and
-confirmed per-conversation model/effort selection. Remote versions below `0.5.0`
-continue to ignore `workspaceTypes`; newer clients require these optional capabilities.
-
-- `agent.acp.call` method `dsh/toolCall` takes `{sessionId,backend,endpoint,args}`.
-  `sessionId` is the native ID; every scope in `args` must equal its UI ID
-  (`cursor:<nativeId>` or `acp:<nativeId>`). The fixed unary endpoints are
-  `workspaceFiles/list|stat|read|readBytes|readAll` and
-  `terminal/environment|shells|list|create|write|resize|rename|close`.
-- `agent.acp.stream.open` accepts an optional `tool:{backend,endpoint,args}` with
-  only `workspaceFiles/changes|terminal/follow|terminal/retain`. Tool values use
-  `agent.acp.frame` with the explicit `streamId` and
-  `frame:{method:"dsh/workspaceTool",params:{value}}`. Agent updates continue to
-  use session-scoped delivery. Existing stream close and disconnect cleanup apply;
-  late opens after cancellation release their subscriptions.
-- Host scopes come only from canonical session creation or the Host transcript
-  catalog. Missing scope, backend mismatch, cross-session IDs, path traversal and
-  symlinks outside the root fail closed. Terminals keep the shared native snapshots,
-  monotonic output sequences, device ownership and connection attachment policy.
-  Disconnect retains terminals for reconnect; domain shutdown ends its processes.
-- `dsh/sessionModels` takes `{sessionId,backend:"antigravity"}` and returns
-  `{current,routable,groups,failures}` in the existing session model shape.
-  `dsh/selectModel` additionally takes `{model,reasoningEffort?}` and returns
-  `{selected}` only after resuming the same AGY conversation with validated CLI
-  `--model`/`--effort` flags. Model IDs and effort variants come from `agy models`;
-  Thinking variants use their CLI model ID and do not pass an invalid `--effort thinking`.
-  Selection is rejected during a prompt or another model change. Until an explicit
-  choice is confirmed, `current.model` is `host-settings`; it does not claim a default
-  model that the Host has not reported. Existing Host configuration and permissions
-  remain active. Clients without these optional capabilities keep Host settings.
-  The live model directory is cached for the Host backend lifetime; concurrent
-  reads share discovery, failed discovery can retry, and reloading the backend
-  invalidates the cache. Selecting the confirmed model and effort again is a no-op.
-  Optional `agent.acp.antigravity.model-load.v1` means selection also loads a
-  Host-discovered conversation directly with its target model and canonical cwd;
-  clients may omit the preceding `session/load`. Without it, keep the load step.
-  The Host emits a session update `{sessionUpdate:"model_selection",selected}`
-  after confirming selection and before prompts with that selection. Clients
-  preserve the selected model in each turn's message source and do not relabel
-  earlier replies after a model change. AGY transcripts without model metadata
-  must not be assigned a fabricated historical model.
-
-ACP model selection also accepts `backend:"cursor"|"claude"|"pi"|"opencode"` through the same
-`dsh/sessionModels` / `dsh/selectModel` envelope. Pi uses its wrapper's reported
-model/thinking options. Cursor, Claude and OpenCode use the session's `configOptions` (including
-grouped model choices), or legacy `models.availableModels`; no static catalog
-is advertised. The Host loads saved sessions only with catalog-validated cwd,
-deduplicates live loads, and excludes history replay from live streams.
-Cursor, Claude and OpenCode changes use fixed Host-local `session/set_config_option` keys `model`
-and `effort`, or legacy `session/set_model` when only legacy models are reported.
-These upstream methods are not exposed as generic Remote RPC. Selection is
-per session, rejected during prompts/another change, and acknowledged only
-after upstream success; modern config responses/updates must confirm the value.
-Effort choices apply only to the current model: select a different model first,
-then read its effort choices. Missing catalogs and rejected changes never become
-successful local selections. Cursor uses one process per session because its upstream
-model manager is process-wide (maximum 30 active sessions plus the catalog process);
-Claude keeps per-session model state in its existing adapter. Neither adds generic
-configuration RPC or fabricated choices. The display name is `Claude`, backend ID `claude`.
-
-
-### Optional read-only history preview
-
-`codex.app.call` accepts `{method: "dsh/sessionHistory", params, previewHistory: true}` on supporting Hosts. Ordinary history is returned directly up to 2 MiB. Tool-result bodies over 4 KiB are represented by an opaque `remoteDetail: {threadId, detailId}` handle; the original remains in a per-authenticated-peer memory cache (64 entries, 16 MiB, ten minutes). `dsh/historyDetail` accepts exactly that pair, verifies the peer/thread/expiry and revalidates `thread/read` before returning the original through the existing bounded transfer. Handles never authorize mutations. Clients fall back to the existing read-only transfer only on `INVALID_MESSAGE` (older Host) or `RESPONSE_TOO_LARGE`; timeouts and authority failures are not replayed.
-
 
 ### Official plugin management (2026-10-22)
 

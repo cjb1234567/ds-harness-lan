@@ -1,13 +1,12 @@
 {
   "name": "ds-harness-lan",
   "version": "0.5.23-lan.1",
-  "description": "Community LAN fork of ds-harness-remote: direct IP-and-port connections with shared-token authentication and Noise-encrypted Harness, CodeX and ACP workspace access.",
+  "description": "Harness-only LAN remote access: direct IP-and-port connections with shared-token authentication and Noise encryption.",
   "keywords": [
     "deepseek",
     "deepseek-harness",
     "dsh",
     "dsh-plugin",
-    "codex",
     "remote-development",
     "end-to-end-encryption",
     "lan",
@@ -76,9 +75,7 @@
     "@deepseek-ai/schemastery": "^3.18.5",
     "qrcode": "^1.5.4",
     "zod": "^4.6.7",
-    "ws": "^8.21.3",
-    "@xterm/headless": "6.0.0",
-    "@xterm/addon-serialize": "0.14.0"
+    "ws": "^8.21.3"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.1 <5 || >=4.0.5-alpha.1 <4.0.6-0",

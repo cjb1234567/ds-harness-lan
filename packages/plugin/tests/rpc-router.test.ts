@@ -6,7 +6,6 @@ import type { RemoteFileViewerBridge } from '../src/file-viewer-bridge.js'
 import type { SafeLogger } from '../src/logging.js'
 import { RpcRouter } from '../src/rpc-router.js'
 import type { PluginRouteBridge } from '../src/plugin-route-bridge.js'
-import type { CodexPeerBridge } from '../src/codex/peer-bridge.js'
 
 describe('RpcRouter', () => {
   it('rejects every retired ApiProxy entry point without invoking the Typert bridge', async () => {
@@ -21,6 +20,18 @@ describe('RpcRouter', () => {
     expect(call).not.toHaveBeenCalled()
     const description = await router.handle(createRpcRequest('harness.transport.describe', {}))
     expect((description.payload as { result: { capabilities: string[] } }).result.capabilities.some(value => value.startsWith('harness.api.'))).toBe(false)
+  })
+  it('rejects all retired external backend RPCs without forwarding to Harness', async () => {
+    const call = vi.fn()
+    const router = createRouter({ call })
+    const suffixes = ['call', 'respond', 'stream.open', 'stream.close', 'transfer.open', 'transfer.chunk', 'transfer.commit', 'transfer.read', 'transfer.close']
+    await runScenarios(['codex.app', 'agent.acp'].flatMap(namespace => suffixes.map(suffix => ({ name: namespace + '.' + suffix, run: async () => {
+      const result = await router.handle({ v: 1, id: namespace + suffix, type: 'rpc.request', timestamp: Date.now(), payload: { method: namespace + '.' + suffix, params: {} } })
+      expect(result).toMatchObject({ type: 'rpc.error', payload: { code: 'METHOD_NOT_FOUND' } })
+    } }))))
+    expect(call).not.toHaveBeenCalled()
+    const result = await router.handle(createRpcRequest('harness.transport.describe', {}))
+    expect((result.payload as { result: { capabilities: string[] } }).result.capabilities.some(value => /^(codex|agent\.acp)/.test(value))).toBe(false)
   })
   it('forwards only native Typert traffic', async () => {
     const call = vi.fn(async () => ({ rpcId: 'native-1', result: { ok: true, value: [] } }))
@@ -114,186 +125,10 @@ describe('RpcRouter', () => {
     expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(secret)
   })
 
-  it('routes Codex only through the optional independent domain bridge', async () => {
-    const call = vi.fn(async () => ({ data: [] }))
-    const closeAll = vi.fn(async () => undefined)
-    const codex = { call, closeAll } as unknown as CodexPeerBridge
-    const router = createRouter({}, undefined, undefined, () => ['codex.appserver.v1'], codex)
-
-    const response = await router.handle(createRpcRequest('codex.app.call', {
-      method: 'thread/list', params: {},
-    }))
-    expect(call).toHaveBeenCalledWith({ method: 'thread/list', params: {} })
-    expect(response).toMatchObject({ type: 'rpc.response', payload: { result: { data: [] } } })
-    await router.closePeerStreams()
-    expect(closeAll).toHaveBeenCalledOnce()
-
-    const disabled = createRouter()
-    const unavailable = await disabled.handle(createRpcRequest('codex.app.call', {
-      method: 'thread/list', params: {},
-    }))
-    expect(unavailable).toMatchObject({ type: 'rpc.error', payload: { code: 'FEATURE_NOT_SUPPORTED' } })
-  })
-
-  it('describes workspace types without leaking paths or inventing readiness', async () => {
-    await runScenarios([
-      {
-        name: 'describes workspace types when supported and avoids leaking project paths or session contents',
-        run: async () => {
-          const capabilities = () => ['transport.relay', 'codex.appserver.v1', 'codex.appserver.transfer.v1']
-          const workspaceTypes = () => [
-            {
-              id: 'codex',
-              name: 'CodeX',
-              capability: 'codex.appserver.v1',
-              available: true,
-              projectPath: '/private/workspace',
-              prompt: 'private prompt',
-              fileContent: 'private source',
-              toolOutput: 'private output',
-            },
-          ]
-          const router = createRouter({}, undefined, undefined, capabilities, undefined, workspaceTypes)
-
-          const response = await router.handle(createRpcRequest('harness.transport.describe', {}))
-          expect(response).toMatchObject({
-            type: 'rpc.response',
-            payload: {
-              result: {
-                capabilities: ['transport.relay', 'codex.appserver.v1', 'codex.appserver.transfer.v1', 'remote.history.compact.v1'],
-                workspaceTypes: [
-                  {
-                    id: 'codex',
-                    name: 'CodeX',
-                    capability: 'codex.appserver.v1',
-                    available: true,
-                  },
-                ],
-              },
-            },
-          })
-
-          const result = (response.payload as { result: Record<string, unknown> }).result
-          // Guarantee no leaking of project path, prompt, file content, or tool output
-          const serialized = JSON.stringify(result)
-          expect(serialized).not.toMatch(
-            /(\/|\\)Users|(\/|\\)home|prompt|output|projectPath|fileContent|private|cwd/i,
-          )
-          expect(Object.keys(result)).toEqual(['capabilities', 'workspaceTypes'])
-          const types = result.workspaceTypes as Array<Record<string, unknown>>
-          expect(types).toHaveLength(1)
-          expect(Object.keys(types[0])).toEqual(['id', 'name', 'capability', 'available'])
-        },
-      },
-      {
-        name: 'omits or returns empty workspace types when CodeX is unavailable or negotiation fails',
-        run: async () => {
-          const router = createRouter(
-            {},
-            undefined,
-            undefined,
-            () => ['transport.relay', 'harness.remote.v1'],
-            undefined,
-            () => [],
-          )
-          const response = await router.handle(createRpcRequest('harness.transport.describe', {}))
-          expect(response).toMatchObject({
-            type: 'rpc.response',
-            payload: {
-              result: {
-                capabilities: ['transport.relay', 'harness.remote.v1', 'remote.history.compact.v1'],
-                workspaceTypes: [],
-              },
-            },
-          })
-        },
-      },
-      {
-        name: 'preserves legacy capability declaration when workspaceTypes provider is omitted',
-        run: async () => {
-          const router = createRouter({}, undefined, undefined, () => ['transport.relay', 'codex.appserver.v1'])
-          const response = await router.handle(createRpcRequest('harness.transport.describe', {}))
-          expect(response).toMatchObject({
-            type: 'rpc.response',
-            payload: {
-              result: {
-                capabilities: ['transport.relay', 'codex.appserver.v1', 'remote.history.compact.v1'],
-              },
-            },
-          })
-          expect(
-            (response.payload as { result: Record<string, unknown> }).result.workspaceTypes,
-          ).toBeUndefined()
-        },
-      },
-      {
-        name: 'safely handles malformed workspaceTypes without crashing the Host',
-        run: async () => {
-          const malformed = () =>
-            [
-              { id: 'codex', name: 'CodeX', capability: 'codex.appserver.v1', available: true },
-              { id: 123, name: 'Invalid' },
-              null,
-              'malformed string entry',
-            ] as unknown as RemoteWorkspaceTypeDescription[]
-          const router = createRouter(
-            {},
-            undefined,
-            undefined,
-            () => ['codex.appserver.v1'],
-            undefined,
-            malformed,
-          )
-          const response = await router.handle(createRpcRequest('harness.transport.describe', {}))
-          expect(response).toMatchObject({
-            type: 'rpc.response',
-            payload: {
-              result: {
-                capabilities: ['codex.appserver.v1', 'remote.history.compact.v1'],
-                workspaceTypes: [
-                  {
-                    id: 'codex',
-                    name: 'CodeX',
-                    capability: 'codex.appserver.v1',
-                    available: true,
-                  },
-                ],
-              },
-            },
-          })
-
-          const throwing = () => {
-            throw new Error('Querying workspace types failed')
-          }
-          const throwingRouter = createRouter(
-            {},
-            undefined,
-            undefined,
-            () => ['codex.appserver.v1'],
-            undefined,
-            throwing,
-          )
-          const throwingResponse = await throwingRouter.handle(
-            createRpcRequest('harness.transport.describe', {}),
-          )
-          expect(throwingResponse).toMatchObject({
-            type: 'rpc.response',
-            payload: {
-              result: {
-                capabilities: ['codex.appserver.v1', 'remote.history.compact.v1'],
-                workspaceTypes: [],
-              },
-            },
-          })
-        },
-      },
-    ])
-  }, 20000)
-
   it('routes plugin.route.call only when the Host provides the bridge', async () => {
     const call = vi.fn(async () => ({ status: 200, json: { ok: true } }))
     const pluginRoute = { call } as unknown as PluginRouteBridge
-    const router = createRouter({}, undefined, undefined, () => ['plugin.route.v1'], undefined, undefined, pluginRoute)
+    const router = createRouter({}, undefined, undefined, () => ['plugin.route.v1'], undefined, pluginRoute)
     const response = await router.handle(createRpcRequest('plugin.route.call', { route: 'api/bot', body: {} }))
     expect(call).toHaveBeenCalledWith({ route: 'api/bot', body: {} })
     expect(response).toMatchObject({
@@ -312,12 +147,11 @@ function createRouter(
   fileViewer?: RemoteFileViewerBridge,
   logger?: SafeLogger,
   capabilities?: () => readonly string[],
-  codex?: CodexPeerBridge,
   workspaceTypes?: () => readonly RemoteWorkspaceTypeDescription[],
   pluginRoute?: PluginRouteBridge,
 ): RpcRouter {
   const bridge = Object.keys(overrides).length === 0 ? undefined : {
     closeAll: vi.fn(async () => undefined), ...overrides,
   } as unknown as HarnessRemoteBridge
-  return new RpcRouter(undefined, logger, fileViewer, bridge, capabilities, codex, undefined, undefined, workspaceTypes, pluginRoute)
+  return new RpcRouter(undefined, logger, fileViewer, bridge, capabilities, undefined, workspaceTypes, pluginRoute)
 }

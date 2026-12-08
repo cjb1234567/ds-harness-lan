@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { RpcError } from './safe-error.js'
 import type { TypertRpcResult } from './typert-gateway-contract.js'
-import { parseCodexSessionId } from './codex/session-id.js'
 
 export const TERMINAL_CALLS = new Set(['terminal/environment', 'terminal/shells', 'terminal/list',
   'terminal/create', 'terminal/write', 'terminal/resize', 'terminal/rename', 'terminal/close'])
@@ -32,10 +31,6 @@ export class TerminalPolicy {
     const args = z.object({ args: z.record(z.string(), z.unknown()) }).strict().parse(payload).args
     const rawSessionId = args.agentId ?? args.sessionId
     const sessionId = id.parse(rawSessionId)
-    // CodeX sessions are deliberately opaque keys here. Their thread/cwd
-    // authority is resolved by the CodeX Host domain, never by Harness lookup.
-    const codexSession = parseCodexSessionId(sessionId)
-    void codexSession
     if (endpoint === 'terminal/environment' || endpoint === 'terminal/shells' || endpoint === 'terminal/list') return {}
     const request = endpoint === 'terminal/create' ? z.object({ id }).passthrough().parse(args.request) : undefined
     const terminalId = id.parse(request?.id ?? args.id)

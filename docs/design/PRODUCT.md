@@ -1,26 +1,26 @@
 # DSH Remote 产品定位
 
+> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+
 更新时间：2026-10-27。
 
 ## 用户与目标
 
-面向在工作电脑或服务器运行 Harness / CodeX / Cursor / Antigravity / Pi / OpenCode / Claude，并希望从另一台电脑、手机或浏览器继续工作的人。
+面向在工作电脑运行原生 Harness，并希望从另一台电脑继续工作的人。
 Host 保留工作目录、Agent 运行环境与会话数据，Client 提供安全入口和操作界面；会话不迁移到 Client。
 
-Remote Plugin 同时提供常驻 Host 和本地 Remote 工作区入口。用户选择同账号 Host、后端和工作区后继续会话，无需切换 Client 模式。
+Remote Plugin 同时提供常驻 Host 和本地 Remote 工作区入口。用户选择 Host 和原生 Harness 工作区后继续会话，无需切换 Client 模式。
 Desktop 复用 Harness 原生 UI；Android 提供适合移动端的工作区、会话、聊天和工具界面。
 
 ## 产品能力
 
 - 同账号设备发现、身份固定与端到端加密连接。
 - Harness 官方会话、文字/图片 Prompt、历史、模型、权限与审批。
-- 可选 CodeX App Server 和 Cursor / AGY / Pi / OpenCode / Claude ACP 后端，通过独立数据面展示其会话。
 - 后端支持范围内的只读工作区文件与交互终端；明确授权的本机开发服务预览。
 - Android 工作区收藏、最近会话快捷入口、跟随系统及英、简中、繁中、日、西、德、法语言与浅色/深色主题。
 - dsh-TUI Host 的原生 `/remote` 登录、状态、退出与二维码授权。
-- 后端设置保存后热更新，工作区可用性由实际就绪状态决定。
+- 工作区可用性由官方 Harness carrier 的实际就绪状态决定。
 
-CodeX 默认开启、Cursor 默认关闭；其他 ACP 后端以 Host 配置和实际就绪状态为准。
 原生终端默认开启，loopback 端口默认未授权。以上默认值不能代替账号、identity 或 capability 校验。
 
 ## 仓库边界
@@ -29,8 +29,7 @@ CodeX 默认开启、Cursor 默认关闭；其他 ACP 后端以 Host 配置和�
 最小 Server 是单账号、文件持久化、Relay-only 实现，不提供 Remote Web 会话界面或 WebRTC/TURN。
 完整多账号 Server、Remote Web、Admin 与其基础设施在独立仓库维护。
 
-CodeX 和 ACP 只在 Client 内存中投影 Workspace / Session / Chat，不写 DSH SessionStore、Workspace 数据库或 Harness 日志。
-文件树和预览只读；终端以 Host 用户权限运行，独立于 Agent 审批。AGY 图片仅写专用私有 tmp 缓存。独立 `workspace.upload.v1` 可向 Host 验证的当前会话工作区根上传文件；官方 `workspace/create` 可创建缺失的 Harness 工作区目录。两者不扩展为通用文件系统 RPC，CodeX Project 仍只注册已有目录。
+文件树和预览只读；终端以 Host 用户权限运行，独立于 Agent 审批。独立 `workspace.upload.v1` 可向 Host 验证的当前会话工作区根上传文件；官方 `workspace/create` 可创建缺失的 Harness 工作区目录。两者不扩展为通用文件系统 RPC。
 
 ## 设计原则
 
@@ -51,7 +50,6 @@ TalkBack、IME、大字体和原生设备效果仍需实际验证，不能将设
 
 功能和使用见[README](../../README.md)，安全边界见[协议](../protocol.md)，验收缺口见[TODO](../TODO.md)。
 实验性后端和已实现的工具入口仍需各自的跨设备与长期稳定性验收。
-
 
 ### Android Bot 模式（2026-10-22）
 

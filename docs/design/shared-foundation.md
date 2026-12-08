@@ -1,5 +1,7 @@
 # 共享基础功能设计
 
+> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+
 更新时间：2026-10-08。
 
 ## 包与应用边界
@@ -9,7 +11,7 @@
 | `protocol` | Control / Relay、业务 tunnel 和领域 capability 的类型与运行时 schema |
 | `crypto` | X25519、HKDF、ChaCha20-Poly1305、Noise IK 与确定性 vector |
 | `webrtc` | Relay / LAN / P2P / TURN 和自适应传输状态 |
-| `client-core` | RPC 关联、流/事件分发、Harness / CodeX / ACP Client |
+| `client-core` | RPC 关联、流/事件分发、Harness Client |
 | `plugin` | Host/本地 Remote、账号设备接入、信任、各领域 allowlist 与内存 UI carrier |
 | Android / VS Code | 各自 Client 生命周期、凭据与平台 UI |
 | Browser | 独立凭据授权与在线 Host Launcher，不建立 Remote transport |
@@ -42,33 +44,29 @@ Server 可见路由与设备/连接元数据，不读取 Relay 业务明文。�
 ## 独立业务域
 
 - Harness：`harness.remote.*`，保持官方 Typert 的请求、事件与权限语义。
-- CodeX：`codex.app.*`，App Server 固定 allowlist 和 Project / Thread authority。
-- ACP：`agent.acp.*`，Cursor / AGY 独立 capability；Host 会话/backend 归属，浏览器只消费 Host 接口。
 - File Viewer：`fileviewer.call`，provider 内受限 stat/readRange/list。
 - Loopback：`loopback.call`，Host 本地白名单端口和 HTTP/WebSocket 限制。
 
-工具通过既有领域的固定 endpoint 接入。CodeX / ACP 使用 Host 验证的独立会话 scope，不能由 Client 自报 cwd 或通用 RPC 绕过 authority。
+工具通过官方 Harness 固定 endpoint 接入，不能由 Client 自报 cwd 或通用 RPC 绕过 authority。
 终端归属/输入权独立于 Agent 审批；Remote 不得改插件自身访问设置。
 图片和超限业务 envelope 使用有界 transfer，限制类型、总量、并发、顺序、空闲期限与连接归属；不扩展为任意文件上传。
 
 ## Capability 与兼容
 
-`harness.transport.describe` 在加密通道中探测 carrier、领域与工具支持，老 Host 保留 legacy 降级。
-当前 Host 可提供 `workspaceTypes`，Client 同时检查已协商 capability 与 `available`，启用开关不等于实际就绪。
-后端初始化不阻塞 Harness，配置热更新只影响对应后端；不可用后端不能替换成另一个后端。
+`harness.transport.describe` 在加密通道中探测官方 carrier 与工具支持；缺少能力发现或仅提供已退役 ApiProxy 的 Host 必须拒绝。
+Client 检查加密通道中已协商的 Harness capability，启用开关不等于实际就绪。
+Harness carrier 不可用时拒绝连接，不降级到其他运行时。
 兼容 profile 以[版本说明](../compatibility.zh.md)及源码为准，不复制或翻译任意 Harness wire format。
 
 ## 断线与恢复
 
-断线关闭连接所属 pending RPC、stream、transfer 和审批句柄；Desktop Harness 回落 Local。
-CodeX / ACP 虚拟载体只存在 Client 内存，不进入 DSH SessionStore、Workspace 数据库或 Harness 日志。
+断线关闭连接所属 pending RPC、stream、transfer 和审批句柄；Desktop 保留所选 Host 的 authority，离线请求失败，不回落 Local。
 恢复重新认证、打开流、获取历史 baseline，丢弃迟到结果，不自动重放 mutation 或终端输入。
 Android 已有后端专属恢复行为；共享 pending call/stream 的完整恢复与长期稳定性仍按 TODO 跟踪。
 
 ## 安全与测试
 
 Plugin 不监听公网，预览 Client 只监听本机；日志不得包含 token、私钥、匹配码、Prompt、源码与工具输出。
-AGY 私有图片 tmp 是有界、按会话隔离的例外，不允许项目写入、任意路径或符号链接逃逸。
 未知 method、错误 connection/target、越权会话、identity mismatch、篡改、重放和无效权限回答均拒绝。
 
 核心测试保护 protocol schema、身份加密、账号授权、allowlist、RPC/stream、隔离、恢复与 transport 状态机。

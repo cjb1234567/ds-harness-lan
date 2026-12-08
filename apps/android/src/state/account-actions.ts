@@ -1,53 +1,24 @@
-import { normalizeServerUrl } from '../lib/server-url'
 import * as Haptics from 'expo-haptics'
 import { resolveAutoConnectDevice } from '../lib/auto-connect'
-import { friendlyError, isSessionAuthError } from '../lib/errors'
-import { applyLanguagePreference, strings as zhCN } from '../locales/i18n'
-import { reconcileTrustedDevices } from '../services/device-directory'
+import { friendlyError,isSessionAuthError } from '../lib/errors'
+import { normalizeServerUrl } from '../lib/server-url'
+import { applyLanguagePreference,strings as zhCN } from '../locales/i18n'
 import { RemoteServerApi } from '../services/api'
+import { clearBrowseMemory } from '../services/browse-memory'
+import { reconcileTrustedDevices } from '../services/device-directory'
 import type { LoginOutcome } from '../services/login'
 import {
-  githubOAuthLoginChannel,
-  googleOAuthLoginChannel,
-  loginFlow,
-  oauthLoginChannel,
-  passwordLoginChannel,
-  redirectLoginChannelFor,
+githubOAuthLoginChannel,
+googleOAuthLoginChannel,
+loginFlow,
+oauthLoginChannel,
+passwordLoginChannel,
+redirectLoginChannelFor,
 } from '../services/login'
 import { serverSession } from '../services/server-session'
-import {
-  clearCodexPermissionPresets,
-  clearDeviceCredentials,
-  clearLastConnectedDeviceId,
-  clearLocalData,
-  forgetHost,
-  loadDefaultPermissionPreset,
-  loadFavoriteWorkspaces,
-  loadCompactHistory,
-  loadLanguagePreference,
-  loadLastConnectedDeviceId,
-  loadOrCreateIdentity,
-  loadRecentWorkspaces,
-  loadServerConfig,
-  loadThemePreference,
-  loadTypographyDensity,
-  loadStatusBarVisible,
-  loadTransportPreference,
-  loadTrustedHosts,
-  saveDefaultPermissionPreset,
-  saveFavoriteWorkspaces,
-  saveCompactHistory,
-  saveLanguagePreference,
-  saveRecentWorkspaces,
-  saveServerConfig,
-  saveThemePreference,
-  saveTypographyDensity,
-  saveStatusBarVisible,
-  trustHost,
-} from '../services/storage'
-import type { ServerConfig, WorkspaceShortcut } from '../types'
-import type { AppState, QrLoginStart, QrProviderList, StoreAccess } from './store-state'
-import { clearBrowseMemory } from '../services/browse-memory'
+import { clearDeviceCredentials,clearLastConnectedDeviceId,clearLocalData,forgetHost,loadCompactHistory,loadDefaultPermissionPreset,loadFavoriteWorkspaces,loadLanguagePreference,loadLastConnectedDeviceId,loadOrCreateIdentity,loadRecentWorkspaces,loadServerConfig,loadStatusBarVisible,loadThemePreference,loadTransportPreference,loadTrustedHosts,loadTypographyDensity,saveCompactHistory,saveDefaultPermissionPreset,saveFavoriteWorkspaces,saveLanguagePreference,saveRecentWorkspaces,saveServerConfig,saveStatusBarVisible,saveThemePreference,saveTypographyDensity,trustHost } from '../services/storage'
+import type { ServerConfig,WorkspaceShortcut } from '../types'
+import type { AppState,QrLoginStart,QrProviderList,StoreAccess } from './store-state'
 import { initialData } from './store-state'
 
 type AccountActions = Pick<AppState,
@@ -174,7 +145,7 @@ export function createAccountActions({ set, get }: StoreAccess): AccountActions 
           await clearDeviceCredentials()
           for (const host of await loadTrustedHosts()) {
             await forgetHost(host.deviceId)
-            await clearCodexPermissionPresets(host.deviceId)
+
           }
           await clearLastConnectedDeviceId()
           const config = { baseUrl }
@@ -376,7 +347,7 @@ export function createAccountActions({ set, get }: StoreAccess): AccountActions 
             if (!current()) return
             await forgetHost(deviceId)
             if (!current()) return
-            await clearCodexPermissionPresets(deviceId)
+
           }
         })
         if (!current()) return
@@ -468,7 +439,7 @@ export function createAccountActions({ set, get }: StoreAccess): AccountActions 
         await api.removeAccountDevice(deviceId)
         if (get().selectedDevice?.deviceId === deviceId) await get().disconnect()
         await forgetHost(deviceId)
-        await clearCodexPermissionPresets(deviceId)
+
         const clearedLast = get().lastConnectedDeviceId === deviceId
         if (clearedLast) await clearLastConnectedDeviceId()
         const favoriteWorkspaces = get().favoriteWorkspaces.filter(item => item.deviceId !== deviceId)

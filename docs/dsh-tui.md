@@ -82,7 +82,7 @@ TUI 会显示二维码，并在二维码下方显示可点击的授权 URL：
 - `Server connection` 显示 `online`。
 - `Harness Remote API` 显示 `available (Typert Remote)` 或 `available (Typert Remote Session V3)`。
 
-状态界面还会显示当前设备、已连接的 Remote Client 数量和 Codex Remote 状态。按 `Esc` 或 `q`
+状态界面还会显示当前设备和已连接的 Remote Client 数量。按 `Esc` 或 `q`
 即可返回。
 
 ## 6. 从另一台设备连接

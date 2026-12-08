@@ -1,12 +1,33 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { build } from 'esbuild'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-// tsc does not remove outputs for deleted sources. Keep retired rc.2 modules
-// out of npm's dist directory when rebuilding an existing checkout.
+// tsc does not remove outputs for deleted sources. Prune orphaned compiled
+// modules (including retired external-agent adapters) before packaging.
+async function pruneOrphanedOutputs(directory) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const target = join(directory, entry.name)
+    if (entry.isDirectory()) {
+      await pruneOrphanedOutputs(target)
+      continue
+    }
+    const relative = target.slice(join(root, 'dist').length + 1)
+    if (['index.js', 'index.js.map', 'client.js', 'client.github.js'].includes(relative)) continue
+    const source = relative.replace(/(?:\.d\.ts(?:\.map)?|\.js(?:\.map)?)$/, '.ts')
+    if (source === relative) continue
+    try { await access(join(root, 'src', source)) }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error
+      await rm(target)
+    }
+  }
+}
+await pruneOrphanedOutputs(join(root, 'dist'))
+
+// Also remove historical rc.2 output names, even if a stale checkout retained them.
 await Promise.all(
   ['api-proxy-switch', 'harness-api-bridge', 'harness-api-history', 'remote-api-proxy']
     .flatMap(name => ['.js', '.js.map', '.d.ts', '.d.ts.map'].map(extension =>

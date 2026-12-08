@@ -1,5 +1,7 @@
 # DSH LAN — community fork
 
+**Current integration scope: native Harness only. External Agent configuration, discovery, sessions and projections have been removed; no migration or fallback is provided.**
+
 `ds-harness-lan@0.5.23-lan.1` is a community fork of [liguobao/ds-harness-remote](https://github.com/liguobao/ds-harness-remote), not an official DeepSeek product. This repository targets direct LAN connections between existing Harness installations on computers. The upstream author attribution and [MIT license](packages/plugin/LICENSE) remain intact.
 
 ## Install this LAN fork
@@ -61,7 +63,7 @@ The DeepSeek Harness desktop edition is supported. Install the latest release:
 
 ## Features
 
-- Access your local Harness instance remotely from the web, a PC, or a mobile device: DSH first, with Codex, Cursor, and Antigravity support too.
+- Access your local Harness instance remotely from the web, a PC, or a mobile device: native Harness workspaces and sessions only.
 - Use the native DeepSeek Harness interface without a separate desktop conversation UI.
 - Create workspaces, configure models, and switch conversation models with the same smooth workflow as local use.
 - Support DeepSeek Harness Desktop, ready to use after installation.
@@ -69,7 +71,6 @@ The DeepSeek Harness desktop edition is supported. Install the latest release:
 - No public listening port or public IP is required on the Harness Host. Connect from anywhere with internet access over a bidirectional end-to-end encrypted channel.
 - Prefer P2P connections, use TURN relay nodes worldwide, and fall back to Server Relay when needed.
 - Access workspace files, read-only previews, remote terminals, and authorized local development-service previews through the native Harness sidebar.
-- CodeX and ACP terminals use the Host's default shell in the session directory and restore the terminal screen on reconnect.
 - Android keeps per-conversation drafts and reading positions, offers backend-separated search
   and local favorites. Conversation text is loaded from the connected Host.
 
@@ -82,7 +83,6 @@ The DeepSeek Harness desktop edition is supported. Install the latest release:
 - [Quick start](#quick-start)
 - [Screenshots](#screenshots)
 - [How it works](#how-it-works)
-- [Experimental ACP workspaces](#experimental-acp-workspaces)
 - [End-to-end encryption](#end-to-end-encryption)
 - [Network and transport](#network-and-transport)
 - [Security](#security)
@@ -223,8 +223,8 @@ Supporting Hosts reduce historical tool details while preserving messages and to
 DSH Desktop / Remote Web / Android
   ↔ authenticated, end-to-end encrypted channel
 Remote Plugin on the Host
-  ↔ supported Harness or optional Codex workspace support
-Harness sessions/workspaces or Codex projects
+  ↔ official Harness Typert Remote carrier
+Native Harness sessions/workspaces
 ```
 
 The Harness Host does not need a public listening port. You can connect from anywhere with internet access.
@@ -236,28 +236,6 @@ The original workspace, tools, and permission flow remain on that computer.
 Every settings namespace currently registered by the Host can also be configured remotely through the official Harness settings API.
 
 Credential values remain write-only, and Host-local document/open actions are never exposed.
-
-## Experimental ACP workspaces
-
-The Host runs local AI backends and forwards prompts, streamed replies and approvals through the encrypted Remote channel.
-
-Desktop and Android project their workspaces and sessions into the existing interface in memory, without writing them to Harness storage.
-
-Supported backends:
-
-- **Codex** — connected through its independent App Server interface, with the same workspace entry.
-- **Cursor** — connected through the CLI's ACP interface.
-- **Antigravity (AGY)** — its stream-json CLI is adapted to the ACP gateway.
-- **Pi Agent (experimental)** — install `@earendil-works/pi-coding-agent` and `pi-acp` on the Host, configure Pi's provider locally; Remote automatically detects and initializes Pi unless explicitly disabled in Remote settings. The workspace is available only after ACP initialization succeeds. Uses the separate ACP data plane. Tools run with Host-user permissions; per-tool confirmation requires a Pi extension and is not enabled by default.
-
-- **OpenCode** — connected through `opencode acp`, with workspace discovery and history recovery. Host startup checks the CLI's supported options, accepting both native-listener and stdio-only ACP builds. Native session archiving on Desktop/Android requires the authenticated loopback API; builds without it report archiving unavailable. Archive state is saved by OpenCode; history is retained. Unarchive is not yet exposed.
-- **Claude** — uses a locally authorized `claude-agent-acp` on the Host; enable it in Remote settings. Desktop/Android support workspaces, history, text prompts and approvals. Image input and direct Files/Terminal access are not available.
-
-Setup and adapter development: [Agent workspace integration guide](docs/acp-integration.md).
-
-Model selection for Cursor, Claude, Pi, OpenCode, and AGY on Desktop/Android uses the Host's actual model catalog and waits for backend confirmation.
-
-Reasoning effort options depend on what the backend provides. Cursor uses a separate process per session, so model changes do not affect other conversations.
 
 ## End-to-end encryption
 
@@ -291,7 +269,6 @@ See [Network and transport](docs/network.md) for the topology, control and data 
 - General tool RPC and remote desktop are not exposed.
 - The workspace picker lists folders only and returns bounded, read-only directory metadata.
 - Remote file preview cannot write, delete, upload, execute, or open a path in an external application.
-- Codex Remote / Agent ACP is optional, can be disabled, and follows the same encrypted Host permission boundary as the rest of Remote.
 - Removing a device revokes its credentials, membership, and active Remote connections.
 
 ## FAQ
@@ -318,7 +295,6 @@ The current baseline is `dsh-v0.2.1-rc.1`, compatible with `0.2.0` rc.2 / rc.1. 
 
 Harness `0.1.1-rc.2` ApiProxy support has been removed from the Host plugin, its bundled Remote client, and Android. Use a Host with the official Typert Remote carrier; Hosts that only provide ApiProxy or lack capability discovery are rejected, with no fallback.
 
-CodeX/ACP keep their independent data planes, and Desktop projections use Typert in memory.
 
 **Why does the Linux installer require root?**
 
@@ -343,8 +319,6 @@ This project encrypts and transmits only the messages needed by the native Harne
 - [Plugin guide](packages/plugin/README.md)
 - [Installation guide](docs/installation.md)
 - [dsh-TUI Remote guide](docs/dsh-tui.md)
-- [Codex Remote technical notes](docs/codex-remote.md)
-- [ACP Remote / Agent adapter notes](docs/acp-remote.md)
 - [Documentation index](docs/README.md)
 - [End-to-end encryption](docs/end-to-end-encryption.md)
 - [Network and transport](docs/network.md)
@@ -382,4 +356,4 @@ DeepSeek and related names and marks belong to their respective owners.
 
 ### Remote Agent tools
 
-After signing in through the local Remote panel, native Harness Agents can discover online Hosts and workspaces, create and message Harness sessions, read history, wait for execution, request interruption, download workspace files to the local plugin machine, and upload authorized local files to a Harness workspace. CodeX/ACP support workspace discovery only. See [Remote Agent tools](packages/plugin/README.md#remote-agent-tools) for operation receipts and delivery semantics.
+After signing in through the local Remote panel, native Harness Agents can discover online Hosts and workspaces, create and message Harness sessions, read history, wait for execution, request interruption, download workspace files to the local plugin machine, and upload authorized local files to a Harness workspace. See [Remote Agent tools](packages/plugin/README.md#remote-agent-tools) for operation receipts and delivery semantics.

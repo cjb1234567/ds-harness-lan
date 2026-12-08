@@ -1,3 +1,5 @@
+> **Current scope / 当前范围（2026-12-08）：本 LAN 插件仅接入原生 Harness；外部 Agent 接入均已移除。以下历史记录原样保留供追溯，不构成当前功能、配置、兼容或实现要求。Native Harness only; historical external-backend entries are not current support claims.**
+
 ## 0.5.23 — 2026-10-29
 
 Android build 68.

@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { AccessibilityInfo, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
-import { Copy, GitBranch } from 'lucide-react-native'
-import type { ChatItemBase, ChatMessage } from '../types'
-import { useAppStore } from '../state/store'
+import { Copy,GitBranch } from 'lucide-react-native'
+import { useState } from 'react'
+import { AccessibilityInfo,Alert,Pressable,StyleSheet,Text,View } from 'react-native'
 import { strings } from '../locales/i18n'
+import { useAppStore } from '../state/store'
+import type { ChatItemBase,ChatMessage } from '../types'
 import { useTheme } from '../ui/theme-context'
 
 export function messageClock(time?: number): string {
@@ -62,7 +62,7 @@ export function MessageActions({ item }: { item: ChatMessage }) {
     }}><Copy size={16} color={copied ? colors.primary : colors.muted} /></Pressable>
     {!user && !pending && <>
     {supportsBranch && <Pressable accessibilityRole="button" accessibilityLabel={strings.messageActions.branch} accessibilityState={{ disabled }} disabled={disabled} style={styles.icon} onPress={() => void branch()}><GitBranch size={16} color={colors.muted} /></Pressable>}
-    {backend !== 'codex' && item.usage !== undefined && <Pressable accessibilityRole="button" accessibilityLabel={strings.messageActions.usage} style={styles.usage} onPress={showUsage}><Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11 }}>{item.usage.totalTokens === undefined ? strings.messageActions.usage : `${item.usage.totalTokens.toLocaleString()} tokens`}</Text></Pressable>}
+    {item.usage !== undefined && <Pressable accessibilityRole="button" accessibilityLabel={strings.messageActions.usage} style={styles.usage} onPress={showUsage}><Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11 }}>{item.usage.totalTokens === undefined ? strings.messageActions.usage : `${item.usage.totalTokens.toLocaleString()} tokens`}</Text></Pressable>}
     {time !== undefined && <View style={styles.clockContainer}><Text style={[styles.clock, { color: colors.muted }]}>{messageClock(time)}</Text></View>}
     </>}
   </View>

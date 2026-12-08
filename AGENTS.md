@@ -1,5 +1,11 @@
 # Repository Guide for Agents
 
+## 当前最高优先边界：仅原生 Harness（2026-12-08）
+
+用户明确要求彻底删除 CodeX / ACP 以及全部外部 Agent 接入。本插件只连接原生 Harness，使用官方 Typert Remote carrier。不得保留或恢复外部后端的配置、开关、命令探测、工作区发现、RPC/capability、会话投影、进程启动或迁移/降级入口。保留 LAN listener + token + Noise、原生 Harness 权限、受限文件/终端与 loopback 边界，不扩大权限。
+
+本节覆盖下方全部历史记录中“必须保留 Codex”、独立 ACP 数据面、外部后端默认值和新增 adapter 等旧规则，包括 Implementation Rules 第 8 / 10 条中的外部后端例外。下方原文仅保留历史追溯，不是当前实现指令或兼容承诺。历史 CHANGELOG 与 archive 同理。当前使用入口见 README 与 docs/README，线协议见 docs/protocol。
+
 ## LAN connection URL continuation (2026-11-30)
 
 本次用户指定以此 fork 为开发基础，保留现有 LAN listener + token + Noise 及后端权限边界，不采用另外的全量 HTTP 反代原型。Host 的 LAN 设置可显式生成基于已保存监听配置的 `http://IP:port/#token=encodeURIComponent(token)` 连接 URL；wildcard 监听列出检测到的非回环 IPv4。客户端导入 URL 复用现有 `lan.settings.set` / onConnect；同一 IP/端口更新已有连接，不自动发起浏览器导航。该链接不是可浏览网页，fragment 仅减少误导航泄漏，仍是秘密凭据。复制失败支持选中手动复制；修改配置隐藏已生成链接。

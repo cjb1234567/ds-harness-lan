@@ -10,7 +10,7 @@ The fork repository and installation source are [cjb1234567/ds-harness-lan](http
 Load this fork as a plugin in an existing Harness installation on both machines; it is not a standalone app and exports no CLI executable.
 In Plugin management, install from GitHub repository `cjb1234567/ds-harness-lan`, selecting tag `v0.5.23-lan.1` after it is published, then restart Harness. Install the same revision on both machines. Until publication, use a local package/directory; no npm availability is claimed. This fork does not release Android clients or claim Android LAN support.
 Connect to the Host's private LAN IP address and port instead of an account/relay server.
-Existing Harness, CodeX and ACP workspace/session business flows remain subject to each backend's availability and permissions.
+Only native Harness workspaces and sessions are supported, using the official Typert Remote carrier. External Agent integrations, configuration, discovery and session projections are removed; no migration or fallback is provided.
 
 The plugin's top-level `enabled` switch and the LAN listener's `lan.enabled` switch are separate.
 The supplied bundle keeps the plugin enabled but sets **`lan.enabled: false`**, with **port `59090`**.
@@ -61,6 +61,6 @@ This guide does not claim build, test or cross-device validation has passed.
 - URL 格式为 `http://192.168.1.10:59090/#token=编码后的令牌`，仅用于插件导入，**不是可浏览的网页**，不安装系统 URL 协议处理程序。fragment 可避免误用浏览器时把 token 发到 HTTP 请求，但完整链接仍是凭据；连接配置会在本机保存 token。剪贴板不可用时可选中输入框手动复制。隐藏链接不撤销权限，泄露后须更换并保存服务端 token。生成结果使用已保存配置，不代表网络连通性验证通过。
 - 使用可信局域网网卡和防火墙规则，不做公网端口转发；未指定 `bindAddress` 时默认为 `0.0.0.0`，建议绑定具体可信网卡 IP。本机监听地址只可选择所有 IPv4 网卡或检测到的非回环 IPv4 地址，不提供 IPv6 和仅本机可访问地址；列表之外的已保存地址保留为禁用项，不自动替换。
 - **共享 token + Noise IK 保护配对认证与业务加密，但首次 descriptor/token 交换经过明文 HTTP LAN，不具备 HTTPS 保护**。只在可信网络使用，不能声称业务加密可防护首次交换时的窃听或中间人攻击。token 泄露后应更换，不记录到日志或提交到仓库。
-- 保留 Harness、CodeX、ACP 工作区及会话等原有业务，实际可用性取决于 Host 后端。终端由 Host 本地 `terminal.enabled` 控制，以 **Host 实际系统用户权限**运行，独立于 Agent 工具审批。
+- 仅支持原生 Harness 工作区与会话，使用官方 Typert Remote carrier；外部 Agent 接入、配置、发现与会话投影均已移除，不提供迁移或降级。终端由 Host 本地 `terminal.enabled` 控制，以 **Host 实际系统用户权限**运行，独立于 Agent 工具审批。
 - 开发预览必须在 `loopback.ports` 中明确放行端口（例如 `[3000]`）；默认空列表不开放预览服务。LAN 不扩大原有目录、会话、后端或 Host 权限边界。
 - 本文不表示构建、测试或跨设备验收已通过。

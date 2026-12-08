@@ -1,14 +1,12 @@
 import type { Translate } from '../client-locale.js'
 import type { StatusFeed } from '../status-stream.js'
-import { deepSeekWorkspaceIcon, gptWorkspaceIcon } from './icons.js'
+import { deepSeekWorkspaceIcon } from './icons.js'
 import { pendingWorkspaceSelectionKey } from './navigation.js'
 import { connectedClientModeLabel, connectedProgress, connectionErrorMessage, formatPlatform, messageOf } from './presentation.js'
 import { createRemoteProgressView, runConnectHostProgress } from './progress.js'
 import { createLanSettingsPanel } from './settings.js'
 import type {
   ClientReact,
-  CodexWorkspaceView,
-  CursorWorkspaceView,
   RemoteConnectionProgress,
   RemoteDevice,
   RemoteDirectoryListing,
@@ -43,43 +41,12 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
     // summary so the progress panel below it is on screen without scrolling.
     const [connectingHost, setConnectingHost] = React.useState<RemoteDevice | undefined>(undefined)
     const [workspaces, setWorkspaces] = React.useState<RemoteWorkspaceView[]>([])
-    const [codexWorkspaces, setCodexWorkspaces] = React.useState<CodexWorkspaceView[]>([])
-    const [cursorWorkspaces, setCursorWorkspaces] = React.useState<CursorWorkspaceView[]>([])
-    const [antigravityWorkspaces, setAntigravityWorkspaces] = React.useState<CursorWorkspaceView[]>([])
-    const [piWorkspaces, setPiWorkspaces] = React.useState<CursorWorkspaceView[]>([])
-    const [opencodeWorkspaces, setOpencodeWorkspaces] = React.useState<CursorWorkspaceView[]>([])
-    const [claudeWorkspaces, setClaudeWorkspaces] = React.useState<CursorWorkspaceView[]>([])
-    const [workspaceBackend, setWorkspaceBackend] = React.useState<'harness' | 'codex' | 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude'>('harness')
-    const [codexWorkspaceId, setCodexWorkspaceId] = React.useState<string | undefined>(undefined)
-    const [cursorWorkspaceId, setCursorWorkspaceId] = React.useState<string | undefined>(undefined)
-    const [antigravityWorkspaceId, setAntigravityWorkspaceId] = React.useState<string | undefined>(undefined)
-    const [piWorkspaceId, setPiWorkspaceId] = React.useState<string | undefined>(undefined)
-    const [opencodeWorkspaceId, setOpencodeWorkspaceId] = React.useState<string | undefined>(undefined)
-    const [claudeWorkspaceId, setClaudeWorkspaceId] = React.useState<string | undefined>(undefined)
     const [directory, setDirectory] = React.useState<RemoteDirectoryListing | undefined>(undefined)
     const [path, setPath] = React.useState('')
     const [addingWorkspace, setAddingWorkspace] = React.useState(false)
     const [showAllWorkspaces, setShowAllWorkspaces] = React.useState(false)
-    const [showAllCodexWorkspaces, setShowAllCodexWorkspaces] = React.useState(false)
-    const [devicesOpen, setDevicesOpen] = React.useState(false)
-    const [showAllCursorWorkspaces, setShowAllCursorWorkspaces] = React.useState(false)
-    const [showAllAntigravityWorkspaces, setShowAllAntigravityWorkspaces] = React.useState(false)
-    const [showAllPiWorkspaces, setShowAllPiWorkspaces] = React.useState(false)
-    const [showAllOpencodeWorkspaces, setShowAllOpencodeWorkspaces] = React.useState(false)
-    const [showAllClaudeWorkspaces, setShowAllClaudeWorkspaces] = React.useState(false)
     const workspaceListId = 'dsh-remote-workspace-list'
-    const codexWorkspaceHeadingId = 'dsh-remote-codex-workspace-heading'
-    const codexWorkspaceListId = 'dsh-remote-codex-workspace-list'
-    const cursorWorkspaceHeadingId = 'dsh-remote-cursor-workspace-heading'
-    const cursorWorkspaceListId = 'dsh-remote-cursor-workspace-list'
-    const antigravityWorkspaceHeadingId = 'dsh-remote-antigravity-workspace-heading'
-    const piWorkspaceHeadingId = 'dsh-remote-pi-workspace-heading'
-    const opencodeWorkspaceHeadingId = 'dsh-remote-opencode-workspace-heading'
-    const claudeWorkspaceHeadingId = 'dsh-remote-claude-workspace-heading'
-    const antigravityWorkspaceListId = 'dsh-remote-antigravity-workspace-list'
-    const piWorkspaceListId = 'dsh-remote-pi-workspace-list'
-    const opencodeWorkspaceListId = 'dsh-remote-opencode-workspace-list'
-    const claudeWorkspaceListId = 'dsh-remote-claude-workspace-list'
+    const [devicesOpen, setDevicesOpen] = React.useState(false)
     const [busy, setBusy] = React.useState(false)
     const [progress, setProgress] = React.useState<RemoteConnectionProgress | undefined>(undefined)
     const progressRun = React.useRef(0)
@@ -147,19 +114,7 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
       setBusy(true)
       setError(undefined)
       setConnectingHost(host)
-      setCodexWorkspaces([])
-      setCursorWorkspaces([])
-      setAntigravityWorkspaces([])
-      setPiWorkspaces([])
-      setOpencodeWorkspaces([])
-      setClaudeWorkspaces([])
       setShowAllWorkspaces(false)
-      setShowAllCodexWorkspaces(false)
-      setShowAllCursorWorkspaces(false)
-      setShowAllAntigravityWorkspaces(false)
-      setShowAllPiWorkspaces(false)
-      setShowAllOpencodeWorkspaces(false)
-      setShowAllClaudeWorkspaces(false)
       try {
         const result = await runConnectHostProgress(
           status?.preferredTransports,
@@ -170,58 +125,19 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
           progressRun,
           async () => {
             // The first request establishes the selected Host connection.
-            // Keep optional probes on that same connection instead of racing
-            // multiple initial handshakes for one target.
             const nextWorkspaces = await props.control<RemoteWorkspaceView[]>('workspaces.list', {
               targetDeviceId: host.deviceId,
             })
-            const nextCodexWorkspaces = await props.control<CodexWorkspaceView[]>('codex.workspaces.list', {
-              targetDeviceId: host.deviceId,
-            }).catch(() => [])
-            const nextCursorWorkspaces = await props.control<CursorWorkspaceView[]>('cursor.workspaces.list', {
-              targetDeviceId: host.deviceId,
-            }).catch(() => [])
-            const nextAntigravityWorkspaces = await props.control<CursorWorkspaceView[]>('antigravity.workspaces.list', {
-              targetDeviceId: host.deviceId,
-            }).catch(() => [])
-            const nextPiWorkspaces = await props.control<CursorWorkspaceView[]>('pi.workspaces.list', {
-              targetDeviceId: host.deviceId,
-            }).catch(() => [])
-            const nextOpencodeWorkspaces = await props.control<CursorWorkspaceView[]>('opencode.workspaces.list', {
-              targetDeviceId: host.deviceId,
-            }).catch(() => [])
-            const nextClaudeWorkspaces = await props.control<CursorWorkspaceView[]>('claude.workspaces.list', {
-              targetDeviceId: host.deviceId,
-            }).catch(() => [])
             const nextStatus = await props.control<RemoteStatus>('status').catch(() => undefined)
             if (nextStatus !== undefined) setStatus(nextStatus)
             return {
               workspaces: nextWorkspaces,
-              codexWorkspaces: nextCodexWorkspaces,
-              cursorWorkspaces: nextCursorWorkspaces,
-              antigravityWorkspaces: nextAntigravityWorkspaces,
-              piWorkspaces: nextPiWorkspaces,
-              opencodeWorkspaces: nextOpencodeWorkspaces,
-              claudeWorkspaces: nextClaudeWorkspaces,
               status: nextStatus,
             }
           },
           result => connectedProgress(result.status),
         )
         setWorkspaces(result.workspaces)
-        setCodexWorkspaces(result.codexWorkspaces)
-        setCursorWorkspaces(result.cursorWorkspaces)
-        setAntigravityWorkspaces(result.antigravityWorkspaces)
-        setPiWorkspaces(result.piWorkspaces)
-        setOpencodeWorkspaces(result.opencodeWorkspaces)
-        setClaudeWorkspaces(result.claudeWorkspaces)
-        setWorkspaceBackend('harness')
-        setCodexWorkspaceId(undefined)
-        setCursorWorkspaceId(undefined)
-        setAntigravityWorkspaceId(undefined)
-        setPiWorkspaceId(undefined)
-        setOpencodeWorkspaceId(undefined)
-        setClaudeWorkspaceId(undefined)
         setSelectedHost(host)
         setPath('')
         setAddingWorkspace(false)
@@ -246,12 +162,6 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
           ...(nextPath === undefined ? {} : { path: nextPath }),
         })
         setDirectory(listing)
-        setCodexWorkspaceId(undefined)
-        setCursorWorkspaceId(undefined)
-        setAntigravityWorkspaceId(undefined)
-        setPiWorkspaceId(undefined)
-        setOpencodeWorkspaceId(undefined)
-        setClaudeWorkspaceId(undefined)
         setPath(listing.path)
       } catch (reason) {
         setError(connectionErrorMessageFor(reason, t))
@@ -260,22 +170,9 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
       }
     }
 
-    const startAddingWorkspace = (backend: 'harness' | 'codex' | 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude'): void => {
+    const startAddingWorkspace = (): void => {
       setAddingWorkspace(true)
-      setWorkspaceBackend(backend)
-      setCodexWorkspaceId(undefined)
-      setCursorWorkspaceId(undefined)
-      setAntigravityWorkspaceId(undefined)
-      setPiWorkspaceId(undefined)
-      setOpencodeWorkspaceId(undefined)
-      setClaudeWorkspaceId(undefined)
       setShowAllWorkspaces(false)
-      setShowAllCodexWorkspaces(false)
-      setShowAllCursorWorkspaces(false)
-      setShowAllAntigravityWorkspaces(false)
-      setShowAllPiWorkspaces(false)
-      setShowAllOpencodeWorkspaces(false)
-      setShowAllClaudeWorkspaces(false)
       setDirectory(undefined)
       setPath('')
       void browseDirectory()
@@ -283,13 +180,6 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
 
     const cancelAddingWorkspace = (): void => {
       setAddingWorkspace(false)
-      setWorkspaceBackend('harness')
-      setCodexWorkspaceId(undefined)
-      setCursorWorkspaceId(undefined)
-      setAntigravityWorkspaceId(undefined)
-      setPiWorkspaceId(undefined)
-      setOpencodeWorkspaceId(undefined)
-      setClaudeWorkspaceId(undefined)
       setDirectory(undefined)
       setPath('')
     }
@@ -309,26 +199,7 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
           setDevices([])
           setSelectedHost(undefined)
           setWorkspaces([])
-          setCodexWorkspaces([])
-          setCursorWorkspaces([])
-          setAntigravityWorkspaces([])
-          setPiWorkspaces([])
-          setOpencodeWorkspaces([])
-          setClaudeWorkspaces([])
           setShowAllWorkspaces(false)
-          setShowAllCodexWorkspaces(false)
-          setShowAllCursorWorkspaces(false)
-          setShowAllAntigravityWorkspaces(false)
-          setShowAllPiWorkspaces(false)
-          setShowAllOpencodeWorkspaces(false)
-          setShowAllClaudeWorkspaces(false)
-          setWorkspaceBackend('harness')
-          setCodexWorkspaceId(undefined)
-          setCursorWorkspaceId(undefined)
-          setAntigravityWorkspaceId(undefined)
-          setPiWorkspaceId(undefined)
-          setOpencodeWorkspaceId(undefined)
-          setClaudeWorkspaceId(undefined)
           setPath('')
           setAddingWorkspace(false)
           setDirectory(undefined)
@@ -342,26 +213,7 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
             if (nextSelectedHost === undefined) {
               setSelectedHost(undefined)
               setWorkspaces([])
-              setCodexWorkspaces([])
-              setCursorWorkspaces([])
-              setAntigravityWorkspaces([])
-              setPiWorkspaces([])
-              setOpencodeWorkspaces([])
-              setClaudeWorkspaces([])
               setShowAllWorkspaces(false)
-              setShowAllCodexWorkspaces(false)
-              setShowAllCursorWorkspaces(false)
-              setShowAllAntigravityWorkspaces(false)
-              setShowAllPiWorkspaces(false)
-              setShowAllOpencodeWorkspaces(false)
-              setShowAllClaudeWorkspaces(false)
-              setWorkspaceBackend('harness')
-              setCodexWorkspaceId(undefined)
-              setCursorWorkspaceId(undefined)
-              setAntigravityWorkspaceId(undefined)
-              setPiWorkspaceId(undefined)
-              setOpencodeWorkspaceId(undefined)
-              setClaudeWorkspaceId(undefined)
               setPath('')
               setAddingWorkspace(false)
               setDirectory(undefined)
@@ -369,18 +221,6 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
               setSelectedHost(nextSelectedHost)
               void props.control<RemoteWorkspaceView[]>('workspaces.list', { targetDeviceId: nextSelectedHost.deviceId })
                 .then(w => setWorkspaces(w)).catch(() => undefined)
-              void props.control<CodexWorkspaceView[]>('codex.workspaces.list', { targetDeviceId: nextSelectedHost.deviceId })
-                .then(w => setCodexWorkspaces(w)).catch(() => undefined)
-              void props.control<CursorWorkspaceView[]>('cursor.workspaces.list', { targetDeviceId: nextSelectedHost.deviceId })
-                .then(w => setCursorWorkspaces(w)).catch(() => undefined)
-              void props.control<CursorWorkspaceView[]>('antigravity.workspaces.list', { targetDeviceId: nextSelectedHost.deviceId })
-                .then(w => setAntigravityWorkspaces(w)).catch(() => undefined)
-              void props.control<CursorWorkspaceView[]>('pi.workspaces.list', { targetDeviceId: nextSelectedHost.deviceId })
-                .then(w => setPiWorkspaces(w)).catch(() => undefined)
-              void props.control<CursorWorkspaceView[]>('opencode.workspaces.list', { targetDeviceId: nextSelectedHost.deviceId })
-                .then(w => setOpencodeWorkspaces(w)).catch(() => undefined)
-              void props.control<CursorWorkspaceView[]>('claude.workspaces.list', { targetDeviceId: nextSelectedHost.deviceId })
-                .then(w => setClaudeWorkspaces(w)).catch(() => undefined)
             }
           }
         } catch (reason) {
@@ -395,12 +235,6 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
 
     const show = async (): Promise<void> => {
       setShowAllWorkspaces(false)
-      setShowAllCodexWorkspaces(false)
-      setShowAllCursorWorkspaces(false)
-      setShowAllAntigravityWorkspaces(false)
-      setShowAllPiWorkspaces(false)
-      setShowAllOpencodeWorkspaces(false)
-      setShowAllClaudeWorkspaces(false)
       setOpen(true)
       await refreshRemote()
     }
@@ -418,26 +252,7 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
     const chooseAnotherHost = (): void => {
       setSelectedHost(undefined)
       setWorkspaces([])
-      setCodexWorkspaces([])
-      setCursorWorkspaces([])
-      setAntigravityWorkspaces([])
-      setPiWorkspaces([])
-      setOpencodeWorkspaces([])
-      setClaudeWorkspaces([])
       setShowAllWorkspaces(false)
-      setShowAllCodexWorkspaces(false)
-      setShowAllCursorWorkspaces(false)
-      setShowAllAntigravityWorkspaces(false)
-      setShowAllPiWorkspaces(false)
-      setShowAllOpencodeWorkspaces(false)
-      setShowAllClaudeWorkspaces(false)
-      setWorkspaceBackend('harness')
-      setCodexWorkspaceId(undefined)
-      setCursorWorkspaceId(undefined)
-      setAntigravityWorkspaceId(undefined)
-      setPiWorkspaceId(undefined)
-      setOpencodeWorkspaceId(undefined)
-      setClaudeWorkspaceId(undefined)
       setDirectory(undefined)
       setPath('')
       setAddingWorkspace(false)
@@ -456,65 +271,13 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
       }
     }
 
-    const openWorkspace = async (selection?:
-      | { backend: 'harness'; path: string }
-      | { backend: 'codex'; path: string; workspaceId: string }
-      | { backend: 'cursor'; path: string; workspaceId?: string }
-      | { backend: 'antigravity'; path: string; workspaceId?: string }
-      | { backend: 'pi'; path: string; workspaceId?: string }
-      | { backend: 'opencode'; path: string; workspaceId?: string }
-      | { backend: 'claude'; path: string; workspaceId?: string }): Promise<void> => {
-      const targetBackend = selection?.backend ?? workspaceBackend
+    const openWorkspace = async (selection?: { path: string }): Promise<void> => {
       const targetPath = (selection?.path ?? path).trim()
-      const targetCodexWorkspaceId = selection?.backend === 'codex'
-        ? selection.workspaceId
-        : selection === undefined ? codexWorkspaceId : undefined
-      const targetCursorWorkspaceId = selection?.backend === 'cursor'
-        ? selection.workspaceId
-        : selection === undefined ? cursorWorkspaceId : undefined
-      const targetAntigravityWorkspaceId = selection?.backend === 'antigravity'
-        ? selection.workspaceId
-        : selection === undefined ? antigravityWorkspaceId : undefined
-      const targetPiWorkspaceId = selection?.backend === 'pi'
-        ? selection.workspaceId
-        : selection === undefined ? piWorkspaceId : undefined
-      const targetOpencodeWorkspaceId = selection?.backend === 'opencode'
-        ? selection.workspaceId
-        : selection === undefined ? opencodeWorkspaceId : undefined
-      const targetClaudeWorkspaceId = selection?.backend === 'claude'
-        ? selection.workspaceId
-        : selection === undefined ? claudeWorkspaceId : undefined
-      const createWorkspace = selection === undefined && addingWorkspace
-      if (selectedHost === undefined
-        || targetPath === ''
-        || !createWorkspace && targetBackend === 'codex' && targetCodexWorkspaceId === undefined
-        || !createWorkspace && targetBackend === 'cursor' && targetCursorWorkspaceId === undefined && targetPath === ''
-        || !createWorkspace && targetBackend === 'antigravity' && targetAntigravityWorkspaceId === undefined && targetPath === '') return
+      if (selectedHost === undefined || targetPath === '') return
       setBusy(true)
       setError(undefined)
       try {
-        const nextStatus = await (targetBackend === 'codex'
-          ? createWorkspace
-            ? props.control<RemoteStatus>('codex.workspace.create', {
-              targetDeviceId: selectedHost.deviceId,
-              path: targetPath,
-            })
-            : props.control<RemoteStatus>('codex.workspace.open', {
-              targetDeviceId: selectedHost.deviceId,
-              workspaceId: targetCodexWorkspaceId,
-            })
-          : targetBackend !== 'harness'
-            ? (() => {
-              const workspaceId = { cursor: targetCursorWorkspaceId, antigravity: targetAntigravityWorkspaceId,
-                pi: targetPiWorkspaceId, opencode: targetOpencodeWorkspaceId, claude: targetClaudeWorkspaceId }[targetBackend]
-              return createWorkspace || workspaceId === undefined
-                ? props.control<RemoteStatus>(`${targetBackend}.workspace.create`, { targetDeviceId: selectedHost.deviceId, path: targetPath })
-                : props.control<RemoteStatus>(`${targetBackend}.workspace.open`, { targetDeviceId: selectedHost.deviceId, workspaceId })
-            })()
-                  : props.control<RemoteStatus>('workspace.open', {
-                    targetDeviceId: selectedHost.deviceId,
-                    path: targetPath,
-                  }))
+        const nextStatus = await props.control<RemoteStatus>('workspace.open', { targetDeviceId: selectedHost.deviceId, path: targetPath })
         setStatus(nextStatus)
         if (nextStatus.workspaceSelection !== undefined) {
           window.sessionStorage.setItem(pendingWorkspaceSelectionKey, JSON.stringify(nextStatus.workspaceSelection))
@@ -533,20 +296,6 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
       ? `${remoteLabel} · ${t('exitRemote')}`
       : remoteLabel
     const visibleWorkspaces = showAllWorkspaces ? workspaces : workspaces.slice(0, 3)
-    const visibleCodexWorkspaces = showAllCodexWorkspaces ? codexWorkspaces : codexWorkspaces.slice(0, 3)
-    const visibleCursorWorkspaces = showAllCursorWorkspaces ? cursorWorkspaces : cursorWorkspaces.slice(0, 3)
-    const visibleAntigravityWorkspaces = showAllAntigravityWorkspaces ? antigravityWorkspaces : antigravityWorkspaces.slice(0, 3)
-    const visiblePiWorkspaces = showAllPiWorkspaces ? piWorkspaces : piWorkspaces.slice(0, 3)
-    const visibleOpencodeWorkspaces = showAllOpencodeWorkspaces ? opencodeWorkspaces : opencodeWorkspaces.slice(0, 3)
-    const visibleClaudeWorkspaces = showAllClaudeWorkspaces ? claudeWorkspaces : claudeWorkspaces.slice(0, 3)
-    // Runtime features already validate both negotiated capabilities and
-    // workspace readiness, including the existing CodeX legacy fallback.
-    const codexAvailable = status?.remoteFeatures?.codex === true
-    const cursorAvailable = status?.remoteFeatures?.cursor === true
-    const antigravityAvailable = status?.remoteFeatures?.antigravity === true
-    const piAvailable = status?.remoteFeatures?.pi === true
-    const opencodeAvailable = status?.remoteFeatures?.opencode === true
-    const claudeAvailable = status?.remoteFeatures?.claude === true
     const selectedHostDetails = selectedHost === undefined ? undefined : [
       formatPlatform(selectedHost.platform),
       selectedHost.harnessVersion === undefined ? undefined : t('harnessVersion', { version: selectedHost.harnessVersion }),
@@ -729,20 +478,7 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
                     null)) : null)
                 : React.createElement('section', { className: 'dshRemoteBrowser', 'aria-label': t('chooseDirectory') },
                   React.createElement('div', { className: 'dshRemoteSectionHeading dshRemoteWorkspaceHeading' },
-                    React.createElement('strong', null, t(addingWorkspace
-                      ? workspaceBackend === 'codex'
-                        ? 'addCodexWorkspace'
-                        : workspaceBackend === 'cursor'
-                          ? 'addCursorWorkspace'
-                          : workspaceBackend === 'antigravity'
-                            ? 'addAntigravityWorkspace'
-                            : workspaceBackend === 'pi'
-                              ? 'addPiWorkspace'
-                              : workspaceBackend === 'claude' ? 'addClaudeWorkspace'
-                              : workspaceBackend === 'opencode'
-                                ? 'addOpencodeWorkspace'
-                                : 'addRemoteWorkspace'
-                      : 'existingWorkspaces')),
+                    React.createElement('strong', null, t(addingWorkspace ? 'addRemoteWorkspace' : 'existingWorkspaces')),
                     addingWorkspace
                       ? React.createElement('button', {
                         type: 'button',
@@ -756,7 +492,7 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
                         disabled: busy,
                         title: t('addRemoteWorkspace'),
                         'aria-label': t('addRemoteWorkspace'),
-                        onClick: () => startAddingWorkspace('harness'),
+                        onClick: () => startAddingWorkspace(),
                       }, React.createElement('svg', {
                         className: 'dshRemoteAddWorkspaceIcon', viewBox: '0 0 16 16', 'aria-hidden': true, focusable: false,
                       }, React.createElement('path', { d: 'M8 3v10M3 8h10', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })))),
@@ -782,10 +518,10 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
                           ? React.createElement('p', null, t('noRemoteWorkspaces'))
                           : visibleWorkspaces.map(workspace => React.createElement('button', {
                             type: 'button', key: workspace.workspaceId, disabled: busy,
-                            className: workspaceBackend === 'harness' && path === workspace.path ? 'isSelected' : '',
-                            'aria-pressed': workspaceBackend === 'harness' && path === workspace.path,
-                            onClick: () => { setWorkspaceBackend('harness'); setCodexWorkspaceId(undefined); setCursorWorkspaceId(undefined); setPath(workspace.path) },
-                            onDoubleClick: () => void openWorkspace({ backend: 'harness', path: workspace.path }),
+                            className: path === workspace.path ? 'isSelected' : '',
+                            'aria-pressed': path === workspace.path,
+                            onClick: () => setPath(workspace.path),
+                            onDoubleClick: () => void openWorkspace({ path: workspace.path }),
                           }, React.createElement('img', { className: 'dshRemoteWorkspaceIcon', src: deepSeekWorkspaceIcon, alt: '', 'aria-hidden': true }),
                             React.createElement('span', null, workspace.title), React.createElement('small', null, workspace.path))),
                           workspaces.length <= 3 || showAllWorkspaces ? null : React.createElement('button', {
@@ -795,336 +531,12 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
                             'aria-controls': workspaceListId,
                             'aria-label': t('showAllWorkspaces'),
                             onClick: () => setShowAllWorkspaces(true),
-                          }, React.createElement('span', { 'aria-hidden': true }, '…')))),
-                      !codexAvailable ? null : React.createElement('section', { className: 'dshRemoteCodexWorkspaceGroup' },
-                        React.createElement('div', {
-                          id: codexWorkspaceHeadingId,
-                          className: 'dshRemoteWorkspaceSourceHeading',
-                        }, React.createElement('span', { className: 'dshRemoteWorkspaceSourceText' },
-                          React.createElement('strong', null, t('codexVirtualWorkspace'))),
-                          !codexAvailable ? null : React.createElement('button', {
-                            type: 'button',
-                            className: 'dshRemoteAddWorkspace',
-                            disabled: busy,
-                            title: t('addCodexWorkspace'),
-                            'aria-label': t('addCodexWorkspace'),
-                            onClick: () => startAddingWorkspace('codex'),
-                          }, React.createElement('svg', {
-                            className: 'dshRemoteAddWorkspaceIcon', viewBox: '0 0 16 16', 'aria-hidden': true, focusable: false,
-                          }, React.createElement('path', { d: 'M8 3v10M3 8h10', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })))),
-                        React.createElement('div', {
-                          id: codexWorkspaceListId,
-                          className: 'dshRemoteDirectoryList dshRemoteCodexWorkspaceList',
-                          'aria-labelledby': codexWorkspaceHeadingId,
-                        }, visibleCodexWorkspaces.length === 0
-                          ? React.createElement('p', null, t('noCodexWorkspaces'))
-                          : visibleCodexWorkspaces.map(workspace => React.createElement('button', {
-                            type: 'button',
-                            key: workspace.workspaceId,
-                            disabled: busy,
-                            className: workspaceBackend === 'codex' && codexWorkspaceId === workspace.workspaceId ? 'isSelected' : '',
-                            'aria-pressed': workspaceBackend === 'codex' && codexWorkspaceId === workspace.workspaceId,
-                            onClick: () => {
-                              setWorkspaceBackend('codex')
-                              setCodexWorkspaceId(workspace.workspaceId)
-                              setCursorWorkspaceId(undefined)
-                              setPath(workspace.path)
-                            },
-                            onDoubleClick: () => void openWorkspace({
-                              backend: 'codex',
-                              path: workspace.path,
-                              workspaceId: workspace.workspaceId,
-                            }),
-                          }, React.createElement('img', { className: 'dshRemoteWorkspaceIcon isGpt', src: gptWorkspaceIcon, alt: '', 'aria-hidden': true }),
-                            React.createElement('span', null, workspace.title),
-                            React.createElement('small', null, `${workspace.path} · ${workspace.sessionCount}`)))),
-                        codexWorkspaces.length <= 3 || showAllCodexWorkspaces ? null : React.createElement('button', {
-                          type: 'button',
-                          className: 'dshRemoteWorkspaceMore',
-                          disabled: busy,
-                          'aria-controls': codexWorkspaceListId,
-                          'aria-label': t('showAllCodexWorkspaces'),
-                          onClick: () => setShowAllCodexWorkspaces(true),
-                        }, React.createElement('span', { 'aria-hidden': true }, '…'))),
-                      !cursorAvailable ? null : React.createElement('section', { className: 'dshRemoteCodexWorkspaceGroup' },
-                        React.createElement('div', {
-                          id: cursorWorkspaceHeadingId,
-                          className: 'dshRemoteWorkspaceSourceHeading',
-                        }, React.createElement('span', { className: 'dshRemoteWorkspaceSourceText' },
-                          React.createElement('strong', null, t('cursorVirtualWorkspace'))),
-                          !cursorAvailable ? null : React.createElement('button', {
-                            type: 'button',
-                            className: 'dshRemoteAddWorkspace',
-                            disabled: busy,
-                            title: t('addCursorWorkspace'),
-                            'aria-label': t('addCursorWorkspace'),
-                            onClick: () => startAddingWorkspace('cursor'),
-                          }, React.createElement('svg', {
-                            className: 'dshRemoteAddWorkspaceIcon', viewBox: '0 0 16 16', 'aria-hidden': true, focusable: false,
-                          }, React.createElement('path', { d: 'M8 3v10M3 8h10', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })))),
-                        React.createElement('div', {
-                          id: cursorWorkspaceListId,
-                          className: 'dshRemoteDirectoryList dshRemoteCodexWorkspaceList',
-                          'aria-labelledby': cursorWorkspaceHeadingId,
-                        }, visibleCursorWorkspaces.length === 0
-                          ? React.createElement('p', null, t('noCursorWorkspaces'))
-                          : visibleCursorWorkspaces.map(workspace => React.createElement('button', {
-                            type: 'button',
-                            key: workspace.workspaceId,
-                            disabled: busy,
-                            className: workspaceBackend === 'cursor' && cursorWorkspaceId === workspace.workspaceId ? 'isSelected' : '',
-                            'aria-pressed': workspaceBackend === 'cursor' && cursorWorkspaceId === workspace.workspaceId,
-                            onClick: () => {
-                              setWorkspaceBackend('cursor')
-                              setCursorWorkspaceId(workspace.workspaceId)
-                              setCodexWorkspaceId(undefined)
-                              setAntigravityWorkspaceId(undefined)
-                              setPiWorkspaceId(undefined)
-                              setOpencodeWorkspaceId(undefined)
-                              setClaudeWorkspaceId(undefined)
-                              setPath(workspace.path)
-                            },
-                            onDoubleClick: () => void openWorkspace({
-                              backend: 'cursor',
-                              path: workspace.path,
-                              workspaceId: workspace.workspaceId,
-                            }),
-                          }, React.createElement('img', { className: 'dshRemoteWorkspaceIcon', src: deepSeekWorkspaceIcon, alt: '', 'aria-hidden': true }),
-                            React.createElement('span', null, workspace.title),
-                            React.createElement('small', null, `${workspace.path} · ${workspace.sessionCount}`)))),
-                        cursorWorkspaces.length <= 3 || showAllCursorWorkspaces ? null : React.createElement('button', {
-                          type: 'button',
-                          className: 'dshRemoteWorkspaceMore',
-                          disabled: busy,
-                          'aria-controls': cursorWorkspaceListId,
-                          'aria-label': t('showAllCursorWorkspaces'),
-                          onClick: () => setShowAllCursorWorkspaces(true),
-                        }, React.createElement('span', { 'aria-hidden': true }, '…'))),
-                      !antigravityAvailable ? null : React.createElement('section', { className: 'dshRemoteCodexWorkspaceGroup' },
-                        React.createElement('div', {
-                          id: antigravityWorkspaceHeadingId,
-                          className: 'dshRemoteWorkspaceSourceHeading',
-                        }, React.createElement('span', { className: 'dshRemoteWorkspaceSourceText' },
-                          React.createElement('strong', null, t('antigravityVirtualWorkspace'))),
-                          !antigravityAvailable ? null : React.createElement('button', {
-                            type: 'button',
-                            className: 'dshRemoteAddWorkspace',
-                            disabled: busy,
-                            title: t('addAntigravityWorkspace'),
-                            'aria-label': t('addAntigravityWorkspace'),
-                            onClick: () => startAddingWorkspace('antigravity'),
-                          }, React.createElement('svg', {
-                            className: 'dshRemoteAddWorkspaceIcon', viewBox: '0 0 16 16', 'aria-hidden': true, focusable: false,
-                          }, React.createElement('path', { d: 'M8 3v10M3 8h10', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })))),
-                        React.createElement('div', {
-                          id: antigravityWorkspaceListId,
-                          className: 'dshRemoteDirectoryList dshRemoteCodexWorkspaceList',
-                          'aria-labelledby': antigravityWorkspaceHeadingId,
-                        }, visibleAntigravityWorkspaces.length === 0
-                          ? React.createElement('p', null, t('noAntigravityWorkspaces'))
-                          : visibleAntigravityWorkspaces.map(workspace => React.createElement('button', {
-                            type: 'button',
-                            key: workspace.workspaceId,
-                            disabled: busy,
-                            className: workspaceBackend === 'antigravity' && antigravityWorkspaceId === workspace.workspaceId ? 'isSelected' : '',
-                            'aria-pressed': workspaceBackend === 'antigravity' && antigravityWorkspaceId === workspace.workspaceId,
-                            onClick: () => {
-                              setWorkspaceBackend('antigravity')
-                              setAntigravityWorkspaceId(workspace.workspaceId)
-                              setPiWorkspaceId(undefined)
-                              setOpencodeWorkspaceId(undefined)
-                              setClaudeWorkspaceId(undefined)
-                              setCodexWorkspaceId(undefined)
-                              setCursorWorkspaceId(undefined)
-                              setPath(workspace.path)
-                            },
-                            onDoubleClick: () => void openWorkspace({
-                              backend: 'antigravity',
-                              path: workspace.path,
-                              workspaceId: workspace.workspaceId,
-                            }),
-                          }, React.createElement('img', { className: 'dshRemoteWorkspaceIcon', src: deepSeekWorkspaceIcon, alt: '', 'aria-hidden': true }),
-                            React.createElement('span', null, workspace.title),
-                            React.createElement('small', null, `${workspace.path} · ${workspace.sessionCount}`)))),
-                        antigravityWorkspaces.length <= 3 || showAllAntigravityWorkspaces ? null : React.createElement('button', {
-                          type: 'button',
-                          className: 'dshRemoteWorkspaceMore',
-                          disabled: busy,
-                          'aria-controls': antigravityWorkspaceListId,
-                          'aria-label': t('showAllAntigravityWorkspaces'),
-                          onClick: () => setShowAllAntigravityWorkspaces(true),
-                        }, React.createElement('span', { 'aria-hidden': true }, '…'))),
-                      !piAvailable ? null : React.createElement('section', { className: 'dshRemoteCodexWorkspaceGroup' },
-                        React.createElement('div', {
-                          id: piWorkspaceHeadingId,
-                          className: 'dshRemoteWorkspaceSourceHeading',
-                        }, React.createElement('span', { className: 'dshRemoteWorkspaceSourceText' },
-                          React.createElement('strong', null, t('piVirtualWorkspace'))),
-                          !piAvailable ? null : React.createElement('button', {
-                            type: 'button',
-                            className: 'dshRemoteAddWorkspace',
-                            disabled: busy,
-                            title: t('addPiWorkspace'),
-                            'aria-label': t('addPiWorkspace'),
-                            onClick: () => startAddingWorkspace('pi'),
-                          }, React.createElement('svg', {
-                            className: 'dshRemoteAddWorkspaceIcon', viewBox: '0 0 16 16', 'aria-hidden': true, focusable: false,
-                          }, React.createElement('path', { d: 'M8 3v10M3 8h10', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })))),
-                        React.createElement('div', {
-                          id: piWorkspaceListId,
-                          className: 'dshRemoteDirectoryList dshRemoteCodexWorkspaceList',
-                          'aria-labelledby': piWorkspaceHeadingId,
-                        }, visiblePiWorkspaces.length === 0
-                          ? React.createElement('p', null, t('noPiWorkspaces'))
-                          : visiblePiWorkspaces.map(workspace => React.createElement('button', {
-                            type: 'button',
-                            key: workspace.workspaceId,
-                            disabled: busy,
-                            className: workspaceBackend === 'pi' && piWorkspaceId === workspace.workspaceId ? 'isSelected' : '',
-                            'aria-pressed': workspaceBackend === 'pi' && piWorkspaceId === workspace.workspaceId,
-                            onClick: () => {
-                              setWorkspaceBackend('pi')
-                              setPiWorkspaceId(workspace.workspaceId)
-                              setAntigravityWorkspaceId(undefined)
-                              setCodexWorkspaceId(undefined)
-                              setCursorWorkspaceId(undefined)
-                              setPath(workspace.path)
-                            },
-                            onDoubleClick: () => void openWorkspace({
-                              backend: 'pi',
-                              path: workspace.path,
-                              workspaceId: workspace.workspaceId,
-                            }),
-                          }, React.createElement('img', { className: 'dshRemoteWorkspaceIcon', src: deepSeekWorkspaceIcon, alt: '', 'aria-hidden': true }),
-                            React.createElement('span', null, workspace.title),
-                            React.createElement('small', null, `${workspace.path} · ${workspace.sessionCount}`)))),
-                        piWorkspaces.length <= 3 || showAllPiWorkspaces ? null : React.createElement('button', {
-                          type: 'button',
-                          className: 'dshRemoteWorkspaceMore',
-                          disabled: busy,
-                          'aria-controls': piWorkspaceListId,
-                          'aria-label': t('showAllPiWorkspaces'),
-                          onClick: () => setShowAllPiWorkspaces(true),
-                        }, React.createElement('span', { 'aria-hidden': true }, '…'))),
-                      !opencodeAvailable ? null : React.createElement('section', { className: 'dshRemoteCodexWorkspaceGroup' },
-                        React.createElement('div', {
-                          id: opencodeWorkspaceHeadingId,
-                          className: 'dshRemoteWorkspaceSourceHeading',
-                        },
-                          React.createElement('span', { className: 'dshRemoteWorkspaceSourceText' }, React.createElement('strong', null, t('opencodeVirtualWorkspace'))),
-                          React.createElement('button', {
-                            type: 'button',
-                            className: 'dshRemoteAddWorkspace',
-                            disabled: busy,
-                            title: t('addOpencodeWorkspace'),
-                            'aria-label': t('addOpencodeWorkspace'),
-                            onClick: () => startAddingWorkspace('opencode'),
-                          }, React.createElement('svg', {
-                            className: 'dshRemoteAddWorkspaceIcon', viewBox: '0 0 16 16', 'aria-hidden': true, focusable: false,
-                          }, React.createElement('path', { d: 'M8 3v10M3 8h10', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })))),
-                        React.createElement('div', {
-                          id: opencodeWorkspaceListId,
-                          className: 'dshRemoteDirectoryList dshRemoteCodexWorkspaceList',
-                          'aria-labelledby': opencodeWorkspaceHeadingId,
-                        }, visibleOpencodeWorkspaces.length === 0
-                          ? React.createElement('p', null, t('noOpencodeWorkspaces'))
-                          : visibleOpencodeWorkspaces.map(workspace => React.createElement('button', {
-                            type: 'button',
-                            key: workspace.workspaceId,
-                            disabled: busy,
-                            className: workspaceBackend === 'opencode' && opencodeWorkspaceId === workspace.workspaceId ? 'isSelected' : '',
-                            'aria-pressed': workspaceBackend === 'opencode' && opencodeWorkspaceId === workspace.workspaceId,
-                            onClick: () => {
-                              setWorkspaceBackend('opencode')
-                              setOpencodeWorkspaceId(workspace.workspaceId)
-                              setPiWorkspaceId(undefined)
-                              setClaudeWorkspaceId(undefined)
-                              setAntigravityWorkspaceId(undefined)
-                              setCodexWorkspaceId(undefined)
-                              setCursorWorkspaceId(undefined)
-                              setPath(workspace.path)
-                            },
-                            onDoubleClick: () => void openWorkspace({
-                              backend: 'opencode',
-                              path: workspace.path,
-                              workspaceId: workspace.workspaceId,
-                            }),
-                          }, React.createElement('img', { className: 'dshRemoteWorkspaceIcon', src: deepSeekWorkspaceIcon, alt: '', 'aria-hidden': true }),
-                            React.createElement('span', null, workspace.title),
-                            React.createElement('small', null, `${workspace.path} · ${workspace.sessionCount}`)))),
-                        opencodeWorkspaces.length <= 3 || showAllOpencodeWorkspaces ? null : React.createElement('button', {
-                          type: 'button',
-                          className: 'dshRemoteWorkspaceMore',
-                          disabled: busy,
-                          'aria-controls': opencodeWorkspaceListId,
-                          'aria-label': t('showAllOpencodeWorkspaces'),
-                          onClick: () => setShowAllOpencodeWorkspaces(true),
-                        }, React.createElement('span', { 'aria-hidden': true }, '…'))),
-                      !claudeAvailable ? null : React.createElement('section', { className: 'dshRemoteCodexWorkspaceGroup' },
-                        React.createElement('div', {
-                          id: claudeWorkspaceHeadingId,
-                          className: 'dshRemoteWorkspaceSourceHeading',
-                        },
-                          React.createElement('span', { className: 'dshRemoteWorkspaceSourceText' }, React.createElement('strong', null, t('claudeVirtualWorkspace'))),
-                          React.createElement('button', {
-                            type: 'button',
-                            className: 'dshRemoteAddWorkspace',
-                            disabled: busy,
-                            title: t('addClaudeWorkspace'),
-                            'aria-label': t('addClaudeWorkspace'),
-                            onClick: () => startAddingWorkspace('claude'),
-                          }, React.createElement('svg', {
-                            className: 'dshRemoteAddWorkspaceIcon', viewBox: '0 0 16 16', 'aria-hidden': true, focusable: false,
-                          }, React.createElement('path', { d: 'M8 3v10M3 8h10', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })))),
-                        React.createElement('div', {
-                          id: claudeWorkspaceListId,
-                          className: 'dshRemoteDirectoryList dshRemoteCodexWorkspaceList',
-                          'aria-labelledby': claudeWorkspaceHeadingId,
-                        }, visibleClaudeWorkspaces.length === 0
-                          ? React.createElement('p', null, t('noClaudeWorkspaces'))
-                          : visibleClaudeWorkspaces.map(workspace => React.createElement('button', {
-                            type: 'button',
-                            key: workspace.workspaceId,
-                            disabled: busy,
-                            className: workspaceBackend === 'claude' && claudeWorkspaceId === workspace.workspaceId ? 'isSelected' : '',
-                            'aria-pressed': workspaceBackend === 'claude' && claudeWorkspaceId === workspace.workspaceId,
-                            onClick: () => {
-                              setWorkspaceBackend('claude')
-                              setClaudeWorkspaceId(workspace.workspaceId)
-                              setPiWorkspaceId(undefined)
-                              setOpencodeWorkspaceId(undefined)
-                              setAntigravityWorkspaceId(undefined)
-                              setCodexWorkspaceId(undefined)
-                              setCursorWorkspaceId(undefined)
-                              setPath(workspace.path)
-                            },
-                            onDoubleClick: () => void openWorkspace({
-                              backend: 'claude',
-                              path: workspace.path,
-                              workspaceId: workspace.workspaceId,
-                            }),
-                          }, React.createElement('img', { className: 'dshRemoteWorkspaceIcon', src: deepSeekWorkspaceIcon, alt: '', 'aria-hidden': true }),
-                            React.createElement('span', null, workspace.title),
-                            React.createElement('small', null, `${workspace.path} · ${workspace.sessionCount}`)))),
-                        claudeWorkspaces.length <= 3 || showAllClaudeWorkspaces ? null : React.createElement('button', {
-                          type: 'button',
-                          className: 'dshRemoteWorkspaceMore',
-                          disabled: busy,
-                          'aria-controls': claudeWorkspaceListId,
-                          'aria-label': t('showAllClaudeWorkspaces'),
-                          onClick: () => setShowAllClaudeWorkspaces(true),
-                        }, React.createElement('span', { 'aria-hidden': true }, '…')))),
+                          }, React.createElement('span', { 'aria-hidden': true }, '…'))))),
                   React.createElement('footer', { className: 'dshRemoteOpenBar' },
                     React.createElement('div', null, React.createElement('span', null, t('currentDirectory')), React.createElement('strong', null, path || '—')),
                     React.createElement('button', {
                       type: 'button',
-                      disabled: busy || path.trim() === ''
-                        || !addingWorkspace && workspaceBackend === 'codex' && codexWorkspaceId === undefined
-                        || !addingWorkspace && workspaceBackend === 'cursor' && cursorWorkspaceId === undefined && path === ''
-                        || !addingWorkspace && workspaceBackend === 'antigravity' && antigravityWorkspaceId === undefined && path === ''
-                        || !addingWorkspace && workspaceBackend === 'pi' && piWorkspaceId === undefined && path === ''
-                        || !addingWorkspace && workspaceBackend === 'opencode' && opencodeWorkspaceId === undefined && path === ''
-                        || !addingWorkspace && workspaceBackend === 'claude' && claudeWorkspaceId === undefined && path === '',
+                      disabled: busy || path.trim() === '',
                       onClick: () => void openWorkspace(),
                     }, t(busy ? 'openingWorkspace' : addingWorkspace ? 'confirmAddWorkspace' : 'openWorkspace')))))),
           notice === undefined ? null : React.createElement('p', { className: 'dshRemoteNotice', role: 'status' }, notice),

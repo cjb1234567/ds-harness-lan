@@ -1,4 +1,4 @@
-import type { ChatItem, HistoryEntry } from '../types'
+import type { ChatItem,HistoryEntry } from '../types'
 
 export function findApproval(messages: Record<string, ChatItem[]>, itemId: string) {
   for (const items of Object.values(messages)) {
@@ -205,7 +205,7 @@ function sameItems(a: readonly ChatItem[], b: readonly ChatItem[]): boolean {
 /**
  * Fold assistant reasoning fragments from one native turn into one disclosure.
  *
- * Native Harness and CodeX timelines can expose reasoning/plan items separately
+ * Native Harness timelines can expose reasoning/plan items separately
  * from the final assistant message. Keeping those rows separate makes one
  * reply look like several unrelated answers. A reasoning-only row remains as
  * the live placeholder until text arrives; once there is an answer, all of the

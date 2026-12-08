@@ -35,12 +35,31 @@ describe('protocol envelope', () => {
     expect(remoteEvents).toContain('harness.api.stream.closed')
   })
 
-  it('keeps Codex as an explicit Remote domain instead of a Harness session method', () => {
-    expect(rpcMethods).toContain('codex.app.call')
-    expect(rpcMethods).toContain('codex.app.transfer.commit')
-    expect(remoteEvents).toContain('codex.app.frame')
-    expect(remoteEvents).toContain('codex.app.stream.closed')
-    expect(rpcMethods).not.toContain('harness.api.codex')
+  it('rejects retired external agent RPCs and events while accepting native Harness traffic', () => {
+    const envelope = { v: 1, id: 'contract', timestamp: 1 }
+    for (const method of ['codex.app.call', 'agent.acp.call', 'acp.initialize']) {
+      expect(() => parseRemoteMessage({
+        ...envelope, type: 'rpc.request', payload: { method, params: {} },
+      }), method).toThrow()
+    }
+    for (const event of ['codex.app.frame', 'agent.acp.frame', 'acp.session.update']) {
+      expect(() => parseRemoteMessage({
+        ...envelope, type: 'event', payload: { event, data: {} },
+      }), event).toThrow()
+    }
+    for (const method of rpcMethods) {
+      const message = {
+        ...envelope, type: 'rpc.request', payload: { method, params: { native: true } },
+      }
+      expect(decodeMessage(encodeMessage(parseRemoteMessage(message))), method).toEqual(message)
+    }
+    for (const event of remoteEvents) {
+      const message = {
+        ...envelope, type: 'event',
+        payload: { event, seq: 7, sessionId: 'native', data: { streamId: 'native', hasValue: true } },
+      }
+      expect(decodeMessage(encodeMessage(parseRemoteMessage(message))), event).toEqual(message)
+    }
   })
 
   it('rejects unsupported protocol versions', () => {
@@ -93,16 +112,16 @@ describe('protocol envelope', () => {
 
   it('validates and safely parses structured workspace type descriptions', () => {
     const valid = {
-      id: 'codex',
-      name: 'CodeX',
-      capability: 'codex.appserver.v1',
+      id: 'harness',
+      name: 'Harness',
+      capability: 'harness.remote.v3',
       available: true,
     }
     expect(remoteWorkspaceTypeDescriptionSchema.parse(valid)).toEqual(valid)
 
     // Valid transport description with workspaceTypes
     const transportDesc = {
-      capabilities: ['transport.relay', 'codex.appserver.v1'],
+      capabilities: ['transport.relay', 'harness.remote.v3'],
       workspaceTypes: [valid],
     }
     expect(harnessTransportDescriptionSchema.parse(transportDesc)).toEqual(transportDesc)
@@ -114,7 +133,7 @@ describe('protocol envelope', () => {
     expect(parseRemoteWorkspaceTypes([
       valid,
       { id: 'bad' }, // missing name, capability, available
-      { id: 123, name: 'Invalid', capability: 'codex.appserver.v1', available: true },
+      { id: 123, name: 'Invalid', capability: 'harness.remote.v3', available: true },
       null,
       'just a string',
     ])).toEqual([valid])

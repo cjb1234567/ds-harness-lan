@@ -1,5 +1,7 @@
 # DSH LAN — 社区分支
 
+**当前接入边界：仅支持原生 Harness。外部 Agent 配置、发现、会话与投影均已移除，不提供迁移或降级接入。**
+
 `ds-harness-lan@0.5.23-lan.1` 是 [liguobao/ds-harness-remote](https://github.com/liguobao/ds-harness-remote) 的社区分支，并非 DeepSeek 官方产品。本仓库面向电脑上已有 Harness 实例之间的局域网直连，保留上游作者署名和 [MIT 许可](packages/plugin/LICENSE)。
 
 ## 安装此 LAN 分支
@@ -64,7 +66,7 @@ DS Harness Remote 只是通往这个工作环境的另一个窗口。
 ## 主要特性
 
 
-- 从另一台设备（Web、PC、移动端）远程到本地Harness实例：DSH 优先，CodeX、Cursor、Antigravity 一样可用。
+- 从另一台设备（Web、PC、移动端）远程到本地Harness实例：仅接入原生 Harness 工作区与会话。
 - DeepSeek Harness 原生界面，不另外维护一套桌面会话 UI。
 - 支持新建工作区、模型配置、对话模型切换，远端如本地一样丝滑。
 - 已支持 DeepSeek Harness 桌面版，安装即可使用。
@@ -72,7 +74,6 @@ DS Harness Remote 只是通往这个工作环境的另一个窗口。
 - Harness 主机无需开放公网监听端口，无需公网IP，可以从任意可上网的地方，通过双向端到端加密链路安全连接。
 - 优先使用P2P网络，全球多TURN节点中转，极端情况下使用Server Relay确保可用。
 - 通过 Harness 原生侧栏提供工作区文件、只读预览、远程终端和已授权本机开发服务预览。
-- CodeX / ACP 终端使用 Host 默认 shell，在会话目录启动，并在重连时恢复终端屏幕。
 - Android 按对话保留草稿与阅读位置，提供后端分类搜索和本机收藏；对话正文从已连接的 Host 加载。
 
 ## 目录
@@ -84,7 +85,6 @@ DS Harness Remote 只是通往这个工作环境的另一个窗口。
 - [快速开始](#快速开始)
 - [界面截图](#界面截图)
 - [工作方式](#工作方式)
-- [实验性 ACP 工作区](#实验性-acp-工作区)
 - [端到端加密](#端到端加密)
 - [网络与传输](#网络与传输)
 - [安全边界](#安全边界)
@@ -223,8 +223,8 @@ Workspace 会在 Harness 原生界面中打开，顶部显示当前 Host 和加�
 DSH Desktop / Remote Web / Android
   ↔ 已认证的端到端加密通道
 Host 上的 Remote 插件
-  ↔ 支持的 Harness 能力或可选 Codex 工作区支持
-Harness 会话/Workspace 或 Codex 项目
+  ↔ 官方 Harness Typert Remote carrier
+原生 Harness 会话/Workspace
 ```
 
 Harness 主机无需开放公网监听端口。只要能够访问互联网，就可以从任意地方连接，
@@ -236,31 +236,6 @@ Remote 通过双向端到端加密链路通信。它将客户端切换到所选 
 Host 当前注册的全部设置分区也可以通过 Harness 官方设置 API 在远端配置。
 
 凭据值仍然只写，Host 本地的文档打开操作不会暴露到远端。
-
-## 实验性 ACP 工作区
-
-Host 启动本机 AI 后端，通过加密 Remote 通道传递 Prompt、流式回复和审批。
-
-Desktop 与 Android 在内存中将工作区和会话映射到现有界面，不写入 Harness 存储。
-
-当前已支持：
-
-- **Codex**：通过独立的 App Server 接口接入，使用同一工作区入口。
-- **Cursor**：通过 CLI 的 ACP 接口接入。
-- **Antigravity（AGY）**：将 CLI 的 stream-json 接口适配到 ACP gateway。
-- **Pi Agent（实验性）**：在 Host 安装 `@earendil-works/pi-coding-agent` 与 `pi-acp`，配置 Pi 本机模型服务后，Remote 默认自动检测并初始化，ACP 初始化成功才开放工作区；可在 Remote 设置中明确关闭，使用独立 ACP 数据面。工具按 Host 用户权限执行，逐工具确认需要 Pi 扩展，默认不会自动启用。
-
-- **OpenCode** — 通过 `opencode acp` 接入，支持工作区发现和历史恢复。Host 启动时检查 CLI 支持的参数，兼容带原生监听器与纯 stdio 的 ACP 构建。Desktop/Android 原生会话归档要求认证 loopback API；不提供该接口的版本会明确报告归档不可用。归档状态由 OpenCode 保存，历史保留；暂不提供恢复归档入口。
-- **Claude** — 使用 Host 本机已授权的 `claude-agent-acp`，需在 Remote 设置中开启；Desktop/Android 支持工作区、历史、文字消息及审批，暂不开放图片输入与直接 Files/Terminal 访问。
-
-
-
-配置与后端适配开发见 [Agent 工作区接入指南](docs/acp-integration.md)。
-
-Desktop/Android 的 Cursor、Claude、Pi、OpenCode、AGY 模型选择使用 Host 实际模型目录，并等待后端确认。
-
-思考强度选项以上游实际提供为准。Cursor 每个会话使用独立进程，切换模型不会影响其他会话。
-
 
 ## 端到端加密
 
@@ -294,7 +269,6 @@ WebRTC 不可用或连接失败时，会降级到加密的 WebSocket Relay。
 - 不开放通用工具 RPC 或远程桌面。
 - Workspace 选择器只列出文件夹，并且只返回受限的只读目录元数据。
 - 远端文件预览不能写入、删除、上传、执行文件，也不能调用远端系统的“外部打开”。
-- Codex Remote / Agent ACP是可选功能，可以关闭，并遵循与 Remote 其他能力相同的加密 Host 权限边界。
 - 移除设备后，其凭证、membership 和已建立的 Remote 连接均会失效。
 
 ## 常见问题
@@ -321,7 +295,6 @@ WebRTC 不可用或连接失败时，会降级到加密的 WebSocket Relay。
 
 Host 插件、随包 Remote 客户端和 Android 已移除 Harness `0.1.1-rc.2` ApiProxy 兼容。请使用提供官方 Typert Remote carrier 的 Host；仅提供 ApiProxy 或不支持能力发现的旧 Host 会被拒绝，不再降级。
 
-CodeX/ACP 保留独立数据面，Desktop 内存投影统一使用 Typert。
 
 **Linux 安装为什么要求 root？**
 
@@ -346,8 +319,6 @@ CodeX/ACP 保留独立数据面，Desktop 内存投影统一使用 Typert。
 - [插件说明](packages/plugin/README.md)
 - [安装指南](docs/installation.zh.md)
 - [dsh-TUI Remote 使用指南](docs/dsh-tui.md)
-- [Codex Remote 技术说明](docs/codex-remote.md)
-- [ACP Remote / Agent adapter 技术说明](docs/acp-remote.md)
 - [文档索引](docs/README.md)
 - [端到端加密](docs/end-to-end-encryption.md)
 - [网络与传输](docs/network.md)
@@ -384,5 +355,5 @@ CodeX/ACP 保留独立数据面，Desktop 内存投影统一使用 Typert。
 
 ### Remote Agent 工具
 
-在本地 Remote 面板登录后，原生 Harness Agent 可发现在线主机与工作区、创建 Harness 会话、发送任务、读取历史、等待执行、请求中断、下载工作区文件到插件运行的本机，以及将获准发送的本地文件上传到 Harness 工作区。CodeX/ACP 暂仅支持工作区发现。操作回执与投递语义见 [Remote Agent tools](packages/plugin/README.md#remote-agent-tools)。
+在本地 Remote 面板登录后，原生 Harness Agent 可发现在线主机与工作区、创建 Harness 会话、发送任务、读取历史、等待执行、请求中断、下载工作区文件到插件运行的本机，以及将获准发送的本地文件上传到 Harness 工作区。操作回执与投递语义见 [Remote Agent tools](packages/plugin/README.md#remote-agent-tools)。
 - [Remote Tools 注入说明](docs/remote-tools.md)：可选的 `remote_*` 会话工具，默认关闭，可在详细 Remote 设置中开启。

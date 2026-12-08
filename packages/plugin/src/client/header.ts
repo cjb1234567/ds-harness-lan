@@ -35,36 +35,6 @@ export function createRemoteSessionHeaderAction(React: ClientReact) {
     }, [status?.mode])
 
     React.useEffect(() => {
-      document.documentElement.classList.toggle(
-        'dshRemoteCodexTargetActive',
-        status?.mode === 'remote' && status.backend === 'codex',
-      )
-      document.documentElement.classList.toggle(
-        'dshRemoteCursorTargetActive',
-        status?.mode === 'remote' && status.backend === 'cursor',
-      )
-      document.documentElement.classList.toggle(
-        'dshRemoteAntigravityTargetActive',
-        status?.mode === 'remote' && status.backend === 'antigravity',
-      )
-      document.documentElement.classList.toggle(
-        'dshRemotePiTargetActive',
-        status?.mode === 'remote' && status.backend === 'pi',
-      )
-      document.documentElement.classList.toggle(
-        'dshRemoteOpencodeTargetActive',
-        status?.mode === 'remote' && status.backend === 'opencode',
-      )
-      return () => {
-        document.documentElement.classList.remove('dshRemoteCodexTargetActive')
-        document.documentElement.classList.remove('dshRemoteCursorTargetActive')
-        document.documentElement.classList.remove('dshRemoteAntigravityTargetActive')
-        document.documentElement.classList.remove('dshRemotePiTargetActive')
-        document.documentElement.classList.remove('dshRemoteOpencodeTargetActive')
-      }
-    }, [status?.mode, status?.backend])
-
-    React.useEffect(() => {
       if (!routeOpen) return
       const closeOnEscape = (event: KeyboardEvent): void => {
         if (event.key === 'Escape') setRouteOpen(false)
