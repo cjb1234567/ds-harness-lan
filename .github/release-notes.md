@@ -1,21 +1,33 @@
+# DSH Remote UI v0.1.0 — Beta / 测试版
+
 ## 中文
 
-**DSH LAN v0.5.23-lan.1 — 社区测试预发布**
+在已有 Harness 中进入另一台电脑的完整原生 DSH UI 与工作环境，工作区、会话、模型、工具和任务执行保留在 Host。
 
-- 基于 [liguobao/ds-harness-remote](https://github.com/liguobao/ds-harness-remote) 的社区分支，保留上游作者署名及 MIT 许可，非 DeepSeek 官方产品。
-- 在两台已有 Harness 的电脑之间，使用 Host 局域网 IP、端口及共享 token 直连；仅提供原生 Harness 工作区与会话访问。
-- 在插件管理中从 GitHub 仓库 `cjb1234567/ds-harness-lan` 安装，选择 tag `v0.5.23-lan.1`，两端安装相同版本并重启 Harness；不通过 npm 发布，也不提供 Android LAN 客户端。
-- LAN 监听默认关闭。仅在可信局域网显式开启并设置强 token，禁止公网端口转发。首次 descriptor/token 交换使用明文 HTTP，后续业务流量使用 Noise IK 加密；终端以 Host 系统用户权限执行。
+- 通过可信局域网直连，支持私密连接 URL 导入与手动 IP、端口、令牌配置。
+- 在本机管理已保存连接与 Host 监听，分别展示配置状态和实际连接状态。
+- 选择原生 Harness 工作区，继续会话、发送 Prompt、使用工具与处理原生审批。
+- 支持受限文件预览、工作区文件传输、Host 本地控制的交互终端，以及明确授权的开发服务预览。
+- 为原生 Harness Agent 提供限定范围的远程发现、会话操作和文件工具。
 
-完整安装和安全说明见仓库 README 与 `packages/plugin/README.md`。
+安装源：`github:cjb1234567/dsh-remote-ui`。两端安装相同实际可用修订后重启 Harness，详见[安装指南](<../docs/installation.zh.md>)。
+
+**安全：**LAN 监听默认关闭。首次 descriptor/token 交换使用明文 HTTP，后续业务使用 Noise IK；仅限可信网络，不要做公网端口转发。终端以 Host 系统用户权限运行，独立于 Agent 审批。完整连接 URL 是秘密凭据。
 
 ## English
 
-**DSH LAN v0.5.23-lan.1 — community testing prerelease**
+Enter another computer's complete native DSH UI and working environment from an existing Harness installation. Workspaces, sessions, models, tools and execution remain on the Host.
 
-- Community fork of [liguobao/ds-harness-remote](https://github.com/liguobao/ds-harness-remote), retaining upstream author attribution and the MIT license; not an official DeepSeek product.
-- Connect two computers running Harness through the Host's LAN IP, port and shared token, providing native Harness workspace and session access only.
-- In Plugin management, install from GitHub repository `cjb1234567/ds-harness-lan`, select tag `v0.5.23-lan.1`, and restart Harness after installing the same version on both computers. This release does not publish to npm or provide an Android LAN client.
-- LAN listening is disabled by default. Enable it only on a trusted LAN with a strong token; do not forward the port publicly. Initial descriptor/token exchange uses plain HTTP; subsequent business traffic uses Noise IK encryption. Terminals execute with the Host OS user's privileges.
+- Direct trusted-LAN connections with private connection-URL import or manual IP, port and token entry.
+- Separate saved-connection and local-listener management with actual connection status.
+- Native workspace selection, conversations, prompts, tools and approvals.
+- Scoped file previews and workspace transfers, Host-controlled interactive terminals, and explicitly authorized development previews.
+- Scoped discovery, session operations and file tools for native Harness Agents.
 
-See the repository README and `packages/plugin/README.md` for installation and security details.
+Installation source: `github:cjb1234567/dsh-remote-ui`. Install the same available revision on both computers and restart Harness. See [installation](<../docs/installation.md>).
+
+**Security:** LAN listening is off by default. The initial descriptor/token exchange is plain HTTP; subsequent business traffic uses Noise IK. Use only trusted networks, without public port forwarding. Terminals run as the Host OS user independently of Agent approval. The full connection URL is a credential.
+
+## 致谢 / Acknowledgments
+
+感谢 [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) 及贡献者提供的基础；保留原作者署名与 [MIT 许可](<../packages/plugin/LICENSE>)。DSH Remote UI 是独立社区项目，非 DeepSeek 官方产品。

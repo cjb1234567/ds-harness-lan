@@ -1,50 +1,38 @@
-## Compatibility
+# DSH Remote UI compatibility
 
-> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+DSH Remote UI enters a remote computer's complete native DSH UI and working environment through the official Typert Remote carrier. Sessions, tools, permissions and files remain owned by the Host. LAN is the connection method, not a separate Agent backend.
 
-## Current compatibility targets (2026-10-25)
+## Runtime requirements
 
-The development baseline is `dsh-v0.2.1-rc.1`, retaining the previous `dsh-v0.2.0-rc.2` (and rc.1) official Typert / Session V3 carrier. Peer ranges explicitly admit `0.2.1` and `0.2.2` prereleases and stable releases. A future `0.2.2` RC with the same official carrier contract requires no version-only package edit; that future runtime has not been validated.
+- Install `github:cjb1234567/dsh-remote-ui` through official DSH plugin management on both computers, in the profiles actually running.
+- The Host must provide the official `typertGateway` and a supported Remote carrier. The local computer must provide the native connection and UI modules required by the plugin.
+- The development dependencies use Harness `0.2.1-rc.1` and Cordis `4.0.5`. Declared Harness peer ranges include `>=0.2.0-rc.1 <0.3.0-0`, with explicit `0.2.1` and `0.2.2` prerelease ranges. A matching package range is **not** proof that every runtime in it has been tested.
+- Authenticated `harness.transport.describe` must advertise a supported native Remote format. Missing discovery, conflicting formats or no supported carrier are rejected before entering a workspace.
 
-Harness `0.1.1-rc.2` ApiProxy support has been removed from the Host plugin, its bundled Remote client, and Android. Use a Host with the official Typert Remote carrier; ApiProxy-only Hosts and missing capability discovery are rejected. This change does not update the standalone VS Code client or the independent Remote Web repository.
+The code includes Session V3 and supported earlier Typert-format normalization, theme defaults for missing font fields, and terminal duplex-stream compatibility. These are bounded compatibility paths, not a promise to translate arbitrary Harness versions or to support a runtime solely because a version string looks familiar.
 
-Timed questions claim `userQuestions/attachWait`, return foreground answers or `ASK_TIMED_OUT` through `$events/result`, and recover late replies only from the official `userQuestions` projection. Late replies use `userQuestions/answer`; disconnect never replays answers. The previous RC's indefinite question flow retains its existing event path.
+## Native UI and access boundaries
 
-Optional Claude Code Mods expose only `claudeCodeMods/watchBand` / `pressBand`. Remote status SSE uses document-relative URLs like the official RPC carrier, preserving a reverse proxy path prefix. The proxy must still strip that prefix and configure trusted authority as documented by Harness.
+The plugin reuses native workspace, session, conversation, history, model and permission UI. Actual operations depend on Host modules, negotiated capabilities and a fixed allowlist. An installed plugin is not automatically remotely operable: only permitted plugin routes and APIs can cross the bridge.
 
-Each authenticated Remote connection owns an official RC.1 owner Peer. RPCs, event replies, streams and plugin Fetch routes share that Peer, which is disposed on disconnect; one Peer cannot answer another Peer's event stream. The fixed Remote allowlist remains authoritative and now includes read-only `remoteAccess/follow`.
+- Files use official scoped read APIs or an authorized file-viewer provider.
+- Workspace upload is a separate bounded operation to the Host-validated session workspace root, never an arbitrary remote path or overwrite API.
+- Native terminals run as the Host user and are separate from Agent approval. The Host-local switch, device ownership and connection input rights apply.
+- Loopback preview permits only explicit Host-local `127.0.0.1` HTTP/WS ports. Its local preview URL belongs to the computer running the client plugin, not an arbitrary browser device.
+- Remote cannot change this plugin's own access settings. Native desktop actions, arbitrary services and unknown endpoints are not exposed.
 
-The native RC.1 `terminal/attach` duplex stream is translated locally to the existing Remote `follow/write/resize` subset, then back to the official Host attach stream. Android and older clients keep their current protocol. Input is bounded and acknowledged only after the Host ack, preserving device ownership, connection input rights and no replay after disconnect. Older Host terminal environments supply the RC.1 input buffer limit. `session/projections` supports the new result discriminator.
+## Network requirements
 
-Validation covers the actual RC.1 npm Gateway/Peer implementation, core terminal state transitions, workspace type checks, automated tests, production builds (including Android Hermes export) and DSH bundle verification. Desktop UI, Android APK/device, independent Remote Web and encrypted cross-device E2E acceptance remain pending.
+The current connection is direct HTTP/WS LAN transport with a shared token and Noise IK. The Host listener defaults to disabled; when enabled, its default bind address and port are `0.0.0.0:59290`. The firewall must allow the intended local network. There is no automatic public relay fallback.
 
-2026-10-17 boot compatibility fix: the RC.1 theme reads new font fields directly. A valid `ui-theme` section from a `0.2.0-rc.2` Host lacks those fields, causing `undefined.split` during theme initialization and blocking dependent modules. Remote fills absent display defaults in settings reads and successful write responses, preserving Host schemas, revisions, persistence and write authorization. The older Host may still reject unsupported new font settings. The installed official RC.1 theme bundle reproduced the failure and passed initialization with the corrected view, including validation against the old schema and response preservation checks. Plugin check/build, 20 related Gateway tests and bundle verification passed; actual cross-device boot recovery remains unverified.
+The initial token exchange is plain HTTP, without TLS; Noise protects subsequent business payloads, not the confidentiality or independent authentication of the first exchange. Use a trusted network and a trusted token-delivery channel. See [network](<network.md>) and [encryption](<end-to-end-encryption.md>).
 
-## Historical implementation (not current maintenance targets)
+## Validation boundaries
 
-**Breaking change notice:** Plugin `0.4.1` removes the earlier experimental
-Remote business RPC surface (`sessions.*`, `session.*`, `permissions.respond`,
-`sync.from`). In that release, Harness session traffic used the official rc.2
-`ApiProxy` or the v0.1.2 Typert Remote Gateway, and this plugin does not provide
-an adapter or wire-format translation for the old RPC surface.
+Source-level compatibility, package ranges, local tests and successful builds do not establish cross-computer acceptance. Real target versions, Windows/macOS/Linux permissions, reconnect after sleep, long-lived sessions and complex development previews require their own runtime verification. This document does not claim that those combinations have all passed.
 
-Plugin `0.5.0` targets DeepSeek Harness `dsh-v0.2.0-rc.2` and retains compatibility with `dsh-v0.1.7-rc.1`, while also supporting `dsh-v0.1.6-alpha.2` and earlier settings hosts. It supports `dsh-v0.1.1-rc.2` through the legacy
-official `ApiProxy`, and `dsh-v0.1.2-alpha.1`–`rc.1` through the
-official Typert Remote Gateway. It also supports
-`dsh-v0.1.5-rc.1`, `dsh-v0.1.6-alpha.1`, and `dsh-v0.2.0-rc.2` Session V3 through the official Typert Remote
-Gateway; a `0.1.6` Host reports patch `6` and therefore selects the same Session V3
-profile with no wire-format adapter. A `0.4.13` Client running rc.2 remains compatible
-with older rc.2 Hosts through the legacy capability fallback. `0.5.0` also reads the
-running Harness version from the 0.2.0 Desktop shell's `@deepseek-ai/dsh-desktop-host`
-entrypoint as well as from the CLI entrypoint, so Hosts started by the current Desktop app
-keep reporting `harnessVersion` and the version-gated workspace compatibility paths
-(legacy `workspaceFiles/changes`, byte-range reads) stay active.
+## Evidence
 
-Remote Web/Desktop and the Android app also normalize released sessions that
-still report the retired `code` agent preset to `ptc`, so old sessions can
-resume on `dsh-v0.1.5-rc.1` or `dsh-v0.1.6-alpha.1` without changing DeepSeek Harness itself.
+[Package ranges and development versions](<../packages/plugin/package.json>) · [capability checks](<../packages/plugin/src/client-capabilities.ts>) · [native bridge](<../packages/plugin/src/harness-remote-bridge.ts>) · [terminal compatibility](<../packages/plugin/src/terminal-carrier-compat.ts>) · [LAN transport](<../packages/plugin/src/lan-transport.ts>)
 
-Desktop endpoints must use a compatible Harness carrier. Plugin `0.5.0` selects the legacy
-ApiProxy path for rc.2 Hosts when that Host exposes it, and Session V3 Desktop clients can open
-legacy v0.1.2 Typert Remote Hosts through Remote-side history and event normalization. Legacy
-Typert clients still reject Session V3 Hosts before switching the native UI or mutating a Workspace.
+[中文版](<compatibility.zh.md>)

@@ -1,359 +1,74 @@
-# DSH LAN — community fork
+# DSH Remote UI
 
-**Current integration scope: native Harness only. External Agent configuration, discovery, sessions and projections have been removed; no migration or fallback is provided.**
+[中文](<README.zh.md>) · [日本語](<README.ja.md>) · [Documentation](<docs/README.md>)
 
-`ds-harness-lan@0.5.23-lan.1` is a community fork of [liguobao/ds-harness-remote](https://github.com/liguobao/ds-harness-remote), not an official DeepSeek product. This repository targets direct LAN connections between existing Harness installations on computers. The upstream author attribution and [MIT license](packages/plugin/LICENSE) remain intact.
+**Open a remote computer's complete native DeepSeek Harness UI and working environment from your own Harness installation.**
 
-## Install this LAN fork
+DSH Remote UI (`dsh-remote-ui`) connects two computers over a trusted LAN using the official Typert Remote carrier. Select a Host and workspace, then continue working in the native DSH interface. Workspaces, sessions, tools, model configuration and execution stay on the Host.
 
-In **Plugin management → Install from GitHub**, use repository **`cjb1234567/ds-harness-lan`** and select tag **`v0.5.23-lan.1`** after that tag is published. Install the same revision on both computers, then restart Harness. This is a GitHub installation source, not an npm package; no npm availability is claimed.
-
-On the Host, open the LAN settings, explicitly enable LAN listening, choose a trusted IPv4 interface and port (default `59090`), and set a strong private shared token. Save the listener, then generate a connection URL and paste it into **Connection URL** on the other computer. Manual IP, port and token entry remains available; the URL is for plugin import, not browser navigation. See the [bilingual LAN configuration and security guide](packages/plugin/README.md) for configuration details.
-
-**Security:** initial descriptor/token exchange uses plain HTTP on the LAN; Noise IK encrypts subsequent business traffic, not that initial exchange. Use only a trusted network and firewall, never public port forwarding. Terminals execute with the Host OS user's privileges. The LAN listener is disabled by default.
-
-**Scope:** this fork does not release or claim LAN support for the Android, iOS, browser-extension, hosted Remote Web or server applications inherited below. The retained upstream README describes upstream Remote, including its npm installation and mobile releases; those links and instructions are not installation instructions or support claims for this LAN fork.
-
----
-
-## Upstream Remote documentation (retained for attribution and reference)
-
-<p align="center">
-
-  <img src="docs/logo.svg" alt="DeepSeek Harness Remote" width="600">
-</p>
-
-<p align="center">
-  <strong>English</strong>
-  &nbsp;·&nbsp;
-  <a href="README.zh.md">中文</a>
-  &nbsp;·&nbsp;
-  <a href="README.ja.md">日本語</a>
-  &nbsp;·&nbsp;
-  <a href="docs/README.md">Documentation</a>
-  &nbsp;·&nbsp;
-  <a href="https://dsh.r2049.cn/app">Web</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/liguobao/ds-harness-remote/releases/latest">Android</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/liguobao/ds-harness-remote/issues/20">iOS</a>
-</p>
-
-<p align="center">
-  <a href="apps/server/README.md">Self-hosting</a>
-  &nbsp;·&nbsp;
-  <a href="https://www.npmjs.com/package/ds-harness-remote">npm</a>
-  &nbsp;·&nbsp;
-  <a href="https://dshfind.com/zh/plugins/liguobao/ds-harness-remote?ref=badge"><img src="https://dshfind.com/api/badge/liguobao/ds-harness-remote?metric=downloads&amp;lang=zh" alt="dshfind downloads" width="137" height="20" align="absmiddle"></a>
-</p>
-
-## Connect once. Ready whenever you are.
-
-Continue using your DeepSeek Harness instance from a phone, computer, or browser.
-
-Return to the same Harness session from whichever device is with you.
-
-Harness keeps running on your work computer, with the same workspaces, tools, and project setup.
-
-DS Harness Remote is simply another window into that environment.
-
-The DeepSeek Harness desktop edition is supported. Install the latest release:
-
-`ds-harness-remote@0.5.23`
+Repository: [cjb1234567/dsh-remote-ui](<https://github.com/cjb1234567/dsh-remote-ui>) · Installation source: `github:cjb1234567/dsh-remote-ui`
 
 ## Features
 
-- Access your local Harness instance remotely from the web, a PC, or a mobile device: native Harness workspaces and sessions only.
-- Use the native DeepSeek Harness interface without a separate desktop conversation UI.
-- Create workspaces, configure models, and switch conversation models with the same smooth workflow as local use.
-- Support DeepSeek Harness Desktop, ready to use after installation.
-- Run a terminal-only [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI) profile as a Host.
-- No public listening port or public IP is required on the Harness Host. Connect from anywhere with internet access over a bidirectional end-to-end encrypted channel.
-- Prefer P2P connections, use TURN relay nodes worldwide, and fall back to Server Relay when needed.
-- Access workspace files, read-only previews, remote terminals, and authorized local development-service previews through the native Harness sidebar.
-- Android keeps per-conversation drafts and reading positions, offers backend-separated search
-  and local favorites. Conversation text is loaded from the connected Host.
+- **Native remote workspace:** enter the Host's Harness environment without a separate chat client.
+- **Sessions and tools:** continue conversations, send prompts, select models and use native permissions and approvals.
+- **Workspace access:** use supported native file browsing, read-only previews and interactive terminals.
+- **Agent-assisted remote work:** native Harness Agents can discover Hosts and workspaces, read and manage remote sessions, and transfer authorized workspace files through scoped tools.
+- **Development previews:** access Host-local HTTP/WebSocket services through explicitly authorized loopback ports.
+- **Direct connection:** import a private connection URL or enter the Host address, port and token manually; save connections for later use.
+- **Encrypted business traffic:** shared-token authentication and Noise IK identity checks protect the remote channel after initial contact.
 
-## Contents
-
-- [Connect once. Ready whenever you are](#connect-once-ready-whenever-you-are)
-- [Features](#features)
-- [Supported clients](#supported-clients)
-- [Install](#install)
-- [Quick start](#quick-start)
-- [Screenshots](#screenshots)
-- [How it works](#how-it-works)
-- [End-to-end encryption](#end-to-end-encryption)
-- [Network and transport](#network-and-transport)
-- [Security](#security)
-- [FAQ](#faq)
-- [Documentation](#documentation)
-- [Links](#links)
-- [Star History](#star-history)
-- [Project status and trademarks](#project-status-and-trademarks)
-- [License](#license)
-
-## Supported clients
-
-| Client | Form | Status | Notes |
-| --- | --- | --- | --- |
-| DSH&nbsp;Desktop&nbsp;plugin | Remote sidebar | Supported | Install `ds-harness-remote@0.5.23`; this computer can also be the Host |
-| Web | Browser page | Supported | Open [https://dsh.r2049.cn](https://dsh.r2049.cn); reuses the native Harness interface |
-| Android | Native app | Supported | Download the APK from [Releases](https://github.com/liguobao/ds-harness-remote/releases/latest); see the [Android guide](apps/android/README.md) |
-| iOS | TestFlight beta | Beta | Not publicly released; see [issue #20](https://github.com/liguobao/ds-harness-remote/issues/20) |
-| Browser&nbsp;extension | Chrome | Entry point only | Exchanges an already signed-in Web authorization for a separate device credential, lists online Hosts and opens the same-origin Remote Web; it does not host a conversation UI |
-| dsh-TUI | Terminal-only CLI | Supported | Can act as a Host; see the [dsh-TUI Remote guide](docs/dsh-tui.md). The installer never creates a Web service for it automatically |
-
-Several clients can connect to the same Host at once; RPC calls and streams are isolated per connection.
+This plugin is for **native Harness**. Available UI features depend on the Host's capabilities and the plugin's fixed access boundaries. It is not an OS remote desktop, an external Agent gateway or an unrestricted filesystem/tool RPC service.
 
 ## Install
 
-### DeepSeek Harness Desktop support
+You need an existing, compatible DeepSeek Harness installation on **both computers**. Install the same plugin revision on each:
 
-Open **Extensions / Plugin management** in DeepSeek Harness Desktop, choose installation
-from npm, and enter this package:
+1. Open **Plugin management → Install from GitHub**.
+2. Enter **`github:cjb1234567/dsh-remote-ui`** (or **`cjb1234567/dsh-remote-ui`** in a repository field).
+3. Select an available revision, install and restart Harness. Use a full commit ID when you need reproducible installations.
 
-`ds-harness-remote@0.5.23`
-
-Restart Desktop afterward. Its official `dsh` launcher can also install the pinned package
-with `dsh plugin --profile desktop add -w ds-harness-remote@0.5.23`.
-
-### dsh-TUI Host
-
-For terminal Host setup with [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI), see the
-[dsh-TUI Remote guide](docs/dsh-tui.md).
-
-### Command-line installation
-
-Add the exact package version through DSH's plugin manager for the `web` profile:
+For an existing CLI `web` profile:
 
 ```sh
-dsh plugin --profile web add -w ds-harness-remote@0.5.23
+dsh plugin --profile web add -w github:cjb1234567/dsh-remote-ui
 ```
 
-Restart DeepSeek Harness after installation.
+Use Desktop's own plugin manager or official launcher for its reserved `desktop` profile. DSH Remote UI runs inside Harness, not as a standalone application. See [installation](<docs/installation.md>) and [Host compatibility](<docs/compatibility.md>) for details.
 
-For CLI installation, use `dsh plugin` to install the npm package into the selected profile
-and add its bundle configuration layer.
+## Connect two computers
 
-### Plugin installer
+1. **On the Host**, open the plugin's local LAN settings. Listening is **off by default**.
+2. Select a trusted IPv4 interface and port (default **`59290`**). A private random token is generated automatically.
+3. Edit the parameters while listening is stopped, then enable listening to save and start. Parameters are read-only while it is running.
+4. Copy the connection URL shown in the local Host card and share it privately with the other computer.
+5. **On the client**, open the remote workspace entry, paste the URL into **Connection URL** and connect. Manual address, port and token entry is also available.
+6. Select the Host's native Harness workspace to enter its UI and continue your work.
 
-The sole installer is `scripts/install.sh`:
-
-- **Linux:** requires root; reuses an existing DSH or bootstraps private Node.js/DSH, accepts a one-time Host registration token, and enables/starts a systemd system service. The Host and remote tools run as **root**; grant access only to trusted accounts.
-- **macOS:** run as a normal user; reuses Desktop's official launcher or an existing CLI, without installing DSH or creating services.
-- Windows users use official Plugin management or existing Harness commands; no Windows installer is provided.
-
-See the [installation guide](docs/installation.md) for private token input, updates, service controls and validation limits. Repository changes do not automatically deploy the hosted installer.
-
-### Recommended companion: Intelligent UI
-
-[Intelligent UI](https://github.com/dreamfarer-space/deepseek-harness-intelligent-ui) lets the model answer
-with cards, tables, charts and forms. The Android client renders them natively, and lists the plugin under
-**Plugins → Remote ready**, where you can switch it on or off and edit its live settings.
-
-Install it on the computer, **into the same profile as Remote** (plugins cannot be installed from the phone):
-
-| Host | Command |
-| --- | --- |
-| Desktop | Plugin management → install from npm → `deepseek-harness-intelligent-ui` |
-| CLI `web` profile | `dsh plugin --profile web add -w deepseek-harness-intelligent-ui` |
-| `scripts/install.sh` | `INTELLIGENT_UI=1` (optionally `INTELLIGENT_UI_VERSION=...`) |
-
-Restart that Harness instance afterward. Editing its settings from the phone needs Intelligent UI 0.2.10 or later.
-
-### Android client
-
-Keep conversations connected across multiple workspaces at once, and use **Bot mode**, powered by [Fei2411/DS-Bot](https://github.com/Fei2411/DS-Bot).
-
-Download the latest APK from [GitHub Releases](https://github.com/liguobao/ds-harness-remote/releases/latest), sign in to the same account, and select a Host and workspace to continue your conversation.
-
-### iOS client
-
-- [Join the beta](https://github.com/liguobao/ds-harness-remote/issues/20)
-
-## Quick start
-
-1. Open **Remote** from the Harness sidebar.
-2. Sign in using a Server-provided OAuth QR-code method, or use your account and password. The provider list is loaded dynamically; new Server integrations need no further plugin release.
-3. The Host starts with control of the current computer enabled. Remote terminal access is also enabled by default; you can turn it off in the detailed Remote settings.
-4. On another device, open the DeepSeek Harness desktop edition, Remote Web, or the Android client and sign in to the same account.
-5. Select the online Host, then choose an existing workspace or browse remote directories to open one.
-
-By default, Remote uses this project's hosted Server at [https://dsh.r2049.cn](https://dsh.r2049.cn).
-
-For self-hosting, use the repository's [minimal Server](apps/server/README.md); its Web page shows device status only.
-
-## Screenshots
-
-### Desktop
-
-The current computer starts with **Allow control of this device** enabled and is available as a Host. Remote terminal access is also enabled by default and can be turned off in the Host's detailed Remote settings.
-
-On another computer, select an online Host and open one of its workspaces.
-
-<p align="center">
-  <img src="docs/images/host-list.png" alt="Remote workspace picker listing online Hosts" width="900">
-</p>
-
-The workspace opens in the native Harness interface, with the active Host and encrypted
-connection status shown in the header.
-
-<p align="center">
-  <img src="docs/images/remote.png" alt="A Harness conversation running through an encrypted remote connection" width="900">
-</p>
-
-### Android
-
-Use text or image prompts, switch models, and access supported workspace files and terminals. The interface follows the system language and supports English, Simplified and Traditional Chinese, Japanese, Spanish, German, and French. In language settings, tap “More ...” to show all languages. See the [Android guide](apps/android/README.md) for details.
-
-<p align="center">
-  <img src="docs/images/mobile-list.jpg" alt="Android client listing online and offline computers" width="30%">
-  <img src="docs/images/image-msg.jpg" alt="Sending an image prompt from the Android client" width="30%">
-  <img src="docs/images/image-result.jpg" alt="Viewing the image response in the Android client" width="30%">
-</p>
-
-Mobile Settings includes a global **Compact conversations** switch, off by default and applied when a conversation is next opened.
-
-Supporting Hosts reduce historical tool details while preserving messages and tool status. Turn the setting off and reopen the conversation to load full history.
-
-## How it works
-
-```text
-DSH Desktop / Remote Web / Android
-  ↔ authenticated, end-to-end encrypted channel
-Remote Plugin on the Host
-  ↔ official Harness Typert Remote carrier
-Native Harness sessions/workspaces
-```
-
-The Harness Host does not need a public listening port. You can connect from anywhere with internet access.
-
-Remote communicates over a bidirectional end-to-end encrypted channel and switches the client to the selected Host's native Harness API.
-
-The original workspace, tools, and permission flow remain on that computer.
-
-Every settings namespace currently registered by the Host can also be configured remotely through the official Harness settings API.
-
-Credential values remain write-only, and Host-local document/open actions are never exposed.
-
-## End-to-end encryption
-
-Harness business traffic is encrypted on the Client and decrypted only by the selected Host using the fixed `Noise_IK_25519_ChaChaPoly_SHA256` suite.
-
-Connections must pass both same-account membership and locally pinned device identity key checks.
-
-The service can coordinate connections and observe necessary network metadata, but it cannot read session messages, prompts, tool output, workspace paths, or remote file contents.
-
-See [End-to-end encryption](docs/end-to-end-encryption.md) for the handshake, key lifecycle, visible metadata, replay protection, and security limits.
-
-## Network and transport
-
-The Host opens outbound connections only; it does not listen on a public port or require router port forwarding.
-
-Remote negotiates paths in the order `LAN -> P2P -> TURN -> Relay`.
-
-When WebRTC is unavailable or cannot connect, it falls back to the encrypted WebSocket Relay.
-
-Every path carries the same Noise ciphertext and keeps the same Host/Client identity boundary.
-
-See [Network and transport](docs/network.md) for the topology, control and data planes, NAT behavior, fallback, reconnect semantics, and current validation status.
+The connection URL imports plugin settings; it is **not a remote website to open in a browser**. The client does not need its own LAN listener enabled just to connect to another Host. Keep Harness running on the Host and allow the selected listener port only on a trusted network.
 
 ## Security
 
-- Session traffic is end-to-end encrypted. The service relays ciphertext without storing session plaintext or device private keys.
-- Server membership and the Host's locally pinned peer identity must both authorize a connection.
-- [Remote Tools injection](docs/remote-tools.md) — optional `remote_*` session tools; disabled by default and enabled from detailed Remote settings.
+- **First contact is plain HTTP on the LAN.** The initial Host descriptor and token exchange is not protected by Noise. Noise IK encrypts subsequent business traffic; it does not make an untrusted network safe for pairing.
+- **Treat the token and full connection URL as credentials.** The URL fragment reduces accidental HTTP leakage but does not make sharing safe. Keep them out of logs, screenshots, public messages and version control; rotate the Host token if exposed.
+- **Use a trusted network and firewall.** Do not expose the LAN listener through public port forwarding or a public tunnel. Prefer a specific trusted interface over listening on all interfaces.
+- **Native permissions remain in force.** Host-validated workspace/session authority and fixed endpoint allowlists apply to remote access; a LAN connection does not grant unrestricted access.
+- **Terminals run as the Host OS user**, independently of Agent approvals. They are enabled by default; disable them in Host-local access settings if unnecessary.
+- **Development previews are opt-in.** The `loopback.ports` allowlist is empty by default and limits access to approved Host loopback services. Remote clients cannot change the plugin's own access settings.
 
-- Interactive terminals use the Host-local `terminal.enabled` switch (on by default). They run as the Host user, independently of Agent approvals.
-- General tool RPC and remote desktop are not exposed.
-- The workspace picker lists folders only and returns bounded, read-only directory metadata.
-- Remote file preview cannot write, delete, upload, execute, or open a path in an external application.
-- Removing a device revokes its credentials, membership, and active Remote connections.
-
-## FAQ
-
-**Do I need a public IP or port forwarding?**
-
-No. The Host only opens outbound connections and never listens on a public port.
-
-**Can the service read my conversations?**
-
-No. The service relays ciphertext only. Routing, authorization, presence and rate limiting require control metadata such as account and device ownership, online status, connection times and `connectionId`; prompts, conversation content, tool input and output, workspace paths and file preview contents stay unreadable.
-
-**Which machine can act as a Host?**
-
-Any Harness instance with the Remote plugin installed and signed in. The `web`, `desktop` and dsh-TUI profiles can all act as a Host, and command-line installation uses `web` by default. The installer never creates a Web service automatically for `headless`, SDK or dsh-TUI profiles, so a dsh-TUI Host manages its own process.
-
-**Can several devices connect to one Host at the same time?**
-
-Yes. Multiple clients can connect concurrently, with RPC calls and streams isolated per connection.
-
-**Which Harness versions are supported?**
-
-The current baseline is `dsh-v0.2.1-rc.1`, compatible with `0.2.0` rc.2 / rc.1. See the [compatibility guide](docs/compatibility.md).
-
-Harness `0.1.1-rc.2` ApiProxy support has been removed from the Host plugin, its bundled Remote client, and Android. Use a Host with the official Typert Remote carrier; Hosts that only provide ApiProxy or lack capability discovery are rejected, with no fallback.
-
-
-**Why does the Linux installer require root?**
-
-It configures a systemd system service, so the Host, Agent tools and remote terminals run with root privileges. Only expose it to trusted accounts.
-
-**Can I install the iOS app directly?**
-
-It is in TestFlight beta today and not publicly released; see [issue #20](https://github.com/liguobao/ds-harness-remote/issues/20).
-
-**How is this different from frp, a tunnel, or remote desktop?**
-
-Conventional server-based TCP port forwarding routes traffic through a Server, making its bandwidth a potential bottleneck.
-
-This project probes four connection modes in sequence to establish P2P connections even in complex network environments.
-
-Remote desktop captures the entire computer screen and reproduces it on the client, placing demands on upload and download bandwidth as well as computer performance.
-
-This project encrypts and transmits only the messages needed by the native Harness conversation interface. General tool RPC and desktop control are not exposed, and permissions and approvals remain on the Host.
+Read the [plugin guide](<packages/plugin/README.md>), [encryption documentation](<docs/end-to-end-encryption.md>) and [privacy notice](<docs/PRIVACY.md>) before sharing access.
 
 ## Documentation
 
-- [Plugin guide](packages/plugin/README.md)
-- [Installation guide](docs/installation.md)
-- [dsh-TUI Remote guide](docs/dsh-tui.md)
-- [Documentation index](docs/README.md)
-- [End-to-end encryption](docs/end-to-end-encryption.md)
-- [Network and transport](docs/network.md)
-- [Remote Protocol](docs/protocol.md)
-- [Development status and roadmap](docs/TODO.md)
-- [Changelog](docs/CHANGELOG.md)
-- [Privacy policy](docs/PRIVACY.md)
-- [Android guide](apps/android/README.md)
-- The current development baseline is `dsh-v0.2.1-rc.1`; validation scope is documented in [the compatibility guide](docs/compatibility.md).
+- [Documentation index](<docs/README.md>)
+- [Plugin usage and configuration](<packages/plugin/README.md>)
+- [Installation](<docs/installation.md>) · [Compatibility](<docs/compatibility.md>)
+- [Networking](<docs/network.md>) · [Encryption](<docs/end-to-end-encryption.md>)
+- [Protocol](<docs/protocol.md>) · [Privacy](<docs/PRIVACY.md>)
+- [Changelog](<docs/CHANGELOG.md>) · [Development roadmap](<docs/TODO.md>)
 
-## Links
+## Acknowledgments and license
 
-- Friendly link: [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI) — Remote integration is available; see the [dsh-TUI Remote guide](docs/dsh-tui.md).
-- Friendly link: [LINUX DO](https://linux.do/)
-- Friendly link: [Cyber Liu Kanshan](https://kanshan.r2049.cn/)
+Thanks to [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) for the original project. Original author **liguobao** and **DSH Remote contributors** retain their attribution. Licensed under [MIT](<packages/plugin/LICENSE>).
 
-## Star History
-
-<a href="https://www.star-history.com/?repos=liguobao%2Fds-harness-remote&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=liguobao/ds-harness-remote&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=liguobao/ds-harness-remote&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=liguobao/ds-harness-remote&type=date&legend=top-left" />
- </picture>
-</a>
-
-## Project status and trademarks
-
-This is an independent community project and is not an official DeepSeek product.
-DeepSeek and related names and marks belong to their respective owners.
-
-## License
-
-[MIT](packages/plugin/LICENSE)
-
-### Remote Agent tools
-
-After signing in through the local Remote panel, native Harness Agents can discover online Hosts and workspaces, create and message Harness sessions, read history, wait for execution, request interruption, download workspace files to the local plugin machine, and upload authorized local files to a Harness workspace. See [Remote Agent tools](packages/plugin/README.md#remote-agent-tools) for operation receipts and delivery semantics.
+DSH Remote UI is not an official DeepSeek product. DeepSeek and related names and marks belong to their respective owners.

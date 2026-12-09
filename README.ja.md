@@ -1,328 +1,74 @@
-**現在の接続範囲はネイティブ Harness のみです。外部 Agent の設定、検出、セッション投影は削除され、移行やフォールバックは提供しません。**
+# DSH Remote UI
 
-<p align="center">
+[English](<README.md>) · [中文](<README.zh.md>) · [ドキュメント](<docs/README.md>)
 
-  <img src="docs/logo.svg" alt="DeepSeek Harness Remote" width="600">
-</p>
+**手元の Harness から、リモート PC の完全なネイティブ DeepSeek Harness UI と作業環境にアクセスできます。**
 
-<p align="center">
-  <a href="README.md">English</a>
-  &nbsp;·&nbsp;
-  <a href="README.zh.md">中文</a>
-  &nbsp;·&nbsp;
-  <strong>日本語</strong>
-  &nbsp;·&nbsp;
-  <a href="docs/README.md">ドキュメント</a>
-  &nbsp;·&nbsp;
-  <a href="https://dsh.r2049.cn/app">Web</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/liguobao/ds-harness-remote/releases/latest">Android</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/liguobao/ds-harness-remote/issues/20">iOS</a>
-</p>
+DSH Remote UI（`dsh-remote-ui`）は、信頼できる LAN と公式 Typert Remote carrier を使って 2 台の PC を接続します。Host とワークスペースを選択すると、ネイティブ DSH UI で作業を続けられます。ワークスペース、セッション、ツール、モデル設定と実行環境は Host 側に保持されます。
 
-<p align="center">
-  <a href="apps/server/README.md">セルフホスティング</a>
-  &nbsp;·&nbsp;
-  <a href="https://www.npmjs.com/package/ds-harness-remote">npm</a>
-  &nbsp;·&nbsp;
-  <a href="https://dshfind.com/zh/plugins/liguobao/ds-harness-remote?ref=badge"><img src="https://dshfind.com/api/badge/liguobao/ds-harness-remote?metric=downloads&amp;lang=zh" alt="dshfind ダウンロード数" width="137" height="20" align="absmiddle"></a>
-</p>
-
-## 一度つなげば、いつでも使える
-
-スマートフォン、パソコン、ブラウザーから、お使いの DeepSeek Harness をそのまま利用できます。
-
-どのデバイスからでも、同じ Harness セッションの続きを始められます。
-
-Harness は作業用パソコン上で動作し続け、ワークスペース、ツール、プロジェクト設定もそのままです。
-
-DS Harness Remote は、その環境にアクセスするためのもう一つの窓です。
-
-DeepSeek Harness デスクトップ版に対応しています。最新リリースをインストールしてください。
-
-`ds-harness-remote@0.5.23`
+リポジトリ：[cjb1234567/dsh-remote-ui](<https://github.com/cjb1234567/dsh-remote-ui>) · インストール元：`github:cjb1234567/dsh-remote-ui`
 
 ## 主な機能
 
-- Web、パソコン、モバイル端末からローカルの Harness にアクセスできます。ネイティブ Harness のワークスペースとセッションのみに対応します。
-- 独自のデスクトップ会話 UI を追加せず、DeepSeek Harness のネイティブ UI を利用します。
-- ワークスペースの作成、モデルの設定、会話モデルの切り替えを、ローカルと同じ流れで行えます。
-- DeepSeek Harness Desktop に対応し、インストール後すぐに利用できます。
-- ターミナル専用の [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI) プロファイルも Host として利用できます。
-- Harness Host に公開待ち受けポートやパブリック IP は不要です。インターネット接続があれば、双方向のエンドツーエンド暗号化チャネルでどこからでも接続できます。
-- P2P 接続を優先し、世界各地の TURN 中継ノードを利用できます。必要に応じて Server Relay にフォールバックします。
-- ネイティブの Harness サイドバーから、ワークスペースのファイル、読み取り専用プレビュー、リモートターミナル、許可されたローカル開発サービスのプレビューにアクセスできます。
-- Android は会話ごとの下書きと閲覧位置を保存し、バックエンド別の検索とローカルのお気に入りを提供します。会話本文は接続先の Host から読み込みます。
+- **ネイティブのリモートワークスペース**：別のチャットクライアントを使わず、Host の Harness 環境に入れます。
+- **セッションとツール**：会話の継続、Prompt の送信、モデル選択、ネイティブの権限・承認フローを利用できます。
+- **ワークスペースへのアクセス**：対応するネイティブのファイル一覧、読み取り専用プレビュー、対話型ターミナルを利用できます。
+- **Agent によるリモート作業**：ネイティブ Harness Agent が、範囲を限定したツールで Host・ワークスペースの検出、リモートセッションの参照と管理、許可されたワークスペースファイルの転送を行えます。
+- **開発サービスのプレビュー**：明示的に許可した loopback ポート経由で、Host ローカルの HTTP/WebSocket サービスにアクセスできます。
+- **直接接続**：非公開の接続 URL をインポートするか、Host のアドレス・ポート・token を手入力し、接続先を保存できます。
+- **業務通信の暗号化**：初回接続後は、共有 token による認証と Noise IK の ID 検証でリモートチャネルを保護します。
 
-## 目次
-
-- [一度つなげば、いつでも使える](#一度つなげばいつでも使える)
-- [主な機能](#主な機能)
-- [対応クライアント](#対応クライアント)
-- [インストール](#インストール)
-- [クイックスタート](#クイックスタート)
-- [スクリーンショット](#スクリーンショット)
-- [仕組み](#仕組み)
-- [エンドツーエンド暗号化](#エンドツーエンド暗号化)
-- [ネットワークと通信方式](#ネットワークと通信方式)
-- [セキュリティ](#セキュリティ)
-- [よくある質問](#よくある質問)
-- [ドキュメント](#ドキュメント)
-- [関連リンク](#関連リンク)
-- [Star History](#star-history)
-- [プロジェクトの位置づけと商標](#プロジェクトの位置づけと商標)
-- [ライセンス](#ライセンス)
-
-## 対応クライアント
-
-| クライアント | 形式 | 状態 | 備考 |
-| --- | --- | --- | --- |
-| DSH Desktop プラグイン | Remote サイドバー | 対応 | `ds-harness-remote@0.5.23` をインストールします。このパソコンを Host としても利用できます |
-| Web | ブラウザーページ | 対応 | [https://dsh.r2049.cn](https://dsh.r2049.cn) を開きます。ネイティブの Harness UI を再利用します |
-| Android | ネイティブアプリ | 対応 | [Releases](https://github.com/liguobao/ds-harness-remote/releases/latest) から APK をダウンロードできます。[Android ガイド](apps/android/README.md)を参照してください |
-| iOS | TestFlight ベータ | ベータ | 一般公開はまだ行っていません。[Issue #20](https://github.com/liguobao/ds-harness-remote/issues/20) を参照してください |
-| ブラウザー拡張機能 | Chrome | アクセス入口のみ | ログイン済み Web の認可を独立したデバイス認証情報に交換し、オンラインの Host を一覧表示して同一オリジンの Remote Web を開きます。拡張機能自体に会話 UI はありません |
-| dsh-TUI | ターミナル専用 CLI | 対応 | Host として利用できます。[dsh-TUI Remote ガイド](docs/dsh-tui.md)を参照してください。インストーラーが自動的に Web サービスを作成することはありません |
-
-複数のクライアントから同じ Host に同時接続できます。RPC 呼び出しとストリームは接続ごとに分離されます。
+本プラグインは**ネイティブ Harness 専用**です。利用できる UI 機能は Host の対応機能とプラグインの固定されたアクセス境界に依存します。OS のリモートデスクトップ、外部 Agent のゲートウェイ、無制限のファイルシステム／ツール RPC サービスではありません。
 
 ## インストール
 
-### DeepSeek Harness Desktop
+**両方の PC** に対応する DeepSeek Harness がインストールされている必要があります。同じプラグインのリビジョンを両方にインストールしてください。
 
-DeepSeek Harness Desktop の **Extensions / Plugin management** を開き、npm からのインストールを選択して、次のパッケージを入力します。
+1. **プラグイン管理 → GitHub からインストール**を開きます。
+2. **`github:cjb1234567/dsh-remote-ui`** を入力します（リポジトリ欄には **`cjb1234567/dsh-remote-ui`**）。
+3. 利用可能なリビジョンを選択してインストールし、Harness を再起動します。再現可能なインストールには完全な commit ID を指定してください。
 
-`ds-harness-remote@0.5.23`
-
-インストール後に Desktop を再起動してください。公式の `dsh` ランチャーでも、`dsh plugin --profile desktop add -w ds-harness-remote@0.5.23` を実行して指定バージョンをインストールできます。
-
-### dsh-TUI Host
-
-[dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI) を使ったターミナル Host のセットアップは、[dsh-TUI Remote ガイド](docs/dsh-tui.md)を参照してください。
-
-### コマンドラインからのインストール
-
-DSH のプラグインマネージャーを使い、`web` プロファイルに指定バージョンのパッケージを追加します。
+既存の CLI の `web` profile では、次のコマンドを使えます。
 
 ```sh
-dsh plugin --profile web add -w ds-harness-remote@0.5.23
+dsh plugin --profile web add -w github:cjb1234567/dsh-remote-ui
 ```
 
-インストール後に DeepSeek Harness を再起動してください。
+Desktop 専用の `desktop` profile には、Desktop 自身のプラグイン管理または公式 launcher を使用してください。DSH Remote UI は Harness 内で動作し、単独のアプリではありません。詳細は[インストールガイド](<docs/installation.md>)と [Host の互換性](<docs/compatibility.md>)を参照してください。
 
-CLI からは `dsh plugin` を使って npm パッケージを選択したプロファイルにインストールし、バンドル設定レイヤーを追加します。
+## 2 台の PC を接続する
 
-### プラグインインストーラー
+1. **Host 側**でプラグインのローカル LAN 設定を開きます。リスナーは**デフォルトで無効**です。
+2. 信頼できる IPv4 インターフェースとポート（既定値 **`59290`**）を選択します。非公開のランダム token が自動生成されます。
+3. リスナーを停止した状態で設定を編集し、有効にすると保存・起動されます。動作中のパラメーターは読み取り専用です。
+4. ローカル Host カードの接続 URL をコピーし、もう一方の PC に非公開で共有します。
+5. **クライアント側**でリモートワークスペースの入口を開き、**Connection URL** に URL を貼り付けて接続します。アドレス・ポート・token の手入力も可能です。
+6. Host のネイティブ Harness ワークスペースを選択し、その UI で作業を続けます。
 
-提供するインストーラーは [`scripts/install.sh`](scripts/install.sh) のみです。
-
-- **Linux:** root 権限が必要です。既存の DSH を再利用するか、専用の Node.js／DSH をセットアップします。ワンタイム Host 登録トークンに対応し、systemd のシステムサービスを有効化・起動します。Host とリモートツールは **root** として動作するため、信頼できるアカウントにのみアクセスを許可してください。
-- **macOS:** 一般ユーザーとして実行します。Desktop の公式ランチャーまたは既存の CLI を再利用し、DSH のインストールやサービスの作成は行いません。
-- Windows では公式のプラグイン管理機能または既存の Harness コマンドを使用してください。Windows 用インストーラーは提供していません。
-
-トークンを安全に入力する方法、更新、サービス管理、検証範囲については[インストールガイド](docs/installation.md)を参照してください。リポジトリの変更が、公開中のインストーラーへ自動的にデプロイされるわけではありません。
-
-### おすすめの組み合わせ：Intelligent UI
-
-[Intelligent UI](https://github.com/dreamfarer-space/deepseek-harness-intelligent-ui) を使うと、モデルがカード・表・グラフ・フォームで回答できます。
-Android クライアントはこれらをネイティブ表示し、**プラグイン → Remote 対応** に表示されたプラグインのオン/オフやライブ設定を変更できます。
-
-パソコンで、**Remote と同じ profile に**インストールしてください（スマホからはインストールできません）：
-
-| Host | 方法 |
-| --- | --- |
-| Desktop | プラグイン管理 → npm からインストール → `deepseek-harness-intelligent-ui` |
-| CLI `web` profile | `dsh plugin --profile web add -w deepseek-harness-intelligent-ui` |
-| `scripts/install.sh` | `INTELLIGENT_UI=1`（任意で `INTELLIGENT_UI_VERSION=...`） |
-
-インストール後、その Harness を再起動してください。スマホから設定を変更するには Intelligent UI 0.2.10 以降が必要です。
-
-### Android クライアント
-
-複数のワークスペースで同時に接続して会話を続けられます。[Fei2411/DS-Bot](https://github.com/Fei2411/DS-Bot) を利用した **Bot モード**も搭載しています。
-
-[GitHub Releases](https://github.com/liguobao/ds-harness-remote/releases/latest) から最新の APK をダウンロードし、同じアカウントでログインして、Host とワークスペースを選ぶと会話を続けられます。
-
-### iOS クライアント
-
-- [ベータに参加する](https://github.com/liguobao/ds-harness-remote/issues/20)
-
-## クイックスタート
-
-1. Harness のサイドバーから **Remote** を開きます。
-2. Server が提供する OAuth の QR コード方式、またはアカウントとパスワードでログインします。プロバイダー一覧は動的に取得するため、Server 側に連携が追加されてもプラグインの追加リリースは不要です。
-3. Host は、このパソコンの操作を許可した状態で起動します。リモートターミナルもデフォルトで有効です。Remote の詳細設定で無効にできます。
-4. 別のデバイスで DeepSeek Harness デスクトップ版、Remote Web、または Android クライアントを開き、同じアカウントでログインします。
-5. オンラインの Host を選び、既存のワークスペースを選択するか、リモートのディレクトリを参照して開きます。
-
-デフォルトでは、本プロジェクトが運営する Server [https://dsh.r2049.cn](https://dsh.r2049.cn) を使用します。
-
-セルフホスティングには、このリポジトリの[最小構成 Server](apps/server/README.md) を利用できます。その Web ページはデバイスの状態表示のみを提供します。
-
-## スクリーンショット
-
-### Desktop
-
-このパソコンは **Allow control of this device** が有効な状態で起動し、Host として利用できます。リモートターミナルもデフォルトで有効ですが、Host の Remote 詳細設定で無効にできます。
-
-別のパソコンでオンラインの Host を選び、そのワークスペースを開きます。
-
-<p align="center">
-  <img src="docs/images/host-list.png" alt="オンラインの Host を表示する Remote ワークスペース選択画面" width="900">
-</p>
-
-ワークスペースはネイティブの Harness UI で開かれ、ヘッダーに接続先の Host と暗号化接続の状態が表示されます。
-
-<p align="center">
-  <img src="docs/images/remote.png" alt="暗号化されたリモート接続で利用する Harness の会話画面" width="900">
-</p>
-
-### Android
-
-テキストや画像のプロンプト送信、モデルの切り替え、対応するワークスペースのファイルやターミナルへのアクセスが可能です。UI はシステム言語に従い、英語、簡体字・繁体字中国語、日本語、スペイン語、ドイツ語、フランス語に対応しています。言語設定で「More ...」をタップすると、すべての言語が表示されます。詳細は [Android ガイド](apps/android/README.md)を参照してください。
-
-<p align="center">
-  <img src="docs/images/mobile-list.jpg" alt="オンラインとオフラインのパソコンを表示する Android クライアント" width="30%">
-  <img src="docs/images/image-msg.jpg" alt="Android クライアントから画像プロンプトを送信" width="30%">
-  <img src="docs/images/image-result.jpg" alt="Android クライアントで画像への応答を表示" width="30%">
-</p>
-
-モバイルの設定には、全体に適用される **Compact conversations**（会話のコンパクト表示）スイッチがあります。デフォルトは無効で、次に会話を開くときに反映されます。
-
-対応する Host は、メッセージとツールの状態を保持したまま、履歴のツール詳細を短縮します。設定を無効にして会話を開き直すと、完全な履歴を読み込めます。
-
-## 仕組み
-
-```text
-DSH Desktop / Remote Web / Android
-  ↔ 認証済みのエンドツーエンド暗号化チャネル
-Host 上の Remote プラグイン
-  ↔ 公式 Harness Typert Remote carrier
-ネイティブ Harness のセッション／ワークスペース
-```
-
-Harness Host に公開待ち受けポートは不要です。インターネット接続があれば、どこからでも接続できます。
-
-Remote は双方向のエンドツーエンド暗号化チャネルで通信し、クライアントの接続先を選択した Host のネイティブ Harness API に切り替えます。
-
-元のワークスペース、ツール、権限確認の流れは、そのパソコン上に残ります。
-
-Host に現在登録されているすべての設定セクションも、公式の Harness 設定 API を通じてリモートから設定できます。
-
-認証情報の値は書き込み専用のままで、Host ローカルのドキュメントを開く操作などは公開されません。
-
-## エンドツーエンド暗号化
-
-Harness の業務データはクライアントで暗号化され、選択した Host でのみ復号されます。暗号スイートは `Noise_IK_25519_ChaChaPoly_SHA256` に固定されています。
-
-接続には、同一アカウントへの所属関係と、ローカルに固定されたデバイス識別鍵の両方の検証が必要です。
-
-サービスは接続の調整と必要なネットワークメタデータの確認を行えますが、セッションメッセージ、プロンプト、ツール出力、ワークスペースのパス、リモートファイルの内容は読み取れません。
-
-ハンドシェイク、鍵のライフサイクル、可視メタデータ、リプレイ対策、セキュリティ上の制限は、[エンドツーエンド暗号化](docs/end-to-end-encryption.md)を参照してください。
-
-## ネットワークと通信方式
-
-Host は外向きの接続のみを開始し、公開ポートで待ち受けません。ルーターのポート転送も不要です。
-
-Remote は `LAN -> P2P -> TURN -> Relay` の順で通信経路を選びます。
-
-WebRTC が利用できない場合や接続できない場合は、暗号化された WebSocket Relay にフォールバックします。
-
-すべての経路で同じ Noise 暗号文を転送し、Host／Client の識別・認可の境界を維持します。
-
-構成、制御・データプレーン、NAT の動作、フォールバック、再接続の仕様、現在の検証状況は、[ネットワークと通信方式](docs/network.md)を参照してください。
+接続 URL はプラグイン設定のインポート用であり、**ブラウザーで開くリモート Web サイトではありません**。別の Host に接続するだけなら、クライアント側の LAN リスナーを有効にする必要はありません。Host の Harness を起動したままにし、選択したポートは信頼できるネットワーク内だけで許可してください。
 
 ## セキュリティ
 
-- セッションの通信はエンドツーエンドで暗号化されます。サービスは暗号文を中継し、セッションの平文やデバイスの秘密鍵を保存しません。
-- 接続には、Server 上の所属関係と Host にローカル保存された接続相手の識別情報の両方による認可が必要です。
-- 対話型ターミナルは Host ローカルの `terminal.enabled` 設定を使用します（デフォルトは有効）。Agent の承認とは独立して、Host ユーザーの権限で動作します。
-- 汎用ツール RPC とリモートデスクトップは公開していません。
-- ワークスペース選択画面はフォルダーのみを一覧表示し、上限付きの読み取り専用ディレクトリメタデータを返します。
-- リモートファイルプレビューから、書き込み、削除、アップロード、実行、外部アプリでパスを開く操作はできません。
-- デバイスを削除すると、その認証情報、所属関係、有効な Remote 接続が失効します。
+- **初回接続は LAN 上の平文 HTTP です。** 最初の Host descriptor と token の交換は Noise で保護されません。Noise IK は後続の業務通信を暗号化しますが、信頼できないネットワークでの安全なペアリングを保証しません。
+- **token と完全な接続 URL は認証情報です。** URL fragment は誤った HTTP リクエストでの漏洩を減らしますが、公開してよい情報ではありません。ログ、スクリーンショット、公開メッセージ、バージョン管理に含めず、漏洩時は Host token を変更してください。
+- **信頼できるネットワークとファイアウォールを使用してください。** 公開ポート転送や公開トンネルで LAN リスナーを公開しないでください。全インターフェースより、特定の信頼できるインターフェースへのバインドを推奨します。
+- **ネイティブの権限は維持されます。** Host が検証するワークスペース／セッションの権限範囲と固定エンドポイント許可リストが適用され、LAN 接続によって無制限のアクセスが付与されることはありません。
+- **ターミナルは Host の OS ユーザー権限で実行され**、Agent の承認とは独立しています。デフォルトで有効なため、不要なら Host ローカルのアクセス設定で無効にしてください。
+- **開発プレビューには明示的な許可が必要です。** `loopback.ports` 許可リストはデフォルトで空で、許可した Host loopback サービスだけにアクセスできます。リモートクライアントはプラグイン自身のアクセス設定を変更できません。
 
-## よくある質問
-
-**パブリック IP やポート転送は必要ですか？**
-
-いいえ。Host は外向きの接続のみを開始し、公開ポートでは待ち受けません。
-
-**サービス運営者は会話を読めますか？**
-
-いいえ。サービスは暗号文のみを中継します。ルーティング、認可、オンライン状態の管理、レート制限には、アカウントとデバイスの所有関係、オンライン状態、接続時刻、`connectionId` などの制御メタデータが必要です。一方、プロンプト、会話内容、ツールの入出力、ワークスペースのパス、ファイルプレビューの内容は読み取れません。
-
-**どのマシンを Host にできますか？**
-
-Remote プラグインがインストールされ、ログイン済みの Harness インスタンスなら Host にできます。`web`、`desktop`、dsh-TUI の各プロファイルに対応し、コマンドラインからのインストールはデフォルトで `web` を使用します。インストーラーは `headless`、SDK、dsh-TUI プロファイルに対して Web サービスを自動作成しないため、dsh-TUI Host は自身でプロセスを管理します。
-
-**複数のデバイスから同じ Host に同時接続できますか？**
-
-はい。複数のクライアントが同時接続でき、RPC 呼び出しとストリームは接続ごとに分離されます。
-
-**対応する Harness のバージョンは？**
-
-現在の基準バージョンは `dsh-v0.2.1-rc.1` で、`0.2.0` rc.2 / rc.1 と互換性があります。[互換性ガイド](docs/compatibility.md)を参照してください。
-
-Host プラグイン、同梱の Remote クライアント、Android では、Harness `0.1.1-rc.2` の ApiProxy 対応を削除しました。公式の Typert Remote carrier を提供する Host を使用してください。ApiProxy のみを提供する Host や機能検出に対応しない旧 Host への接続は拒否され、フォールバックは行いません。
-
-
-**Linux インストーラーに root 権限が必要なのはなぜですか？**
-
-systemd のシステムサービスを設定するためです。そのため Host、Agent のツール、リモートターミナルは root 権限で動作します。信頼できるアカウントにのみアクセスを許可してください。
-
-**iOS アプリを直接インストールできますか？**
-
-現在は TestFlight ベータで、一般公開はまだ行っていません。[Issue #20](https://github.com/liguobao/ds-harness-remote/issues/20) を参照してください。
-
-**frp、トンネル、リモートデスクトップとの違いは？**
-
-一般的な Server 経由の TCP ポート転送では、通信が Server を経由するため、その帯域幅がボトルネックになり得ます。
-
-本プロジェクトは 4 つの接続方式を順番に試し、複雑なネットワーク環境でも P2P 直接接続を確立できるようにします。
-
-リモートデスクトップでは、パソコンの画面全体を取得してクライアント側で再現するため、上り・下りの帯域幅とパソコンの処理性能が必要です。
-
-本プロジェクトは、ネイティブの Harness 会話 UI に必要なメッセージのみを暗号化してリモートに送信します。汎用ツール RPC やデスクトップ操作は公開せず、権限と承認は Host 側に残ります。
+アクセスを共有する前に、[プラグインガイド](<packages/plugin/README.md>)、[暗号化ドキュメント](<docs/end-to-end-encryption.md>)、[プライバシー情報](<docs/PRIVACY.md>)をお読みください。
 
 ## ドキュメント
 
-- [プラグインガイド](packages/plugin/README.md)
-- [インストールガイド](docs/installation.md)
-- [dsh-TUI Remote ガイド](docs/dsh-tui.md)
-- [ドキュメント一覧](docs/README.md)
-- [エンドツーエンド暗号化](docs/end-to-end-encryption.md)
-- [ネットワークと通信方式](docs/network.md)
-- [Remote プロトコル](docs/protocol.md)
-- [開発状況とロードマップ](docs/TODO.md)
-- [変更履歴](docs/CHANGELOG.md)
-- [プライバシーポリシー](docs/PRIVACY.md)
-- [Android ガイド](apps/android/README.md)
-- 現在の開発基準は `dsh-v0.2.1-rc.1` です。検証範囲は[互換性ガイド](docs/compatibility.md)に記載しています。
+- [ドキュメント一覧](<docs/README.md>)
+- [プラグインの使い方と設定](<packages/plugin/README.md>)
+- [インストール](<docs/installation.md>) · [互換性](<docs/compatibility.md>)
+- [ネットワーク](<docs/network.md>) · [暗号化](<docs/end-to-end-encryption.md>)
+- [プロトコル](<docs/protocol.md>) · [プライバシー](<docs/PRIVACY.md>)
+- [更新履歴](<docs/CHANGELOG.md>) · [開発ロードマップ](<docs/TODO.md>)
 
-## 関連リンク
+## 謝辞とライセンス
 
-- 関連プロジェクト: [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI) — Remote 連携に対応しています。[dsh-TUI Remote ガイド](docs/dsh-tui.md)を参照してください。
-- 相互リンク: [LINUX DO](https://linux.do/)
-- 相互リンク: [Cyber Liu Kanshan](https://kanshan.r2049.cn/)
+原プロジェクト [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) に感謝します。原作者 **liguobao** と **DSH Remote contributors** の表記を保持します。[MIT ライセンス](<packages/plugin/LICENSE>)で提供されます。
 
-## Star History
-
-<a href="https://www.star-history.com/?repos=liguobao%2Fds-harness-remote&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=liguobao/ds-harness-remote&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=liguobao/ds-harness-remote&type=date&legend=top-left" />
-   <img alt="GitHub スター数の推移" src="https://api.star-history.com/chart?repos=liguobao/ds-harness-remote&type=date&legend=top-left" />
- </picture>
-</a>
-
-## プロジェクトの位置づけと商標
-
-本プロジェクトは独立したコミュニティプロジェクトであり、DeepSeek の公式製品ではありません。
-DeepSeek および関連する名称・商標は、それぞれの権利者に帰属します。
-
-## ライセンス
-
-[MIT](packages/plugin/LICENSE)
+DSH Remote UI は DeepSeek の公式製品ではありません。DeepSeek および関連する名称・商標は、それぞれの権利者に帰属します。

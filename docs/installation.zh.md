@@ -1,117 +1,86 @@
-# Remote 插件安装指南
+# DSH Remote UI 安装与连接
 
-[English](installation.md)
+[English](<installation.md>) · [文档首页](<README.md>)
 
-安装入口只保留 `scripts/install.sh`，不提供 Windows、独立卸载或 Token 包装脚本。
+## 准备条件
 
-## Linux：DSH + 一次性注册 + 开机自启
+- 两台电脑均已有可运行的 DeepSeek Harness；本插件不是独立应用。
+- Host 提供官方 Typert Remote carrier。具体版本范围见[兼容性说明](<compatibility.zh.md>)。
+- 两端可通过可信局域网互访，Host 选择的监听端口可用。
+- 两端安装相同插件修订；同一个 profile 不同时运行多个远程网关插件。
 
-**Linux 必须以 root 运行。系统服务以 root 运行，Remote Host、Agent 工具和远程终端也具有 root 权限。请仅向可信账号开放此服务器。** 当前不支持通过此安装器配置非 root 服务用户。
+## 安装插件
 
-### 安装
+在两台电脑上分别打开 **插件管理 → 从 GitHub 安装**：
 
-下载并检查脚本后运行。下面的命令让 Token 在 root Shell 中隐藏输入，不写入命令行参数或 shell 历史：
+- 安装源：`github:cjb1234567/dsh-remote-ui`
+- 如果界面单独要求仓库名，填写 `cjb1234567/dsh-remote-ui`。
+- 选择实际可用的修订，例如 `main`；需要固定版本时选择相同完整 commit ID。
 
-```sh
-curl -fsSL https://dsh.r2049.cn/app/install.sh -o install.sh
-# 检查下载的脚本内容后执行：
-sudo -H bash -c '
-  read -r -s -p "一次性 Host 注册 Token: " token; printf "\n"
-  DSH_REMOTE_REGISTRATION_TOKEN="$token" bash ./install.sh
-'
-```
+安装后重启对应 Harness 实例。
 
-若已在 root Shell 中，可去掉 `sudo -H`。使用仓库版本时，把 `./install.sh` 替换为 `./scripts/install.sh`。仓库更新不代表线上脚本已经部署，请先确认所用脚本包含本轮 Linux 完整安装功能。
-
-脚本执行：
-
-1. 检查已有 `DSH_COMMAND` 或 PATH 中的 DSH；存在则复用，不自动升级它。
-2. 找不到 DSH 时，在 `/opt/dsh-remote/runtime.*` 中安装官方 Node.js 22.23.0、DSH 与插件管理所需的私有 pnpm 9.15.4。Node.js 归档按[官方校验清单](https://nodejs.org/dist/v22.23.0/SHASUMS256.txt)中的固定 SHA-256 校验。稳定 launcher 为 `/opt/dsh-remote/bin/dsh`，重复运行会复用。
-3. 使用官方 `dsh plugin` 安装或更新所选 profile 的 Remote，默认 `web` profile 和 npm `latest`。
-4. 传入 Token 时，通过既有 Host 注册码接口兑换并保存设备凭据。Token 不写入日志、服务配置或持久设备凭据字段；不是模型 API Key。
-5. 检查 profile 确认启用了官方 Web Host 入口，配置 systemd **系统服务**，启用开机自启并启动/重启本安装器管理的匹配实例。无需登录或开启 linger。
-
-脚本不修改系统 Node.js、全局 PATH 或 npm 配置，不通过 apt/yum 等安装系统依赖。首次引导要求 Linux x64/arm64、兼容官方 Node.js 二进制的运行库，以及已有的 `curl`、`tar`、`sha256sum`。自动服务需要 systemd 系统管理器可用；非 systemd 容器可用 `DSH_REMOTE_AUTOSTART=0` 跳过服务配置。
-
-未传 Token 时跳过注册，可随后在 Remote 登录；服务进程运行不等于 Host 已完成账号授权或已经在线。首次启动还可能受网络、端口和模型服务配置影响。
-
-### 查看服务
-
-默认 profile 的服务：
+已有 CLI 的 `web` profile 可使用：
 
 ```sh
-sudo systemctl status dsh-remote-web.service
-sudo systemctl is-enabled dsh-remote-web.service
+dsh plugin --profile web add -w github:cjb1234567/dsh-remote-ui
 ```
 
-服务 Web 端口只绑定 `127.0.0.1`。脚本确认的是 systemd 进程状态，不代替客户端上的 Host 在线验收。
+Desktop 的保留 `desktop` profile 使用 Desktop 自带插件管理或官方 launcher 管理，不要使用另一个独立 CLI 接管它。确保安装、设置与启动操作针对同一个 profile 和 `DSH_HOME`。
 
-### 重复安装和安全边界
+## 配置 Host
 
-- 普通更新无需再次提供 Token；一次性 Token 已消费后不能重复使用。
-- 已有 Host 凭据时拒绝静默覆盖。换绑账号前，应停止原 Host 并通过官方入口退出登录，再使用新 Token。
-- 若已注册成功、随后服务启动失败，凭据仍保留；修复环境后不带 Token 重跑。
-- 服务带有规范化 `DSH_HOME` 归属标记。只允许更新匹配 home 的安装器管理服务；不同 home、无标记的旧服务和符号链接均不接管。
-- profile 的 Web 能力和服务归属在 Token 兑换之前预检查。`headless`、SDK、dsh-TUI 和无法确认的动态配置不自动生成 Web 服务；可设置 `DSH_REMOTE_AUTOSTART=0`，自行管理进程。
-- 仅启动/重启归属匹配的管理服务，不自动停止其他 DSH 进程。使用同一 home 的旧前台进程应先手动退出，避免连接抢占或端口冲突。
-- 不自动迁移、删除旧服务、runtime 或凭据，不提供自动回滚。引导安装中途失败的私有目录可能保留，便于检查。
+1. 点击侧栏 **Remote DSH**，找到本机 DSH 卡片。
+2. 保持监听关闭，选择可信 IPv4 网卡。默认所有 IPv4 网卡对应 `0.0.0.0`，推荐选择具体网卡地址。
+3. 确认端口可用，默认 `59290`。令牌缺失时面板自动生成并保存随机值；已有令牌不会因打开面板而改变。
+4. 打开监听开关，统一校验、保存并启动。开启后参数只读，要更改须先关闭监听。
+5. 确认界面显示实际监听成功，再复制本机卡片顶部的连接 URL。多网卡时选择客户端可达的地址。
+6. 按系统需要，为该可信网络放行所选 TCP 端口，不要开放公网入站。
 
-## macOS：复用已有 Desktop / CLI
+插件默认启用，但 **LAN 监听默认关闭**；打开面板不会自动启动监听。生成 URL 不等于网络连通性验证。
 
-macOS 使用普通用户：
+## 从另一台电脑连接
 
-```sh
-curl -fsSL https://dsh.r2049.cn/app/install.sh | bash
-```
+1. 打开 **Remote DSH**，将完整链接粘贴到 **连接 URL** 并连接。
+2. 在插件配置页操作时，先保存 URL，再选择保存的主机。也可手动填写 IP、端口与令牌。
+3. 选择 Host 的原生 Harness 工作区，进入远程界面。
+4. 通过远程标题栏确认 Host 与连接状态；退出远程模式返回本机工作环境。
 
-优先使用 `~/Applications` 或 `/Applications` 的 Desktop 官方 launcher，否则 PATH 中的 `dsh`。两者都有时优先 Desktop；都没有才停止，不安装 Desktop、DSH 或 Node.js，不创建服务。
-
-Desktop 默认 `desktop` profile，独立 CLI 默认 `web`，可用 `DSH_COMMAND` / `DSH_PROFILE` 显式选择。Token 注册使用同一安装入口，安装后仍需手动重启所选 Desktop/CLI 实例。不传 Token 时在 Remote 或 `/remote login` 登录。
-
-Desktop 也可打开 **扩展 / 插件管理**，从 npm 安装：
+链接示例：
 
 ```text
-ds-harness-remote@0.5.23
+http://192.168.1.10:59290/#token=ENCODED_SECRET
 ```
 
-普通独立 CLI 不能管理保留的 `desktop` profile，必须使用 Desktop 官方 launcher。
+这是插件导入链接，**不是远程网页地址**。不要用浏览器访问来判断插件连接是否成功。剪贴板不可用时，可选中链接手动复制。
 
-## 参数和环境变量
+## 权限与凭据
 
-| 配置 | 含义 |
+- 首次描述信息与令牌交换是 **明文 HTTP**；后续业务流量使用 Noise IK。仅在可信网络使用，不做公网映射或公共隧道暴露。
+- 完整 URL 含有访问凭据，本机保存的连接也会保留令牌。不要写入对话、截图、日志或版本控制；泄露后更换 Host 令牌。
+- 终端以 Host 系统用户身份运行，默认开启，独立于 Agent 工具审批；不需要时在 Host 本地关闭。
+- 开发服务预览仅允许 `loopback.ports` 明确放行的端口，默认空列表。
+- 原生会话权限、工作区归属和固定端点白名单仍然有效。更多配置见[插件指南](<../packages/plugin/README.md>)。
+
+## 更新与卸载
+
+更新时在两端插件管理中选择相同修订，重启对应 Harness 实例后再连接。升级前先结束需要保持的远程操作。
+
+卸载前退出远程模式并关闭本机监听，再通过同一 profile 的插件管理移除 `dsh-remote-ui`。已有 CLI `web` profile 可使用：
+
+```sh
+dsh plugin --profile web remove -w dsh-remote-ui
+```
+
+卸载插件不等于清理全部本机设置、身份文件或 Host 工作区数据。分享过的令牌应先在 Host 轮换，不要依赖删除客户端连接撤销访问。
+
+## 排障
+
+| 现象 | 检查事项 |
 | --- | --- |
-| `DSH_COMMAND` | 已有 launcher 路径；显式指定却找不到时失败，不静默换实例 |
-| `DSH_PROFILE` | 所选 profile；独立默认 `web`，Desktop 默认 `desktop` |
-| `DSH_HOME` | 保留已有值，注册凭据与运行实例使用同一 home；Linux 通常为 root 的 home 下 `.dsh` |
-| `REMOTE_VERSION` | Remote 版本，默认 npm `latest` |
-| `INTELLIGENT_UI` | 为 `1` 时同时把 Intelligent UI 安装到同一 profile；默认 `0` |
-| `INTELLIGENT_UI_VERSION` | `INTELLIGENT_UI=1` 时的 Intelligent UI 版本，默认 npm `latest` |
-| `DSH_VERSION` | Linux 缺少 DSH 时的新安装版本，默认 npm `latest`，不升级已有 DSH |
-| `DSH_REMOTE_REGISTRATION_TOKEN` | 一次性 Host 注册 Token；推荐通过隐藏输入传入 |
-| `DSH_REMOTE_AUTOSTART=0` | Linux 跳过系统服务配置/启动，仍要求 root |
-| `DSH_INSTALL_ROOT` | Linux 私有引导安装根目录，默认 `/opt/dsh-remote`，必须是绝对路径 |
-| `DSH_SYSTEMD_DIR` | 系统 unit 目录，默认 `/etc/systemd/system`；普通部署不要修改 |
+| 本机监听启动失败 | 检查所选 IP 是否仍属于本机、端口占用及系统端口保留，关闭监听后修改参数 |
+| 另一台电脑连接超时 | 检查网卡地址、网络隔离、VPN 路由和 Host 防火墙，不要使用 `0.0.0.0` 作为目标 |
+| 认证失败 | 使用当前 Host 的完整 URL，确认令牌没有被截断、修改或轮换 |
+| 提示网关冲突 | 在该 profile 中停用另一个远程网关插件，再启用本插件 |
+| Host 可连接但功能不可用 | 对照两端版本与 Host carrier 能力；原生功能仍受权限和固定白名单限制 |
 
-也接受 `bash install.sh --token '<一次性Token>'` 或位置参数，但它们可能出现在进程列表和 shell 历史中。不要使用 shell trace/debug 执行带凭据的命令。Token 无效、过期或已消费时注册明确失败。
-
-## 停用和卸载
-
-先停用 Linux 系统服务（按实际 profile 替换 `web`）：
-
-```sh
-sudo systemctl disable --now dsh-remote-web.service
-```
-
-然后使用同一 launcher、profile 和 `DSH_HOME` 执行官方插件移除命令，例如新引导安装的默认路径：
-
-```sh
-sudo -H /opt/dsh-remote/bin/dsh plugin --profile web remove -w ds-harness-remote
-```
-
-Desktop 使用官方插件管理移除。不会自动删除 runtime、profile、设备凭据或服务 unit。Windows 用户仍可使用官方插件管理或已有 Harness 官方命令，但本仓库不再提供 Windows 安装脚本。
-
-## 下载源与验证范围
-
-域名不可访问时，将 `https://dsh.r2049.cn/app` 换为 `https://raw.githubusercontent.com/liguobao/ds-harness-remote/main/scripts`。
-
-模拟下载、systemctl 和目标目录的烟测不等于干净 Linux 服务器的完整下载安装、真实 Token 兑换或重启自启验收。上线前应在目标服务器检查服务状态，并从客户端确认 Host 在线。本仓库修改不会自动部署线上脚本。
+报告问题请使用[本项目 Issues](<https://github.com/cjb1234567/dsh-remote-ui/issues>)，不要附带令牌、私钥、完整连接 URL 或未经脱敏的配置。

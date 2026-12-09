@@ -1,66 +1,93 @@
-# DSH LAN / DSH 局域网连接
+# DSH Remote UI
 
-`ds-harness-lan@0.5.23-lan.1` is an independent community LAN fork of
-[liguobao/ds-harness-remote](https://github.com/liguobao/ds-harness-remote), not an official DeepSeek product.
-The upstream author attribution and MIT license are retained; the network-node icon is original artwork for this fork.
-The fork repository and installation source are [cjb1234567/ds-harness-lan](https://github.com/cjb1234567/ds-harness-lan); upstream does not publish or support this fork.
+[English](<#english>) · [简体中文](<#简体中文>)
 
-## Direct LAN use
+## English
 
-Load this fork as a plugin in an existing Harness installation on both machines; it is not a standalone app and exports no CLI executable.
-In Plugin management, install from GitHub repository `cjb1234567/ds-harness-lan`, selecting tag `v0.5.23-lan.1` after it is published, then restart Harness. Install the same revision on both machines. Until publication, use a local package/directory; no npm availability is claimed. This fork does not release Android clients or claim Android LAN support.
-Connect to the Host's private LAN IP address and port instead of an account/relay server.
-Only native Harness workspaces and sessions are supported, using the official Typert Remote carrier. External Agent integrations, configuration, discovery and session projections are removed; no migration or fallback is provided.
+Open another computer's native DeepSeek Harness interface and working environment from your existing Harness installation. Select a Host and workspace, then use native sessions, models, tools and approvals. Execution and project data remain on the Host; the interface uses the official Typert Remote carrier.
 
-The plugin's top-level `enabled` switch and the LAN listener's `lan.enabled` switch are separate.
-The supplied bundle keeps the plugin enabled but sets **`lan.enabled: false`**, with **port `59090`**.
-On the Host, explicitly enable LAN and configure a strong, private shared token; for example, the plugin entry's configuration is:
+### Install and connect
+
+1. Install `github:cjb1234567/dsh-remote-ui` through **Plugin management → Install from GitHub** on both computers. Use the same revision and restart Harness.
+2. Open **Remote DSH** in the sidebar. The connection panel separates **remote connections** from **this computer's listener**.
+3. On the Host, keep listening off while choosing a trusted IPv4 interface, an available port and a private token. Opening the panel generates and saves a random token if none exists; it does not start listening.
+4. Switch listening on to validate, save and start. Active listener parameters are read-only. The default port is `59290`; the listener is off by default.
+5. Copy a connection URL from the running Host's local card. On the other computer, paste it into **Connection URL** and connect. In the plugin settings page, save the URL first, then select the saved connection. Manual IP, port and token entry is also available.
+6. Choose a native Harness workspace. Use the remote header to identify the active Host and exit remote mode when finished.
+
+The connection URL has the form `http://192.168.1.10:59290/#token=ENCODED_SECRET`. It imports plugin connection settings; **it is not a remote website** and does not install a system URL handler. URLs use saved settings, not a network reachability test. When listening on all IPv4 interfaces, choose the displayed URL reachable from the other computer, not `0.0.0.0`. If clipboard access fails, select the URL and copy manually.
+
+### Access settings
+
+These are Host-local settings. Configure only the access you need:
 
 ```yaml
 enabled: true
 role: host
 lan:
   enabled: true
-  bindAddress: 192.168.1.10 # Replace with this Host's LAN interface address.
-  port: 59090
+  bindAddress: 192.168.1.10 # Replace with the Host's trusted interface.
+  port: 59290
   accessToken: REPLACE_WITH_A_LONG_RANDOM_SECRET
 terminal:
   enabled: true
+remoteTools:
+  enabled: true
 loopback:
-  ports: [] # Explicitly add only the preview ports you intend to expose.
+  ports: []
 ```
 
-After saving and enabling the Host listener, click **Generate connection URLs** in its LAN settings. When listening on all interfaces, a separate URL is generated for each detected IPv4 interface; share the one on the network reachable by the other computer. The links use saved settings and are not a connectivity test.
+This is an **enabled example**, not the default configuration. Tokens must contain at least 16 non-padding characters; use the generated random value rather than a guessable password. The default bind address is `0.0.0.0`; prefer a specific trusted interface. The UI offers detected non-loopback IPv4 addresses or all IPv4 interfaces. A saved unavailable address stays visible but is not silently replaced.
 
-On the client, paste the complete URL into **Connection URL** and choose **Connect using URL** (or **Save connection URL** in the plugin configuration page, then select the saved Host). You can still enter the IP, port and shared token manually.
+- **Files:** native workspace browsing and read-only previews use Host-validated paths. Supported upload operations target the verified workspace root and never overwrite an existing file.
+- **Terminals:** enabled by default, run as the **Host OS user**, and are independent of Agent tool approvals. Disable remote terminal access locally when unnecessary.
+- **Remote tools:** the Host-local `remoteTools.enabled` switch controls the plugin's Agent-facing remote tools. It does not replace native Harness permissions.
+- **Development previews:** require an explicit `loopback.ports` allowlist, empty by default. Only authorized Host loopback services are forwarded; local preview URLs are not universal remote website addresses.
 
-The link format is `http://192.168.1.10:59090/#token=YOUR_ENCODED_TOKEN`. This is a plugin-import link, **not a browsable web page**; no custom URL protocol handler is installed. The token is encoded in the fragment so an accidental browser HTTP request does not send it, but the complete URL is still a credential. Tokens are saved in the local connection configuration, not in conversation messages. Copy only to a trusted person; if clipboard access is unavailable, select the URL field and copy manually. Hiding the URL does not revoke access: change and save the Host token to revoke it.
-Permit the selected port only on trusted LAN interfaces in the Host firewall; do not expose it using router forwarding or a public tunnel.
-The default bind address, if omitted, is `0.0.0.0`; choose a specific trusted interface where possible. The listening-address selector offers all IPv4 interfaces or a detected non-loopback IPv4 address; IPv6 and loopback addresses are not selectable. Saved addresses outside this list remain visible as disabled entries and are not automatically replaced.
-Enable/disable interactive terminals in the Host-local settings. Terminals run with the **actual Host OS user's privileges**, independently of Agent tool approvals.
-Development previews require an explicit `loopback.ports` allowlist (for example `[3000]`), and forward only authorized Host loopback services.
-Existing Host path, session and backend permission boundaries still apply; LAN access does not grant broader authority.
+### Security
 
-## Security boundary
+**The initial descriptor/token exchange uses plain HTTP on the LAN.** Noise IK encrypts subsequent business traffic, not first contact. Use a trusted network and narrowly scoped firewall rules; do not expose the listener through public port forwarding or a public tunnel.
 
-A shared token authenticates LAN pairing, and the existing **Noise IK** channel encrypts business traffic.
-However, **initial descriptor/token exchange uses plain HTTP on the LAN**, not HTTPS: it is not protected against LAN eavesdropping or an active intermediary during first contact.
-Use only a trusted, controlled network; do not treat Noise business encryption as protection for that initial exchange.
-Treat anyone who learns the shared token as potentially able to connect; keep it out of logs, screenshots and version control, and rotate it if exposed.
-This guide does not claim build, test or cross-device validation has passed.
+The complete connection URL is a credential even though the token is in its fragment. Saved connections retain tokens locally. Keep settings, URLs and tokens out of logs, screenshots, conversations and version control. Hiding the URL does not revoke access: rotate the Host token if exposed.
 
-## 中文快速说明
+Native Harness workspace/session authority, endpoint allowlists and permissions remain in force. This plugin is not remote desktop or unrestricted filesystem/tool RPC. Available UI features depend on the Host's capabilities. Run only one remote gateway plugin in a profile to avoid gateway ownership conflicts.
 
-这是基于 [ds-harness-remote 上游](https://github.com/liguobao/ds-harness-remote) 的独立社区 LAN fork，非 DeepSeek 官方插件；保留上游作者与 [MIT 许可](<./LICENSE>)，并使用原创网络连接图标。
-本分支仓库及安装源为 [cjb1234567/ds-harness-lan](https://github.com/cjb1234567/ds-harness-lan)，不表示上游发布或支持此 fork。
+[Installation](<../../docs/installation.md>) · [Compatibility](<../../docs/compatibility.md>) · [Protocol](<../../docs/protocol.md>) · [Privacy](<../../docs/PRIVACY.md>)
 
-- 在插件管理中选择从 GitHub 安装，填写 `cjb1234567/ds-harness-lan`，待 tag 发布后选择 `v0.5.23-lan.1`；两端安装相同修订后重启 Harness。未发布时使用本地包，不声称 npm 已有此版本，也不发布 Android 客户端或宣称 Android LAN 支持。
-- 在两端已有的 Harness 中加载插件，用 Host 的局域网 **IP + 端口**直连，不依赖账号/中继服务；不提供独立 app 或 CLI 启动入口。
-- 插件总开关 `enabled` 与 LAN 开关分开；随包配置的总开关为 `true`，**`lan.enabled` 默认为 `false`，端口为 `59090`**。在 Host 本地显式开启 LAN、配置足够强的共享 token，再在客户端填写同一 IP、端口和 token。上方 YAML 为启用示例，不是默认开启声明。
-- 保存并启用服务端监听后，点击 **生成连接 URL**，把实际可达网卡的链接私下发给客户端。在客户端 **连接 URL** 中粘贴完整链接并点击 **通过 URL 连接**；插件配置页则先 **保存连接 URL**，再选择该主机。仍支持手动填写 IP、端口和 token。
-- URL 格式为 `http://192.168.1.10:59090/#token=编码后的令牌`，仅用于插件导入，**不是可浏览的网页**，不安装系统 URL 协议处理程序。fragment 可避免误用浏览器时把 token 发到 HTTP 请求，但完整链接仍是凭据；连接配置会在本机保存 token。剪贴板不可用时可选中输入框手动复制。隐藏链接不撤销权限，泄露后须更换并保存服务端 token。生成结果使用已保存配置，不代表网络连通性验证通过。
-- 使用可信局域网网卡和防火墙规则，不做公网端口转发；未指定 `bindAddress` 时默认为 `0.0.0.0`，建议绑定具体可信网卡 IP。本机监听地址只可选择所有 IPv4 网卡或检测到的非回环 IPv4 地址，不提供 IPv6 和仅本机可访问地址；列表之外的已保存地址保留为禁用项，不自动替换。
-- **共享 token + Noise IK 保护配对认证与业务加密，但首次 descriptor/token 交换经过明文 HTTP LAN，不具备 HTTPS 保护**。只在可信网络使用，不能声称业务加密可防护首次交换时的窃听或中间人攻击。token 泄露后应更换，不记录到日志或提交到仓库。
-- 仅支持原生 Harness 工作区与会话，使用官方 Typert Remote carrier；外部 Agent 接入、配置、发现与会话投影均已移除，不提供迁移或降级。终端由 Host 本地 `terminal.enabled` 控制，以 **Host 实际系统用户权限**运行，独立于 Agent 工具审批。
-- 开发预览必须在 `loopback.ports` 中明确放行端口（例如 `[3000]`）；默认空列表不开放预览服务。LAN 不扩大原有目录、会话、后端或 Host 权限边界。
-- 本文不表示构建、测试或跨设备验收已通过。
+## 简体中文
+
+在已有 Harness 中进入另一台电脑的原生 DeepSeek Harness 界面与工作环境。选定 Host 和工作区后，继续使用原生会话、模型、工具和审批；任务执行与项目数据仍在 Host，通过官方 Typert Remote carrier 连接。
+
+### 安装与连接
+
+1. 在两台电脑的 **插件管理 → 从 GitHub 安装** 中安装 `github:cjb1234567/dsh-remote-ui`，选择相同修订后重启 Harness。
+2. 点击侧栏 **Remote DSH**，连接面板分别展示远程连接与本机监听设置。
+3. Host 在监听关闭时选择可信 IPv4 网卡、可用端口和私有令牌。首次打开面板且没有令牌时自动生成并保存随机令牌，不会自动启动监听。
+4. 打开监听开关，统一校验、保存并启动；运行中的参数只读。默认端口 `59290`，监听默认关闭。
+5. 从运行中的本机卡片复制连接 URL，在另一台电脑的 **连接 URL** 中粘贴并连接。插件设置页先保存链接，再选择保存的连接；也可手动填写 IP、端口和令牌。
+6. 选择原生 Harness 工作区进入远程界面；通过远程标题栏确认当前 Host，完成后退出远程模式。
+
+连接格式为 `http://192.168.1.10:59290/#token=编码后的令牌`，用于导入插件设置，**不是可直接浏览的网站**，也不安装系统 URL 协议处理程序。链接来自已保存配置，不代表网络连通性检查。监听所有 IPv4 网卡时，选择另一台电脑实际可达网卡的链接，不使用 `0.0.0.0`。无法自动复制时，可选中链接手动复制。
+
+### 访问设置
+
+上方 YAML 是开启监听的示例，并非默认配置。令牌至少包含 16 个非填充字符，建议保留自动生成的随机值。未指定监听地址时为 `0.0.0.0`，建议绑定具体可信网卡；界面提供检测到的非回环 IPv4 地址或所有 IPv4 网卡。不可用的已保存地址仍显示，不会自动替换。
+
+- **文件：**原生目录浏览和只读预览使用 Host 验证的路径；支持的上传操作仅写入验证后的工作区根目录，不覆盖已有文件。
+- **终端：**默认开启，以 **Host 实际系统用户权限**运行，独立于 Agent 工具审批；不需要时在 Host 本地关闭。
+- **远程工具：**`remoteTools.enabled` 是 Host 本地的 Agent 远程工具开关，不替代原生 Harness 权限。
+- **开发预览：**仅转发 `loopback.ports` 明确授权的 Host 回环服务，默认空列表；本机预览 URL 不是通用远程网站地址。
+
+### 安全边界
+
+**首次 descriptor/token 交换经过局域网明文 HTTP，Noise IK 只加密后续业务流量。** 请仅在可信网络使用，限制防火墙规则，不做公网端口映射或公共隧道暴露。
+
+完整连接 URL 仍是凭据，即使令牌位于 fragment 中；保存的连接会在本机保留令牌。不要将设置、链接和令牌写入日志、截图、对话或版本控制。隐藏链接不撤销权限，泄露后应更换 Host 令牌。
+
+原生 Harness 工作区、会话归属、固定端点白名单和权限仍然生效；本插件不提供远程桌面或无限制文件系统、工具 RPC。可用界面能力取决于 Host。每个 profile 仅运行一个远程网关插件，避免网关归属冲突。
+
+[安装指南](<../../docs/installation.zh.md>) · [兼容性](<../../docs/compatibility.zh.md>) · [协议](<../../docs/protocol.md>) · [隐私说明](<../../docs/PRIVACY.md>)
+
+## Acknowledgements / 致谢
+
+Thanks to [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) and its contributors for the foundation. 感谢原项目及贡献者提供的基础。保留作者署名与 [MIT license](<LICENSE>)。DSH Remote UI is an independent community project, not an official DeepSeek product.

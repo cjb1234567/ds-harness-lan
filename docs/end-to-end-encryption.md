@@ -1,158 +1,53 @@
-# 端到端加密
+# DSH Remote UI 端到端加密
 
-本文解释 DSH Remote 如何在 Client 与 Host 之间建立端到端加密通道、Server 能看到什么，以及这层保护的边界。线协议的规范性定义仍以 [Remote Protocol v1](protocol.md) 为准。
+DSH Remote UI 在本机插件与 Host 插件之间建立 Noise 安全通道。Host 解密后，通过官方 Typert Remote carrier 访问原生 Harness；会话、Agent、工具和工作目录保留在 Host。
 
-## 结论
+## 保护范围
 
-DSH Remote 的 Harness 业务消息始终在 Client 上加密、在 Host 上解密。中间的 Remote Server、WebSocket Relay 和 TURN 只参与账号授权、连接协调或密文转发，不能读取 Harness 会话、Prompt、工具输出、Workspace 路径和文件预览内容。
+业务通道使用固定密码套件 `Noise_IK_25519_ChaChaPoly_SHA256`：X25519 密钥协商、ChaCha20-Poly1305 认证加密与 SHA-256 transcript。握手 prologue 绑定协议版本、connectionId 和双方 deviceId，双方校验静态公钥。
 
-加密不依赖当前网络路径。无论连接最终使用 LAN、互联网 P2P、TURN 还是 WebSocket Relay，业务层都使用同一条 Noise 安全通道。
+通过认证后，Prompt、历史、工具输出、原生 RPC/事件/流、文件读取及受限上传的业务 payload 都在 Noise 中传输。每条连接拥有独立密钥和收发状态；认证失败、篡改、错误顺序或非法分片关闭安全通道。重连重新握手，不复用已关闭通道的状态。
 
-```text
-Client
-  Harness business message
-    -> Noise IK encryption
-      -> LAN / P2P / TURN / Relay carries ciphertext
-        -> Noise IK decryption
-          -> Host allowlisted Harness API
-```
+## LAN token 与首次信任
 
-## 1. 使用的密码协议
+LAN 使用**共享 token 加固定的 Noise identity**授权，不依赖账号 membership。
 
-当前协议固定使用：
+1. 本机插件以 Bearer token 请求 Host 信息。
+2. 通过带 token 的 WebSocket upgrade 建立连接，双方交换设备标识与握手信息。
+3. Client 核对 Host key，在 Noise 身份证明和加密 capability 探测成功后固定新 Host key；Host 在 Noise 身份证明成功后才固定新 Client key。
+4. 已知设备的 key 改变时拒绝，不以设备名或在线状态替代信任。
 
-```text
-Noise_IK_25519_ChaChaPoly_SHA256
-```
+**初始 HTTP 请求与 WS upgrade 没有 TLS，token 以明文 HTTP header 发送。Host 描述及首次公钥交换也没有独立的安全带外认证。** 因此不能宣称不可信网络上的首次配对能抵御主动中间人；能窃听 token 的人也可能获得连接授权。Noise 不补救 token 泄漏或已被攻击者影响的首次信任。
 
-它由以下部分组成：
+请在可信网络使用，通过可信渠道交换 token，限制 listener 防火墙范围，不将端口暴露公网。连接 URL 包含 token，即使 token 位于 fragment，整个链接仍应作为秘密处理。
 
-- Noise IK 握手模式：Client 在发起连接前已经固定 Host 的静态公钥，双方在握手中完成相互身份确认并派生本次连接的传输密钥。
-- X25519：设备身份密钥和 Noise 密钥协商使用的椭圆曲线算法。
-- ChaCha20-Poly1305：为每条业务消息同时提供机密性与完整性保护。
-- SHA-256：Noise transcript 的哈希算法。
+## 加密不等于无限权限
 
-项目使用维护中的 Noise 实现，并把 v1 限定为上述固定组合，不自行发明握手状态机，也不根据网络类型切换密码套件。
+Host 仅向认证连接开放固定 allowlist，不开放任意 Cordis service、通用工具 RPC、远程桌面或通用文件系统接口。
 
-## 2. 设备身份与信任
+- Agent 的工具和审批仍遵循 Host 原生 Harness 权限。
+- 原生交互终端默认开启、以 Host 用户权限运行，**独立于 Agent 审批**；Host 可本地关闭，设备归属和连接输入权分别校验。
+- 文件树与预览通过官方 scope 或已授权 provider 只读访问。
+- 独立工作区上传只能写到 Host 验证的当前会话工作区根，不接受 Client 任意 cwd/path，不覆盖已有文件。
+- Loopback 仅允许 Host 本地白名单中的 `127.0.0.1` HTTP/WS 端口，默认无授权端口。
+- Remote 不能修改本插件自身的 LAN、终端与 loopback 访问设置。
 
-每个 Host 和 Client 角色都有独立的 `deviceId` 与 X25519 identity key。私钥只保存在产生它的设备本地；注册到 Server 的是设备描述和公钥。身份状态按 Server origin 与 Host/Client 角色隔离，同一安装中的两个角色也不能复用私钥或设备凭证。
+## 不能保护的内容
 
-一条连接必须同时通过两层授权：
+- Host 或本机操作系统、插件进程被入侵时，加密前或解密后的内容仍可能暴露。
+- 已授权远端可以在 Host 所允许的范围内操作，终端尤其具有真实 Host 用户权限。
+- IP、通信时间、消息大小、流量特征和初始 Host 信息不是匿名的。
+- 断线不代表 mutation 未执行。不得自动重放结果未知的消息、审批、上传提交或终端输入。
+- 不宣称已完成独立密码审计、长期连接 rekey 或所有跨设备网络条件的安全验收。
 
-1. **账号 membership**：Server 只允许同一账号下、尚未撤销的 Host 与 Client 建立连接。
-2. **本地 identity pinning**：双方把远端设备的 identity key 固定在本地。已知 `deviceId` 如果突然对应另一个公钥，连接会被拒绝，而不是静默接受新身份。
+token、私钥、完整连接 URL、Noise secret、Prompt、源码和工具输出不得写入诊断日志。
 
-Client 从受 membership 保护的设备详情获取 Host 公钥。Host 收到连接事件后，还会使用自己的设备凭证重新查询 Client descriptor，交叉校验账号授权、角色、公钥与本地 pinned identity。Server membership 与本地信任缺一不可。
+## 实现依据
 
-## 3. 一次安全连接如何建立
+- [Noise 实现](<../packages/crypto/src/noise.ts>)
+- [Host 握手、证明后 pin 与连接隔离](<../packages/plugin/src/lan-host.ts>)
+- [Client HTTP/WS transport](<../packages/plugin/src/lan-transport.ts>)
+- [Client 安全通道](<../packages/plugin/src/client-secure-transport.ts>)
+- [官方 Harness allowlist](<../packages/plugin/src/harness-remote-bridge.ts>)
 
-```text
-Client                    Server                         Host
-  | -- authenticated connect.request ------------------> |
-  |                         | -- connect.incoming ------> |
-  |                         |    membership + identity    |
-  |                         | <-- connect.accepted ------ |
-  | <-- connectionId ------ |                            |
-  |                                                      |
-  | -- Noise IK message 1 (opaque) --------------------> |
-  | <-------------------- Noise IK message 2 (opaque) -- |
-  |                                                      |
-  | ===== authenticated Noise transport ciphertext ===== |
-```
-
-具体过程如下：
-
-1. Client 与 Host 分别使用自己的 device credential 登录 Control WebSocket。
-2. Server 校验双方账号归属、membership、设备状态和在线状态，然后创建临时 `connectionId`。
-3. Host 再次验证 Client descriptor，并检查本地固定的 Client identity key；Client 使用已固定的 Host identity key。
-4. 双方执行两条消息的 Noise IK 握手。握手内容由 Server 转发，但 Server 不解析 Noise payload。
-5. 握手 transcript 的 prologue 绑定以下上下文：
-   - `DSH-REMOTE` 与协议版本 v1；
-   - 本次 `connectionId`；
-   - Host `deviceId`；
-   - Client `deviceId`。
-6. 只有 Noise 握手完成、远端静态公钥与本地信任一致后，业务通道才进入可用状态。
-
-这些绑定可以防止把某次握手移植到另一条连接、另一台 Host 或另一个 Client。握手顺序错误、连接目标错误或 identity mismatch 都会关闭连接。
-
-## 4. 什么内容被加密
-
-Noise transport plaintext 承载 Remote RPC/Event envelope，以及 envelope 内的官方 Harness 数据面：
-
-- 官方 Typert Remote call、stream 与 event carrier，当前兼容范围见[兼容说明](compatibility.zh.md)；Host、随包 Client 和 Android 已移除 rc.2 ApiProxy，独立 VS Code 保留的历史路径不能用于推断当前 Host 支持；
-- 独立 `workspace.upload.v1` 的有界文件上传；
-- Prompt、回复、问题与 permission 响应；
-- Workspace、Session、模型与设置操作的数据；
-- 图片 Prompt 的有界分块；
-- 可选 `dsh-file-viewer` provider 授权后的只读文件 stat、list 和 range read。
-
-Host 解密后仍会通过固定 allowlist 限制可调用的官方 Harness endpoint。端到端加密回答的是“谁能读取或篡改消息”，allowlist 回答的是“已授权远端能调用什么”；两者不能互相替代。
-
-## 5. Server 能看到什么
-
-Server 是连接协调者，不是不可见的网络参与者。为了完成授权、在线状态、选路和限流，它需要读取一部分控制元数据。
-
-| Server 可以看到 | Server 不能从协议中读取 |
-| --- | --- |
-| 账号与设备归属、设备 ID、角色、显示名和公开 identity key | Prompt、对话消息和模型输出 |
-| Host/Client 在线状态、连接时间与 `connectionId` | Harness 工具输入与输出 |
-| 协商的协议版本、capability 和所选网络路径 | Workspace 路径、源码和文件预览内容 |
-| WebRTC signaling、ICE/TURN 协调数据 | Noise 传输密钥和设备私钥 |
-| Relay frame 大小、方向、时序和流量规模 | Remote RPC/Event 的方法、参数和结果 |
-
-因此，E2EE 隐藏业务内容，但不隐藏“哪些设备在何时通信”、连接持续时间、近似流量大小或网络候选等元数据。Relay frame 中的 ciphertext 禁止写入 Server 日志或数据库。
-
-## 6. 消息完整性、顺序与重放保护
-
-Noise 为两个方向维护独立的认证 nonce/counter。接收端要求消息符合当前连接的下一状态：认证失败、重复密文、旧消息、乱序消息或连接不匹配都会 fail closed。
-
-Relay envelope 还携带一个外层递增 `counter`，便于路由端做基础限速和顺序诊断；它不是加密 nonce 的事实来源，真正的认证顺序由 Noise transport state 决定。
-
-Noise 单条 transport message 有 65,535 bytes 上限。编码后的业务消息超过 48 KiB 时，会先在已认证通道内切成严格有序的 secure fragments，再逐片加密：
-
-- 完整重组上限为 4 MiB；
-- 同一连接最多并行重组 8 条消息；
-- 重复、乱序、长度不一致或超限分片会关闭安全通道。
-
-图片和大响应还会在 Harness tunnel 层使用有界 transfer 分块；重组完成后仍必须经过原有 endpoint allowlist，分块不能绕过业务授权。
-
-## 7. 密钥生命周期
-
-- **设备 identity private key**：在设备本地产生和保存，不上传到 Server；Host 与 Client 角色相互隔离。
-- **远端 static public key**：从受保护的设备 descriptor 获取，并固定在本地 trust store。
-- **连接传输密钥**：由每次 Noise IK 握手产生，只属于绑定的 `connectionId` 与设备对。
-- **连接关闭**：销毁 Noise session、清理接收/发送状态和未完成分片；重新连接会重新握手。
-- **设备撤销**：撤销 device credential 与 membership，并关闭活动 Remote connection。再次授权被撤销角色时需要新的受信任身份流程。
-
-`fixtures/crypto/v1/noise-ik.json` 提供 Noise IK 跨实现 golden vector。
-长期连接 rekey 和独立密码安全审查仍在路线图中。在这些工作完成前，项目不额外宣称协议规范之外的长期密钥安全性质。
-
-## 8. TLS、WebRTC 与 Noise 的关系
-
-- HTTPS/WSS 为设备到 Server 的 REST 与 Control 链路提供传输保护，并验证 Server 身份。
-- WebRTC DataChannel 自带 DTLS 加密；TURN 也不会把 Noise plaintext 暴露给中继。
-- Noise 提供 Client 到 Host 的统一应用层端到端加密，是业务数据的最终安全边界。
-
-即使 WSS、WebRTC 或 TURN 已经加密，Remote message 仍必须经过 Noise。这使 Relay 与直连使用相同的 peer identity、认证和重放保护，也避免把 Server 或 TURN 提升为业务明文终点。
-
-## 9. 不在 E2EE 保护范围内的风险
-
-端到端加密不能解决所有安全问题：
-
-- 如果 Host 或 Client 操作系统已经被入侵，攻击者可能在加密前或解密后读取内容。
-- 已授权 Client 能执行的操作仍取决于 Host 的 Harness API allowlist 和 Harness 原生 permission 控制；E2EE 不会把恶意的已授权端变成可信端。
-- Server 仍可以拒绝服务、延迟或丢弃密文，并能观察前述连接元数据，但无法伪造通过 Noise 认证的业务消息。
-- 用户看到的设备名称不是身份凭据；真正的设备身份来自固定的 X25519 public key。
-- E2EE 不等于匿名网络，也不隐藏 IP、ICE candidate、通信时间和流量特征。
-
-Remote 不额外开放 Shell、PTY、远程桌面、通用工具 RPC 或通用文件系统协议。Harness 自己的工具仍可能在 Host 上运行命令或修改文件，并继续受 Harness 原有 permission 流程控制。
-
-## 10. 实现与验证入口
-
-- 密码实现：`packages/crypto/src/noise.ts`
-- Client 安全封装：`packages/plugin/src/client-secure-transport.ts`
-- Host 安全通道：`packages/plugin/src/server-connection.ts`
-- 分片编解码：`packages/protocol/src/index.ts`
-- 核心测试：`packages/crypto/tests/noise.test.ts`、`packages/plugin/tests/server-connection.test.ts`
-- 规范性协议：[Remote Protocol v1 §12](protocol.md#12-secure-channel)
+网络配置见[网络连接](<network.md>)，线协议见[协议文档](<protocol.md>)。

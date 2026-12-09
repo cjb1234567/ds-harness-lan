@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "DSH LAN",
-    "description": "Connect directly by LAN IP address and port, providing native Harness workspace access, sessions, tools, files, terminals and authorized previews over Noise-encrypted business channels."
+    "title": "DSH Remote UI",
+    "description": "Open another computer's native Harness UI and working environment from Remote DSH in the sidebar. Install on both computers, enable the Host's local LAN listener, then import its connection URL and select a workspace to continue sessions, use tools and handle approvals. Listening is off by default. Initial token exchange is plain HTTP; subsequent business traffic uses Noise IK encryption. Use only trusted networks. Terminals run as the Host OS user; previews require explicit port authorization."
   }
 }

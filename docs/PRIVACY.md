@@ -1,81 +1,73 @@
-# Privacy Policy for DeepSeek Harness Remote
+# DSH Remote UI 隐私说明 / Privacy
 
-Effective date: August 23, 2026
+更新日期 / Updated: 2026-12-09
 
-DeepSeek Harness Remote is a browser extension that opens your linked DeepSeek Harness computers in Remote Web. This policy covers the browser extension.
+## 适用范围
 
-## Data the extension handles
+本说明适用于 `dsh-remote-ui` 在已有 DeepSeek Harness 中提供的局域网远程 UI 与工作环境连接功能。
 
-The extension handles only the data needed to provide its launcher functionality:
+## 处理的数据
 
-- Your Remote Web account identifier.
-- An extension-specific device identifier, public key, access token, and refresh token.
-- Basic linked-computer metadata returned by Remote Web, including device name, platform, version, online status, and last-seen time.
-- Your existing Remote Web authorization token during sign-in. This token is used once to request extension-specific credentials and is not stored by the extension.
+为建立连接、显示远程界面和执行用户操作，插件会处理：
 
-The extension does not collect browsing history, page content from other websites, prompts, conversations, source code, or tool output. Its website access is limited to `https://dsh.r2049.cn/*`.
+- 本机名称、网卡地址、监听端口、保存的 Host 地址及共享令牌。
+- 本机身份密钥、连接标识与固定的远端身份信息。
+- Host 的版本、能力、工作区与会话元数据。
+- 用户主动请求或提交的远程会话内容、Prompt、模型选择、工具结果、审批与问答响应。
+- 用户打开的工作区目录、文件预览、上传/下载内容，以及启用后的终端输入输出和明确授权的开发服务流量。
 
-## How data is used
+远程工作不意味着只传输设备状态：为在本机展示原生 UI，相关会话、源码、文件与工具内容可能由 Host 传输到客户端。仅连接可信电脑，并注意客户端的屏幕、剪贴板、下载文件和浏览器环境。
 
-The data is used only to:
+## 存储与用途
 
-- Authorize this browser as a DeepSeek Harness Remote device.
-- List your linked computers and show whether they are online.
-- Open the selected computer in Remote Web.
-- Refresh or revoke the extension's own authorization.
+连接设置与令牌保存在当前 Harness 的本机配置中；身份和信任信息由插件本机身份存储管理。**不要将配置文件或连接 URL 当作无敏感信息的普通文本分享。** 本说明不承诺这些凭据已经使用系统钥匙串加密。
 
-The extension does not sell user data, use it for advertising, or transfer it for purposes unrelated to this functionality.
+项目与会话的权威数据、模型配置和任务执行保留在 Host。插件传输用于连接、界面展示、状态恢复和用户授权操作，不会把本机展示状态变为额外的 Host 权限。用户主动下载、上传或复制的内容会在相应设备留下副本；不应将关闭界面理解为删除这些副本。
 
-## Storage and transmission
+## 网络传输
 
-Extension-specific device data and credentials are stored locally using Chrome extension storage. Requests to Remote Web are sent over HTTPS to `dsh.r2049.cn`.
+当前插件直接连接指定 Host，不需要账号发现或协调中继服务。**首次 descriptor/token 交换通过局域网明文 HTTP 进行**；后续业务数据经 Noise IK 通道加密。业务加密不能保护首次接触时的令牌免于窃听或中间人攻击。请仅在可信网络使用，并用防火墙限制访问。
 
-When you sign out, the extension requests revocation of its device authorization and clears its local identity and credentials. Removing the extension also removes its local extension storage according to Chrome's behavior.
+令牌放在连接 URL 的 fragment 中，能减少误用浏览器时被普通 HTTP 请求发送的机会，但完整链接仍然是访问凭据。不要公开链接或将其写入 Issue、日志、截图和对话。泄露后在 Host 更换令牌。
 
-## Contact
+插件连接不替代 DeepSeek Harness 或模型服务自身的数据处理规则：Host Agent 调用模型、工具或其他插件时，数据仍可能发送到其配置的服务。安装与更新还会访问所选 GitHub 安装源及依赖来源。
 
-For privacy questions or requests, open an issue at:
+## 控制与删除
 
-https://github.com/liguobao/ds-harness-remote/issues
+- 在 Host 关闭监听可停止接受该 LAN 入口的连接；不需要时保持关闭。
+- 删除客户端保存连接不会撤销另一份已分享令牌，撤销凭据应在 Host 轮换令牌。
+- 在 Host 本地关闭远程终端或远程工具；开发预览仅明确放行所需端口。
+- 卸载使用官方插件管理。卸载不保证删除所有设置、身份文件、下载副本、Host 工作区和 Harness 会话。
+- 需要清理数据时，先断开连接并备份必要项目，再针对实际 profile 的配置、身份存储和用户文件分别处理，避免误删工作区。
+
+隐私或安全问题请通过[本项目 Issues](<https://github.com/cjb1234567/dsh-remote-ui/issues>)联系维护者，报告中不要包含秘密凭据或私有项目内容。
 
 ---
 
-# DeepSeek Harness Remote 隐私政策
+## English
 
-生效日期：2026 年 8 月 23 日
+This notice covers the LAN remote UI and working-environment connection provided by `dsh-remote-ui` inside DeepSeek Harness.
 
-DeepSeek Harness Remote 是一个用于从 Remote Web 打开已连接电脑的浏览器插件。本政策仅适用于该浏览器插件。
+### Data handled
 
-## 插件处理的数据
+The plugin handles local device/network settings, saved Host addresses and tokens, local identity and pinned peer information, Host capabilities and workspace/session metadata. To display and operate the native interface, it also transports the session content, prompts, tool results, model selections, approvals, file previews/transfers, terminal input/output and explicitly authorized development-service traffic involved in your requests.
 
-插件只处理实现入口功能所必需的数据：
+Remote UI access is not metadata-only: source code, files and conversations may reach the client. Connect only trusted computers and consider their screen, clipboard, downloads and browser environment.
 
-- Remote Web 账号标识。
-- 插件自己的设备标识、公钥、访问凭证与刷新凭证。
-- Remote Web 返回的基础设备信息，包括设备名称、平台、版本、在线状态和最近在线时间。
-- 登录过程中已有的 Remote Web 授权凭证。该凭证只用于换取插件自己的设备凭证，不会由插件保存。
+### Storage and transmission
 
-插件不会收集浏览记录、其他网站的页面内容、Prompt、对话、源代码或工具输出。插件的网站访问范围仅限 `https://dsh.r2049.cn/*`。
+Connection settings and tokens are stored in the local Harness configuration; identities and trust information use the plugin's local identity storage. This notice does not claim OS-keychain encryption for those credentials. Authoritative project/session data and execution remain on the Host. Files you download, upload or copy may leave persistent copies on the corresponding device.
 
-## 数据用途
+The current plugin connects directly to the selected Host without an account-discovery or relay service. **The initial descriptor/token exchange is plain HTTP on the LAN.** Noise IK encrypts subsequent business traffic, not first contact. Use only a trusted network and restrict access with a firewall.
 
-这些数据只用于：
+The token fragment reduces accidental HTTP-request leakage when a URL is opened in a browser; it does not make the full URL safe to publish. Keep credentials out of issues, logs, screenshots and conversations, and rotate an exposed token on the Host.
 
-- 将当前浏览器授权为 DeepSeek Harness Remote 设备。
-- 展示已连接的电脑及其在线状态。
-- 在 Remote Web 中打开所选电脑。
-- 刷新或撤销插件自己的授权。
+Host Agent calls to models, tools or other plugins remain subject to their own configured services and data policies. Installing or updating the plugin also accesses the selected GitHub source and dependency sources.
 
-插件不会出售用户数据，不会将数据用于广告，也不会为与上述功能无关的目的传输数据。
+### Your controls
 
-## 存储与传输
+Stop the Host listener when it is not needed. Rotate the Host token to revoke a shared credential; deleting a saved client connection is not revocation. Control remote terminals and tools locally, and authorize only required preview ports.
 
-插件自己的设备数据和凭证保存在 Chrome 插件本地存储中。访问 Remote Web 的请求通过 HTTPS 发送至 `dsh.r2049.cn`。
+Remove the plugin through official plugin management. Removal does not guarantee erasure of configuration, identities, downloaded copies, Host projects or Harness sessions. Back up necessary data before separately cleaning the relevant profile and user files.
 
-退出插件时，插件会请求撤销自己的设备授权，并清理本地身份和凭证。卸载插件后，Chrome 也会按照浏览器行为清理该插件的本地存储。
-
-## 联系方式
-
-如有隐私问题或请求，请在以下地址提交 Issue：
-
-https://github.com/liguobao/ds-harness-remote/issues
+Contact maintainers through [project Issues](<https://github.com/cjb1234567/dsh-remote-ui/issues>) without posting credentials or private project content.

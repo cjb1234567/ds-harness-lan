@@ -1,12 +1,12 @@
 # 自部署 Server
 
-[English](README.md) · **中文**
+[English](<README.md>) · **中文**
 
-单账号 Remote 中继，环境变量配置账号密码，Web 提供首页、登录和设备状态页。Server 不包含在 Host 插件 bundle 中，需要单独部署。
+独立的单账号中继组件，环境变量配置账号密码，Web 提供首页、登录和设备状态页。**DSH Remote UI 的局域网直连不使用此服务。** 部署它不会为当前插件启用账号登录、发现或中继回退；插件配置请参阅[安装指南](<../../docs/installation.zh.md>)。
 
 ## 自部署页面
 
-首页地址是 `/`，点击“开始使用”进入登录页；登录成功后进入 `/app/remote` 设备列表。Host 和客户端都填写同一个 Server 地址，并使用相同的账号密码登录。设备凭据由 Server 保存，Web 登录会话使用 HttpOnly Cookie。
+首页地址是 `/`，点击“开始使用”进入登录页；登录成功后进入 `/app/remote` 设备状态列表，不提供远程 Harness 会话 UI。实现本组件账号、Control 和 Relay 契约的客户端须使用相同 Server 地址和账号。设备凭据由 Server 保存，Web 登录会话使用 HttpOnly Cookie。
 
 ## Docker 部署
 
@@ -55,7 +55,7 @@ cd apps/server
 node --env-file=.env dist/main.js
 ```
 
-打开 <http://localhost:8080>。Host 和客户端填写同一 Server 地址，使用同一账号密码登录。建议账号使用邮箱格式，以兼容现有客户端。
+打开 <http://localhost:8080> 登录并查看设备状态。测试兼容账号客户端时，建议账号使用邮箱格式。DSH Remote UI 自身使用 LAN 地址和令牌连接，不使用此账号。
 
 | 环境变量 | 用途 / 默认值 |
 | --- | --- |
@@ -73,19 +73,17 @@ node --env-file=.env dist/main.js
 - 支持设备注册、凭据刷新、设备发现、Control 与端到端加密 Relay。
 - 单进程运行；持久化保存 `data` 目录。重启后设备凭据保留，Web 需重新登录；修改密码后设备需重新授权。
 
-验证：`pnpm --filter @dsh-remote/server test`。真实跨机与长期连接仍待回归。UI 复用来源见 [web/UPSTREAM.md](web/UPSTREAM.md)。
+验证：`pnpm --filter @dsh-remote/server test`。真实跨机与长期连接仍待回归。UI 复用来源见 [web/UPSTREAM.md](<web/UPSTREAM.md>)。
 
-## 发布 Tag 检查
+## 开发检查
 
-发布 Tag 必须与根 `package.json` 和 `packages/plugin/package.json` 的版本一致，例如 `v0.4.15`。Tag 工作流会执行 workspace check、测试、构建、插件 npm 打包、Browser 扩展打包和 SHA256 校验；Server Docker 镜像也从同一个 Tag 构建。
-
-本地可先运行：
+在仓库根目录执行：
 
 ```bash
-pnpm --filter './packages/**' -r build
-pnpm -r check
-pnpm -r test
-NODE_ENV=production pnpm --workspace-concurrency=1 -r build
-node scripts/verify-dsh-plugin.mjs
-pnpm --dir packages/plugin pack --pack-destination /tmp/dsh-release-assets
+pnpm --filter @dsh-remote/protocol build
+pnpm --filter @dsh-remote/server check
+pnpm --filter @dsh-remote/server test
+pnpm --filter @dsh-remote/server build
 ```
+
+这些检查不等于 Docker 部署或真实跨电脑验收。

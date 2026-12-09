@@ -1,74 +1,50 @@
-# 共享基础功能设计
+# DSH Remote UI 共享基础
 
-> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+## 模块职责
 
-更新时间：2026-10-08。
-
-## 包与应用边界
-
-| 包/应用 | 职责 |
+| 模块 | 当前电脑插件使用职责 |
 | --- | --- |
-| `protocol` | Control / Relay、业务 tunnel 和领域 capability 的类型与运行时 schema |
-| `crypto` | X25519、HKDF、ChaCha20-Poly1305、Noise IK 与确定性 vector |
-| `webrtc` | Relay / LAN / P2P / TURN 和自适应传输状态 |
-| `client-core` | RPC 关联、流/事件分发、Harness Client |
-| `plugin` | Host/本地 Remote、账号设备接入、信任、各领域 allowlist 与内存 UI carrier |
-| Android / VS Code | 各自 Client 生命周期、凭据与平台 UI |
-| Browser | 独立凭据授权与在线 Host Launcher，不建立 Remote transport |
-| 最小 Server | 单账号、设备凭据文件持久化、Control/握手转发和 opaque Relay |
+| [protocol](<../../packages/protocol/src/index.ts>) | 业务 envelope、capability、分片、transfer 与限额校验 |
+| [crypto](<../../packages/crypto/src/noise.ts>) | X25519、Noise IK、认证加密及连接密钥状态 |
+| [client-core](<../../packages/client-core/src/index.ts>) | RPC 关联、原生业务流与事件分发 |
+| [LAN transport](<../../packages/plugin/src/lan-transport.ts>) | 显式 IP/端点 HTTP 探测、WS 连接及心跳 |
+| [Host listener](<../../packages/plugin/src/lan-host.ts>) | token、身份、Noise 与连接生命周期 |
+| [插件装配](<../../packages/plugin/src/index.ts>) | 原生 Gateway、UI carrier、受限业务桥与本地设置 |
 
-[协议](../protocol.md)定义 wire contract；完整 Server 与 Remote Web 由独立仓库实现。
-各领域共用身份和加密传输，但不共享业务 authority、RPC 命名空间或会话持久化。
+共享包中存在的其他传输抽象不代表当前电脑入口启用了所有网络路径。当前连接是直接 LAN HTTP/WS，不自动切换公共中继。
 
 ## 身份与授权
 
-Host / Client 使用独立 deviceId 与 X25519 identity。Plugin 身份、credential 和 trusted peer 按规范化 Server origin 与角色隔离，私钥保留设备本地。
-Client 凭据与 Host 凭据、浏览器扩展凭据分别隔离。
+Host 与 Client 使用各自本地 deviceId 和 X25519 identity。LAN 授权由共享 token 与 pinned Noise identity 组成，不以设备名称、IP 可达或 UI 选中状态作为身份凭据。
 
-账号密码、GitHub/知乎授权及主机匹配码由 Server 支持范围决定。匹配码用于 Host 加入账号，不是 Client/Host 配对码。
-业务建立前 Client 固定受 membership 保护的 Host descriptor key；Host 同时验证 Server account authorization 和本地 pinned trust。
-既有 deviceId 的 key 改变必须拒绝；不能由 presence、名称或 UI 选中状态授予信任。
+Host 只在 Noise 身份证明成功后固定新 Client key；已知设备 key 改变拒绝。Client 核对目标 Host key。初始 HTTP/WS token 交换没有 TLS，也没有独立安全带外认证，首次信任只能在可信网络与可信 token 交付渠道下建立。
 
-Plugin 刷新凭据使用跨进程目录锁和锁内重读，不按时间强行抢锁；握手拒绝后最多恢复一次。
-连接被替换时停止自动抢占。异常锁恢复见根 README，并行 Host 使用不同 DSH_HOME。
+## 加密与有界消息
 
-## 加密与传输
+Noise IK prologue 绑定协议版本、connectionId 和双方设备。业务只在握手完成后进入加密通道，两个方向独立收发状态。错误身份、目标、顺序、篡改、重放、非法分片或超限消息拒绝，不因重试放宽校验。
 
-Noise IK 绑定双方 identity、Host/Client、connectionId；业务只进入认证后的加密 channel。
-AEAD counter、target、连接状态和消息限额共同执行 fail-closed 校验。
-Server 可见路由与设备/连接元数据，不读取 Relay 业务明文。最小 Server Relay-only，不提供 WebRTC/TURN。
+RPC、stream 和 transfer 按连接隔离，关闭销毁对应状态。大型业务的有界分块不扩大 endpoint authority。
 
-完整 transport 选路使用 LAN / P2P / TURN / Relay；STUN/TURN、ICE、signaling 和 werift/Android 原生互操作已有验证。
-网络切换、代理、休眠唤醒、rekey 与长期稳定性仍有独立待办，不能由基础互操作推断全部环境可用。
+## 原生业务与扩展边界
 
-## 独立业务域
+- `harness.remote.*` 保持官方 Typert 请求、事件与权限语义，固定 allowlist 先于 Gateway 生效。
+- `fileviewer.call` 限于 provider 已授权的只读 root/locator。
+- `workspace.upload.*` 是独立、连接所有的工作区根无覆盖上传，不是任意 filesystem 写入。
+- `loopback.call` 限 Host 本地白名单 HTTP/WS 端口，不是通用网络代理。
+- 允许的插件路由绑定认证连接 Peer，不放行任意插件代码或 service 调用。
 
-- Harness：`harness.remote.*`，保持官方 Typert 的请求、事件与权限语义。
-- File Viewer：`fileviewer.call`，provider 内受限 stat/readRange/list。
-- Loopback：`loopback.call`，Host 本地白名单端口和 HTTP/WebSocket 限制。
+每条认证连接独立 owner Peer；事件回复不能跨 Peer。Agent 审批、终端归属/输入权和 Host 本地访问设置分别校验。
 
-工具通过官方 Harness 固定 endpoint 接入，不能由 Client 自报 cwd 或通用 RPC 绕过 authority。
-终端归属/输入权独立于 Agent 审批；Remote 不得改插件自身访问设置。
-图片和超限业务 envelope 使用有界 transfer，限制类型、总量、并发、顺序、空闲期限与连接归属；不扩展为任意文件上传。
+## Capability 与恢复
 
-## Capability 与兼容
+加密 capability 探测决定原生 carrier 和工具支持；缺失发现、冲突格式或不支持的 carrier 拒绝。版本范围不是能力证明，功能开关也不是实际就绪证明。
 
-`harness.transport.describe` 在加密通道中探测官方 carrier 与工具支持；缺少能力发现或仅提供已退役 ApiProxy 的 Host 必须拒绝。
-Client 检查加密通道中已协商的 Harness capability，启用开关不等于实际就绪。
-Harness carrier 不可用时拒绝连接，不降级到其他运行时。
-兼容 profile 以[版本说明](../compatibility.zh.md)及源码为准，不复制或翻译任意 Harness wire format。
+断线清理 pending RPC、stream、transfer 和输入权；保留 Remote authority，离线请求不回落 Local。恢复重建连接和订阅，不重放 mutation。operationId receipt 只在内存中，重启后找不到不能证明远端没有执行。
 
-## 断线与恢复
+## 隐私与验收
 
-断线关闭连接所属 pending RPC、stream、transfer 和审批句柄；Desktop 保留所选 Host 的 authority，离线请求失败，不回落 Local。
-恢复重新认证、打开流、获取历史 baseline，丢弃迟到结果，不自动重放 mutation 或终端输入。
-Android 已有后端专属恢复行为；共享 pending call/stream 的完整恢复与长期稳定性仍按 TODO 跟踪。
+日志不包含 token、私钥、完整连接 URL、Noise secret、Prompt、源码或工具输出。加密不隐藏 IP、时序与流量规模，也不防止端点系统被入侵后的数据读取。
 
-## 安全与测试
+核心检查覆盖协议、安全与状态机，不以包范围、源码存在或本机测试冒充跨电脑、真实平台、长连接及复杂预览验收。
 
-Plugin 不监听公网，预览 Client 只监听本机；日志不得包含 token、私钥、匹配码、Prompt、源码与工具输出。
-未知 method、错误 connection/target、越权会话、identity mismatch、篡改、重放和无效权限回答均拒绝。
-
-核心测试保护 protocol schema、身份加密、账号授权、allowlist、RPC/stream、隔离、恢复与 transport 状态机。
-共享 fixture 由所属包验证，跨端验证在真实 runtime 执行；不以 Node 重跑共享代码冒充 Android 原生验收。
-待验证项见[TODO](../TODO.md)，协议对齐过程见[Schema 对齐](protocol-schema-alignment.md)。
+[网络](<../network.md>) · [加密](<../end-to-end-encryption.md>) · [兼容](<../compatibility.zh.md>) · [协议](<../protocol.md>)

@@ -1,60 +1,39 @@
-# DSH Remote 产品定位
-
-> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
-
-更新时间：2026-10-27。
+# DSH Remote UI 产品定位
 
 ## 用户与目标
 
-面向在工作电脑运行原生 Harness，并希望从另一台电脑继续工作的人。
-Host 保留工作目录、Agent 运行环境与会话数据，Client 提供安全入口和操作界面；会话不迁移到 Client。
+面向在一台电脑运行原生 Harness，希望从另一台电脑继续工作的用户。DSH Remote UI 提供进入 Host **完整原生 DSH UI 与工作环境**的入口；工作目录、会话、Agent、工具进程和权限由 Host 持有，不迁移到本机。
 
-Remote Plugin 同时提供常驻 Host 和本地 Remote 工作区入口。用户选择 Host 和原生 Harness 工作区后继续会话，无需切换 Client 模式。
-Desktop 复用 Harness 原生 UI；Android 提供适合移动端的工作区、会话、聊天和工具界面。
+一个插件同时提供 Host runtime 和本机 Remote 入口，不要求用户切换单独的 Client 模式。LAN 是连接方式，不是另一个 Agent 后端或聊天客户端。
 
 ## 产品能力
 
-- 同账号设备发现、身份固定与端到端加密连接。
-- Harness 官方会话、文字/图片 Prompt、历史、模型、权限与审批。
-- 后端支持范围内的只读工作区文件与交互终端；明确授权的本机开发服务预览。
-- Android 工作区收藏、最近会话快捷入口、跟随系统及英、简中、繁中、日、西、德、法语言与浅色/深色主题。
-- dsh-TUI Host 的原生 `/remote` 登录、状态、退出与二维码授权。
-- 工作区可用性由官方 Harness carrier 的实际就绪状态决定。
+- Host 本地配置 LAN listener、共享 token 和连接 URL。
+- 本机保存明确的 Host IP/端口，探测可达性与版本信息，完成 Noise 身份验证。
+- 通过官方 Typert Remote carrier 选择原生工作区，继续会话、历史、模型、权限、审批与工具交互。
+- 原生 scope 下的只读文件浏览及预览；受限工作区上传与显式下载。
+- Host 本地控制的交互终端和白名单 loopback HTTP/WS 开发服务访问。
+- 受限 `lan_*` 工具支持用户授权的远程任务操作，不替代原生审批 UI。
 
-原生终端默认开启，loopback 端口默认未授权。以上默认值不能代替账号、identity 或 capability 校验。
-
-## 仓库边界
-
-本仓库实现 Plugin、Android、VS Code、Browser Launcher、共享包、最小自部署 Server 和互操作工具。
-最小 Server 是单账号、文件持久化、Relay-only 实现，不提供 Remote Web 会话界面或 WebRTC/TURN。
-完整多账号 Server、Remote Web、Admin 与其基础设施在独立仓库维护。
-
-文件树和预览只读；终端以 Host 用户权限运行，独立于 Agent 审批。独立 `workspace.upload.v1` 可向 Host 验证的当前会话工作区根上传文件；官方 `workspace/create` 可创建缺失的 Harness 工作区目录。两者不扩展为通用文件系统 RPC。
+具体功能依赖 Host 模块、capability 与固定 allowlist。完整 UI 不保证任意插件路由、桌面动作或所有新版本接口都能远程执行。
 
 ## 设计原则
 
-1. 会话优先，Host、工作区和连接状态始终可辨认。
-2. 复用官方业务契约与用户熟悉的界面；每个后端保持自己的数据所有权。
-3. 显示真实连接、能力与就绪状态；不可用后端不能静默降级到其他后端。
-4. 审批采用单次允许或拒绝，清楚区分 Agent 审批、终端输入权和 Host 本地访问设置。
-5. 文件路径、会话归属和连接身份在 Host 校验，Client 展示状态不能授予权限。
-6. 错误给出可执行的恢复步骤，避免将内部异常作为主要文案。
+1. **原生优先**：复用官方业务语义，不建立平行会话数据库或自定义 Agent 数据面。
+2. **目标明确**：始终可辨认当前 Host、工作区和连接状态；断线不回落本地执行。
+3. **权限真实**：区分 Agent 审批、终端输入权和 Host 本地访问设置。终端以 Host 用户权限运行，独立于 Agent 审批。
+4. **失败关闭**：未知 endpoint、identity mismatch、篡改、错误连接或越权输入明确拒绝。
+5. **不重复执行**：恢复只重建连接和订阅，不自动重发 Prompt、审批、上传提交或终端输入。
+6. **如实呈现**：保存地址、探测在线、Noise 完成和 carrier 就绪是不同状态，不相互替代。
 
-## 视觉与可访问性
+## 安全与非目标
 
-界面采用清晰的文字层级、蓝色主要操作、克制的状态颜色和浅色/深色主题，具体 token 见[设计系统](DESIGN.md)。
-连接和权限状态同时使用文字、图标或选中标记，不仅靠颜色。提供按钮名称、焦点反馈、系统字体缩放和键盘适配；
-TalkBack、IME、大字体和原生设备效果仍需实际验证，不能将设计目标写成已达成的可访问性认证。
+listener 默认关闭。启用时必须限制到可信网络和防火墙范围；初始 HTTP/WS token 交换没有 TLS，Noise 只保护后续业务。连接 URL 是秘密数据，不是可打开的 Host 网页。
 
-## 当前状态依据
+文件只读 scope、仅到验证工作区根的无覆盖上传、设备归属终端和 `127.0.0.1` 端口白名单不扩展为通用 filesystem、任意 TCP 隧道、远程桌面或任意 Cordis RPC。
 
-功能和使用见[README](../../README.md)，安全边界见[协议](../protocol.md)，验收缺口见[TODO](../TODO.md)。
-实验性后端和已实现的工具入口仍需各自的跨设备与长期稳定性验收。
+## 交付依据
 
-### Android Bot 模式（2026-10-22）
+[当前使用](<../../README.md>) · [功能设计](<plugin/functional-design.md>) · [兼容条件](<../compatibility.zh.md>) · [安全边界](<../end-to-end-encryption.md>)
 
-主机工作区标题栏「＋」左侧为 Bot 入口，Bot 模式右上角三点菜单左侧为工作区切换图标，首页三点按钮复用首页操作菜单（设备、设置、关于、检查更新），新建 Bot / 群聊通过对应分区旁的「＋」进入。Bot 模式使用独立的原生
-团队页和对话页：主 Bot 卡片、团队与群聊列表，以及 Bot/群聊创建和管理。对话保留官方
-Harness 历史、流式内容与审批，DS Bot 问答/交互卡片用原生控件展示，通过固定 Bot 接口提交。
-模式切换仅影响本机导航，按服务器、账号、主机及固定身份记住 Agent/Bot 选择，再次进入主机或重启 App 后恢复；主机未启用 ds-bot 或 Remote 缺少能力时展示错误，不显示本地或
-其他主机数据。记忆、连接器等 Host 本地管理边界不变。源码实现不等于真机/跨设备验收。
+源码存在、包范围满足与本机检查通过不等于跨电脑、跨平台或长期稳定性验收。

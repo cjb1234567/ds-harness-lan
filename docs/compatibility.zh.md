@@ -1,48 +1,38 @@
-## 版本兼容
+# DSH Remote UI 兼容说明
 
-> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+DSH Remote UI 通过官方 Typert Remote carrier 进入另一台电脑的完整原生 DSH UI 与工作环境。会话、工具、权限和文件由 Host 保持；LAN 是连接方式，不是另一种 Agent 后端。
 
-## 当前兼容目标（2026-10-25）
+## 运行条件
 
-当前适配基线为 `dsh-v0.2.1-rc.1`，保留上一版 `dsh-v0.2.0-rc.2`（以及 rc.1）的官方 Typert / Session V3 接入。peer range 明确接纳 `0.2.1` 与 `0.2.2` 的 alpha/beta/RC 和正式版；后续 `0.2.2` RC 在官方 carrier 契约不变时无需仅为版本号改包。未来版本尚未发布，范围接纳不等于已完成其 runtime 验证。
+- 两台电脑在实际运行的 profile 中，通过 DSH 官方插件管理安装 `github:cjb1234567/dsh-remote-ui`。
+- Host 必须提供官方 `typertGateway` 和受支持的 Remote carrier；本机须提供插件依赖的原生 connection 和 UI 模块。
+- 开发依赖使用 Harness `0.2.1-rc.1`、Cordis `4.0.5`。Harness peer range 包含 `>=0.2.0-rc.1 <0.3.0-0`，并显式接纳 `0.2.1` / `0.2.2` 预发布范围。包版本满足范围**不等于**其中每个 runtime 均已验收。
+- 在认证加密通道内调用 `harness.transport.describe`，必须返回受支持的原生 Remote 格式。缺少能力发现、格式冲突或没有支持的 carrier 时，在进入工作区前拒绝。
 
-Host 插件、随包 Remote 客户端和 Android 已移除 Harness `0.1.1-rc.2` ApiProxy 兼容。请使用提供官方 Typert Remote carrier 的 Host；仅提供 ApiProxy 或不支持能力发现的旧 Host 会被拒绝，不再降级。本轮不改独立 VS Code Client 或独立 Remote Web 仓库。
+源码包含 Session V3 与受支持的较早 Typert 格式归一化、缺失字体字段显示默认值、终端双向流兼容。这些是限定的兼容路径，不是任意 Harness 版本的协议翻译，也不能仅凭版本名称承诺可用。
 
-新版问答通过固定 `userQuestions/attachWait` stream 认领前台倒计时，通过 `$events/result` 回传窗口内回答或 `ASK_TIMED_OUT`；超时后仅根据官方 `userQuestions` projection 恢复可补答问题，补答走 `userQuestions/answer`，断线不重放输入。上一版 RC 的无限期问答保持原事件路径。
+## 原生 UI 与访问边界
 
-可选 Claude Code Mods 的展示和按钮仅允许 `claudeCodeMods/watchBand` / `pressBand`，不开放动态端点。带路径前缀的 Web 部署中，Remote 状态 SSE 与官方 RPC 都使用文档相对地址；代理仍需按 Harness 文档剥离前缀并配置可信 authority。
+复用原生工作区、会话、对话、历史、模型与权限 UI。实际操作由 Host 已安装模块、协商能力和固定 allowlist 决定。安装了某个插件不代表其所有功能都能远程使用；只有允许的插件路由与 API 可以通过桥接。
 
-RC.1 Gateway 的每条已认证 Remote 连接使用独立的官方 owner Peer；RPC、事件回复、流和插件 Fetch 路由绑定同一 Peer，断线释放，不能借用另一连接的事件流回答审批。现有固定 allowlist 仍先于 Gateway 生效，新增只读 `remoteAccess/follow`。
+- 文件使用官方 scope 内只读 API 或已授权 file-viewer provider。
+- 工作区上传为独立有界操作，只到 Host 验证的当前会话工作区根，不提供任意路径或覆盖接口。
+- 原生终端以 Host 用户权限运行，独立于 Agent 审批；同时校验 Host 本地开关、设备归属与连接输入权。
+- Loopback 预览仅允许 Host 本地明确白名单中的 `127.0.0.1` HTTP/WS 端口。本机预览 URL 属于运行 Client 插件的电脑，不能当作任意浏览器设备都可访问的地址。
+- Remote 不得修改本插件自身访问设置；不开放本机桌面操作、任意 service 或未知 endpoint。
 
-RC.1 原生终端的 `terminal/attach` 双向流在本地转换为既有 Remote `follow/write/resize` 子集，Host 再对接官方 attach；Android 和旧客户端继续使用既有协议。输入有界排队，收到 Host ack 后才确认，保留设备归属、连接输入权和断线不重放。旧 Host 终端为 RC.1 客户端补充输入缓冲上限。`session/projections` 支持新版结果类型标记。
+## 网络条件
 
-验证覆盖 RC.1 npm 实现的真实 Gateway/Peer 隔离、核心终端状态转换、全仓类型检查、自动化测试、生产构建（含 Android Hermes 导出）与 DSH bundle 校验。Desktop UI、Android APK/原生真机、独立 Remote Web 和加密跨设备 E2E 尚待验收。
+当前连接为直接 HTTP/WS LAN transport，使用共享 token 与 Noise IK。Host listener 默认关闭，启用后的默认绑定为 `0.0.0.0:59290`。防火墙须允许预期局域网访问，不自动回落公共中继。
 
-2026-10-17 启动兼容补充：RC.1 主题模块会直接读取新增字体字段，旧 `0.2.0-rc.2` Host 的合法 `ui-theme` 配置缺少这些字段时，会在主题初始化抛出 `undefined.split` 并阻塞依赖模块。Remote 在设置读取及成功写入的返回视图中补齐缺失显示默认值，不修改 Host schema、revision、持久化配置或写入授权。旧 Host 不支持的新字体设置仍可能被其拒绝。已用本机安装的官方 RC.1 主题 bundle 复现异常并验证修复后的初始化、旧 schema 校验与返回结果保真；Plugin check/build、相关 20 个 Gateway 测试和 bundle 校验通过，真实跨设备启动恢复尚未验收。
+首次 token 交换是没有 TLS 的明文 HTTP；Noise 保护后续业务 payload，不保护首次交换的机密性，也不提供独立带外认证。请使用可信网络和可信 token 交付渠道。详见[网络](<network.md>)和[加密](<end-to-end-encryption.md>)。
 
-## 历史实现记录（不代表当前维护承诺）
+## 验证边界
 
-**破坏性更新声明：** Plugin `0.4.1` 已移除早期实验性的 Remote 业务 RPC
-（`sessions.*`、`session.*`、`permissions.respond`、`sync.from`）。Harness
-该版本的会话流量通过官方 rc.2 `ApiProxy` 或 v0.1.2 Typert Remote Gateway 承载；
-本插件不提供旧 RPC 的适配层或 wire format 翻译。
+源码兼容、包范围、本机测试及构建成功不能代替跨电脑验收。具体目标版本、Windows/macOS/Linux 权限、休眠后恢复、长时间会话及复杂开发预览，需要各自的实际运行验证。本文不宣称这些组合已全部通过。
 
-Plugin `0.5.0` 主要用于兼容 DeepSeek Harness `dsh-v0.2.0-rc.2`，同时保留 `dsh-v0.1.7-rc.1`，并保留
-`dsh-v0.1.6-alpha.2` 及更早版本的 settings 兼容路径；它也兼容 `dsh-v0.1.1-rc.2` 与
-`dsh-v0.1.2-alpha.1`–`rc.1`：rc.2 继续使用官方 legacy `ApiProxy`，v0.1.2 使用官方
-Typert Remote Gateway；另外支持 `dsh-v0.1.5-rc.1`、`dsh-v0.1.6-alpha.1` 与 `dsh-v0.2.0-rc.2` 的 Session V3
-官方 Typert Remote Gateway——`0.1.6` 上报的 patch 为 `6`，会选中同一个 Session V3
-profile，不需要额外的 wire format 适配层。运行 rc.2 的 `0.4.13` Client 仍可通过
-legacy capability 降级连接旧 rc.2 Host。`0.5.0` 还会同时从 CLI 入口与 0.2.0 Desktop
-外壳的 `@deepseek-ai/dsh-desktop-host` 入口读取 Harness 版本，使当前 Desktop 启动的 Host
-继续上报 `harnessVersion`，按版本生效的 Workspace 兼容路径（legacy `workspaceFiles/changes`、
-字节范围读取）不会失效。
+## 事实依据
 
-Remote Web/Desktop 和 Android App 还会把已发布旧会话中仍然上报的已退役 `code`
-agent preset 归一为 `ptc`，因此旧会话可以在 `dsh-v0.1.5-rc.1` 或 `dsh-v0.1.6-alpha.1`
-上恢复，而无需修改 DeepSeek Harness 本身。
+[包范围与开发版本](<../packages/plugin/package.json>) · [能力校验](<../packages/plugin/src/client-capabilities.ts>) · [原生桥](<../packages/plugin/src/harness-remote-bridge.ts>) · [终端兼容](<../packages/plugin/src/terminal-carrier-compat.ts>) · [LAN transport](<../packages/plugin/src/lan-transport.ts>)
 
-Desktop 两端必须使用兼容的 Harness carrier。`0.5.0` 会在 Host 暴露 rc.2 ApiProxy 时
-选择 legacy ApiProxy 路径，Session V3 Desktop Client 也可以通过 Remote 侧的历史与事件归一化
-打开 legacy v0.1.2 Typert Remote Host。legacy Typert Client 仍会在切换原生 UI 或修改 Workspace
-前拒绝 Session V3 Host。
+[English](<compatibility.md>)

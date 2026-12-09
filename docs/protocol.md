@@ -1,1585 +1,424 @@
-# DSH Remote Protocol v1
+# DSH Remote UI 协议与安全边界
 
-> 当前范围（2026-12-08）：仅原生 Harness。保留认证、Noise、安全传输、官方 Typert carrier、受限文件/终端、上传与 loopback；不提供任何外部 Agent 接入或配置语义。LAN listener/token 首次明文 HTTP 交换的边界见[插件说明](../packages/plugin/README.md)。
+本文描述当前仓库 `dsh-remote-ui` 插件的实际 LAN 连接和业务 wire，不是外部协调站点、移动端或其他 Agent 的产品设计。产品目标是在本机 DSH 中进入远程 Host 的完整原生 DSH UI 与工作环境；业务由 Host 的官方 Typert Remote carrier 和原生服务执行，不建立另一套会话数据库或通用 Agent 接口。
 
-2026-10-25 实现边界：Host 插件、随包 Remote 客户端和 Android 已移除 Harness `0.1.1-rc.2` ApiProxy 兼容。请使用提供官方 Typert Remote carrier 的 Host；仅提供 ApiProxy 或不支持能力发现的旧 Host 会被拒绝，不再降级。当前仅允许原生 Harness；外部 Agent 的配置、能力、RPC、发现和会话投影均不属于本协议。本轮不改独立 VS Code Client 或独立 Remote Web 仓库。
-`harness.api.*` 方法/事件/capability 的以下定义仅保留为历史线协议与旧 Client 类型契约；当前 Host 不注册这些方法，调用返回 `METHOD_NOT_FOUND`。
+当前插件入口强制不启用 Server：即使底层配置类型和共享包还存在账号、Relay、WebRTC 或历史 ApiProxy 类型，它们也不代表当前插件公开这些连接方式。LAN 失败不会回退公共站点。独立服务的范围见[服务边界](<server.md>)。
 
-状态：Draft v0.2（首版发布前，不保留旧业务 RPC 兼容）
-日期：2026-09-10
-协议版本：`1`
-实现状态：**当前仓库实现 Client/Plugin 侧协议与最小单账号 Relay Server；完整 Server 由独立项目实现**
-
-## 0. 文档地位与仓库边界（规范性）
-
-本文必须保留，是 Host Plugin、所有 Remote Client、共享协议包和外部 Server 的唯一线协议契约。
-
-当前仓库负责：
-
-- `packages/protocol` 的类型、schema、编解码和版本校验
-- Plugin 的v0.1.2 alpha.1–rc.1 与 v0.1.5 rc.1 Session V3 Typert Remote tunnel、加密、重连和 capability 行为
-- Mock Host/Client 与协议 conformance fixtures
-
-`apps/server` 实现本文的单账号注册/刷新、设备发现、Control 与 Relay 子集；范围见 [最小 Server](../apps/server/README.md)。其余多账号、主机匹配码、Browser 授权、WebRTC/TURN 与 Admin 能力仍属于独立 Server，不得把未实现的能力声明为可用。
-
-任何与本文不一致的示例代码都视为未完成实现，不能反向修改协议语义。当前尚未发布，
-旧 Android 业务 RPC 明确不兼容；首版发布后破坏兼容性的变更必须提升协议版本。
-
-## 1. 范围
-
-DSH Remote Protocol 定义 Host Plugin、DSH Remote Server 和 Remote Client 之间的互操作边界，包括：
-
-- 设备注册和 Server credential
-- 账号授权与 Host/Client membership
-- Host 账号密码或一次性主机匹配码接入
-- Remote Web 授权换取 Browser Launcher 独立设备凭证
-- WebSocket authentication
-- WebRTC signaling 与 Relay routing
-- Host/Client 端到端安全通道
-- 历史 rc.2 ApiProxy 线协议定义（当前 Host / Android 已移除）
-- v0.1.2 alpha.1–rc.1 与 v0.1.5 rc.1 Session V3 Typert Remote 的 unary、stream 与 `$events` 双向事件 carrier
-- reconnect 与原生 stream 重建
-- capability 与版本协商
-- 错误码、限制和安全不变量
-
-Admin API 不属于 E2EE Remote Protocol。它是同站点的独立 HTTPS API，定义在 [server.md](server.md)。
-
-## 2. 规范术语
-
-本文的“必须”“禁止”“应该”“可以”是规范性要求。
-
-- **Host**：运行 DeepSeek Harness 与 `@dsh-remote/plugin` 的设备。
-- **Client**：通过 Remote transport 控制 Host 的 Desktop Harness、VS Code、Android 或 Remote Web；
-  Browser Launcher 只注册 `role=client` device 以发现 Host，本身不是 Remote Client runtime。
-- **Server**：负责账号授权、presence、signaling 和 opaque Relay 的协调服务。
-- **Device**：具有随机 deviceId 和本地 identity key 的 Host 或 Client。
-- **Membership**：Server 根据相同账号归属自动派生的 Host/Client 授权边。
-- **Connection**：一个已授权 Host/Client pair 的临时通信实例。
-- **Control frame**：Server 可读的 WebSocket signaling/routing JSON。
-- **Remote message**：安全通道内的 RPC/Event 业务消息，Server 不可读。
-- **Secure channel**：Host 与 Client 之间基于 Noise 的端到端加密会话。
-
-## 3. 分层
+## 1. 实现依据和分层
 
 ```text
-HTTPS REST
-  account login / Web-to-Browser authorization / device token / device metadata / TURN
-
-WSS Control Channel
-  hello / connect / signaling / secure handshake relay / opaque relay
-
-Secure Channel
-  Noise transport ciphertext
-
-Remote Protocol
-  RPC request / response / error / event
-
-Harness Business Tunnel
-  v0.1.2 Typert Remote call / stream / events
+本机原生 DSH UI / Remote 工具
+  → 本机插件控制面（DSH Connection 鉴权）
+  → LAN HTTP discovery + WebSocket（Bearer token）
+  → Noise IK 加密通道
+  → Remote v1 RPC / event envelope
+  → 固定 allowlist 的官方 Typert carrier / 文件 provider / upload / loopback
+  → Host 原生 DSH 工作区、会话、权限和工具
 ```
 
-业务层禁止直接调用 WebSocket、RTCPeerConnection 或 Server REST；必须通过 `RemoteTransport` 与 client/plugin core。
+主要源码入口：
 
-## 4. 编码与基础类型
+- [插件启动](<../packages/plugin/src/index.ts>)、[本机控制运行时](<../packages/plugin/src/control-runtime.ts>)：关闭 Server 入口、组合 Host/Client runtime。
+- [LAN listener](<../packages/plugin/src/lan-host.ts>)、[LAN transport](<../packages/plugin/src/lan-transport.ts>)、[LAN discovery](<../packages/plugin/src/lan-discovery.ts>)、[Client 连接](<../packages/plugin/src/client-connection.ts>)：路由、token、身份固定、握手和心跳。
+- [Noise](<../packages/crypto/src/noise.ts>)、[共享 envelope / fragmentation](<../packages/protocol/src/index.ts>)：加密和编码。
+- [ConnectionController](<../packages/plugin/src/connection-controller.ts>)、[RPC router](<../packages/plugin/src/rpc-router.ts>)、[Typert bridge](<../packages/plugin/src/harness-remote-bridge.ts>)：连接隔离、固定业务面与限额。
 
-### 4.1 JSON
+下文列出的 wire 和限制以这些源码为依据。共享包中未被当前 router 注册的旧方法，不属于可用能力；不得因类型存在而恢复旧协议。这里只记录实现，不承诺尚未实现的 TLS listener、自动 rekey、跨连接续传或通用反向代理。
 
-REST、Control frame 和解密后的 Remote message 使用 UTF-8 JSON。发送端禁止输出 `NaN`、`Infinity`、负零、稀疏数组或非 JSON 类型。
+## 2. LAN 配置、发现与首次信任
 
-接收端必须：
+### 2.1 配置及默认值
 
-- 拒绝无效 UTF-8/JSON。
-- 拒绝重复安全关键字段的非规范解析结果。
-- 对未识别的必需 enum 值 fail closed。
-- 不把原始 parser 错误直接展示给用户。
+配置由 Host/Client 本地保存，详见[配置解析](<../packages/plugin/src/config.ts>)：
 
-### 4.2 标识符
+| 项 | 当前默认 / 约束 |
+| --- | --- |
+| `lan.enabled` | `false`，必须显式开启 listener |
+| `lan.bindAddress` | `0.0.0.0`；IPv4/IPv6 字面地址 |
+| `lan.port` | `59290`；1–65535 |
+| `lan.accessToken` | 默认空；开启 listener 时去除首尾空白后的长度至少 16 |
+| `lan.hosts` | 显式配置的目标；每项有唯一导航 `id`、`name`、IP、port，可有独立 token |
+| `connectTimeoutMs` | 10,000 ms |
+| `handshakeTimeoutMs` | 10,000 ms；Client Noise wrapper 另有固定 10 s 等待 |
+| `heartbeatIntervalMs` | 25,000 ms |
+| `maxConnections` | 32，包含尚在握手的 socket |
 
-- `deviceId`：UUID 或 ULID 字符串。新实现应该生成 UUIDv7 或 ULID。
-- 接收端必须接受已有 Client 生成的 UUIDv4 `deviceId`。
-- `membershipId`, `connectionId`, `message.id`：UUIDv7 或 ULID 字符串。
-- `sessionId`：Harness 原生 SessionId，不由 Server 改写。
-- `requestId`：引用发起 RPC 的 Remote message `id`。
-- 内层 `rpcId`：Harness rc.2 ApiProxy 原生 request/response correlation id，Plugin 不改写；alpha 的关联由官方 Gateway carrier 负责。
+只探测显式配置的 IP/端口，不做网络扫描、DNS 发现或账号设备列表查询。单目标 token 优先于公共 `lan.accessToken`。本地配置的 `host.id` 是导航标识，不是远端认证身份；认证必须使用 discovery 返回且通过 Noise 证明的真实 `deviceId`/公钥。
 
-ID 只能用于定位，不能单独作为授权凭据。
+### 2.2 明文 bootstrap 的边界
 
-### 4.3 时间
+LAN listener 是 **HTTP/WS，不是 HTTPS/WSS**。discovery 和 WebSocket Upgrade 都在 HTTP `Authorization: Bearer <token>` 头中发送共享 token；首次 Host 元数据、公钥和握手外层字段也不是 TLS 加密。Noise 只保护完成握手后的业务数据，不能追溯保护已经暴露的 token 或首次公钥交换。
 
-所有 JSON 时间使用 Unix epoch milliseconds，字段名以 `At` 结尾。TTL 同时返回绝对 `expiresAt`；Client 不应仅依赖本机倒计时做安全判断。
+因此仅应在可信网络中使用，不要将 listener 暴露到公网。共享 token 的持有者具有配对资格，首次信任不是带外人工核验。首次交换被主动中间人控制、或 token 泄漏时，不能仅凭“启用了 Noise”宣称安全。
 
-### 4.4 Binary/Base64URL
+### 2.3 HTTP / WS 路由
 
-REST/Control JSON 中的 key、nonce、handshake 和 ciphertext 使用无 padding Base64URL。WebRTC DataChannel 可直接发送 binary Noise transport frame，不再 Base64 编码。
+两个路由都先验证 Bearer，再验证请求 authority：
 
-## 5. 版本规则
+| 请求 | 返回 / 行为 |
+| --- | --- |
+| `GET /lan/v1/host` | JSON Host facts，`Cache-Control: no-store` |
+| `GET /lan/v1/connect` + WebSocket Upgrade | 分配 connectionId，开始 hello / Noise |
 
-顶层协议版本字段为：
-
-```json
-{ "v": 1 }
-```
+- 无效 token 返回 401。Host 对 token 头的 SHA-256 摘要执行 timing-safe comparison。
+- 拒绝任何带 `Origin` 的请求；这是 Node transport 入口，不能作为浏览器直连网页或 CORS API。
+- `Host` 必须是带正确本地端口的 IP 字面地址，并与 socket 的实际本地目的 IP 一致（含 IPv4-mapped IPv6 归一化）；拒绝 hostname、DNS/rebinding authority 和错误端口。
+- 其他方法/路径返回 404；连接数达到上限时 Upgrade 返回 503。Client discovery 拒绝重定向。
+- Host facts 为严格对象：`{deviceId,name,platform,identityPublicKey,clientVersion?,harnessVersion?}`。Client 限制响应 16 KiB；公钥为 32-byte X25519 的规范无 padding Base64URL（43 字符）。`deviceId` 1–128、`name` 1–80、`platform` 1–40，两个可选版本字段各 1–128 字符。
 
-规则：
+### 2.4 身份固定与配对提交点
 
-- Major protocol 只有整数版本。
-- 接收端不支持 `v` 时返回 `UNSUPPORTED_VERSION` 并关闭连接。
-- v1 可以新增 optional 字段和 capability；不能改变现有字段语义或 enum 含义。
-- 新增 RPC/Event 必须由 capability 宣告。
-- 未协商的 method/event 不能发送。
-- hello 的 `protocols` 是无重复版本集合。Server 选择双方支持的最高版本。
-- 没有共同版本时，Server 返回 `UNSUPPORTED_VERSION` 并关闭连接。
-
-## 6. REST 通用格式
-
-成功响应直接返回 endpoint schema。失败响应统一为：
-
-```json
-{
-  "error": {
-    "code": "HOST_REGISTRATION_CODE_EXPIRED",
-    "message": "The host registration code has expired.",
-    "requestId": "01K...",
-    "retryable": false,
-    "details": {}
-  }
-}
-```
+Client 先检查本地已固定的真实 Host deviceId：同 ID 出现不同公钥立即拒绝。新 Host 只有在完成 Noise 私钥证明、且加密 `harness.transport.describe` 成功后才写入信任。
 
-`details` 可省略，只能包含不泄露 secret/内部栈的结构化信息。
+Host 对 hello 中已有 ID 的不同公钥提前拒绝，但**不会仅凭 hello 写入信任**。收到有效 Noise step 1、验证 Client static key 后，Host 串行执行再次检查及持久化 pin，避免并发握手覆盖同一 ID 的另一公钥，之后才接受业务连接。
 
-分页响应：
+LAN channel 的安全上下文为 `kind: "local-pairing"`；它不要求账号 membership。ConnectionController 仍要求正确 Noise 协议、非空 connectionId，以及本机已信任的 deviceId/公钥。不同设备可同时连接；同设备的新连接替换其旧连接，不影响其他设备。router、stream、transfer、upload 和 loopback handle 均按 connectionId 隔离，旧异步结果不能关闭或污染后继连接。
 
-```json
-{
-  "items": [],
-  "nextCursor": null
-}
-```
+### 2.5 连接 URL 不是网页
 
-## 7. Device Descriptor
-
-```json
-{
-  "deviceId": "01K...",
-  "name": "Workstation",
-  "role": "host",
-  "platform": "linux",
-  "identityKey": "base64url-x25519-public-key",
-  "clientVersion": "0.1.0"
-}
-```
-
-规则：
-
-- `role` 仅为 `host` 或 `client`。
-- `deviceId` 必须是 ULID 或 UUID。新设备应该使用 UUIDv7 或 ULID。
-- `name` 必须包含可见文本。UTF-8 编码后不得超过 128 字节。
-- `platform` 必须匹配 `[a-z0-9][a-z0-9._-]*`。长度不得超过 64 字节。
-- `identityKey` 是 Noise static X25519 public key。
-- `identityKey` 必须是 32 字节公钥的规范无 padding Base64URL。编码长度必须是 43 个字符。
-- `clientVersion` 和 `harnessVersion` 的 UTF-8 编码长度必须是 1 到 64 字节。
-- Host 可在注册时携带 `harnessVersion`，Server 必须接受；Host 也会从 Harness
-  `host.describe` 读取运行中版本并在首次 `hello` 中刷新上报。
-- Client descriptor 禁止携带 `harnessVersion`。
-- `name` 是不可信显示字符串，限制长度并转义。
-- Server 禁止接受同一 deviceId 替换为不同 identityKey。
-- Descriptor 和注册 envelope 禁止包含未定义字段。
-
-## 8. 设备注册与 Token
-
-面向插件实现的端到端接入步骤、错误处理和本地存储要求另见
-[Host 插件接入指南](plugin-integration.md)。
-
-### 8.1 注册
-
-`POST /api/v1/devices/register`
-
-Host 和 Client 的首次账号归属必须携带由同一 Server 签发的站点账号 Bearer token；
-同一安装的相反角色可按 §8.1.2 从已有 device credential 继承 owner。插件默认连接
-`https://dsh.r2049.cn`，也可以由用户配置自定义 Server；登录、注册、refresh、
-WebSocket 不得跨域混用。注册成功后，Server 为同一账号下的 Host 与 Client 自动
-建立或恢复 membership。
-
-请求：
-
-```json
-{
-  "v": 1,
-  "device": {
-    "deviceId": "01K...",
-    "name": "Chrome on Pixel",
-    "role": "client",
-    "platform": "web",
-    "identityKey": "...",
-    "clientVersion": "0.1.0"
-  }
-}
-```
-
-响应：
-
-```json
-{
-  "accessToken": "opaque-or-jwt",
-  "accessTokenExpiresAt": 1786000000000,
-  "refreshToken": "opaque-secret",
-  "refreshTokenExpiresAt": 1789000000000
-}
-```
-
-Access token 和 refresh token 的 UTF-8 编码长度必须是 16 到 8192 字节。
-两个到期时间必须是正安全整数。
-
-注册是账号授权的 bootstrap。Client 注册完成后可列出并连接同账号的 Host；不同
-账号之间不建立 membership，也不能读取设备详情或 presence。
-
-### 8.1.1 主机匹配码注册
-
-除账号 Bearer token 外，Host 插件也可以使用账号网页生成的一次性主机匹配码。
-该码只用于授权一个 Host 加入账号，不参与 Host/Client 连接。
-
-账号生成匹配码：
-
-```http
-POST /api/v1/account/host-registration-codes
-Authorization: Bearer <web-account-token>
-```
-
-响应：
-
-```json
-{ "registrationId": "01K...", "code": "ABCD-EFGH", "expiresAt": 1786000000000 }
-```
-
-插件注册 Host：
-
-```http
-POST /api/v1/devices/register-with-code
-```
-
-请求包含 `{ "v": 1, "code": "ABCD-EFGH", "device": <Host Device Descriptor> }`，
-成功响应与 §8.1 相同。主机匹配码 10 分钟过期、单次消费、只允许 `role=host`，
-Server 使用独立用途的 keyed hash 落库。
-
-匹配码请求必须使用大写 `XXXX-XXXX` 格式。每个 `X` 只能是 ASCII 字母或数字。
-
-### 8.1.2 自有设备角色切换
-
-同一 Plugin 安装已持有有效 Host 或 Client device credential 时，可以用该设备 access
-token 为本机注册相反角色，无需再次登录账号或输入主机匹配码：
-
-```http
-POST /api/v1/devices/register-owned-role
-Authorization: Bearer <currentDeviceAccessToken>
-```
-
-请求 body 与 §8.1 相同，但 descriptor 必须使用新的 deviceId、独立 identity key 和与
-当前设备相反的 role。Server 从当前设备继承 `owner_account`，拒绝无 owner、相同
-deviceId 或相同 role，并为新角色签发独立 token pair、同步同账号 membership。
-角色切换只复用账号归属，不得复用 Host/Client 私钥或 device token。
-
-### 8.2 Refresh
-
-`POST /api/v1/auth/refresh`
-
-```json
-{
-  "deviceId": "01K...",
-  "refreshToken": "opaque-secret"
-}
-```
-
-Server 必须轮换 refresh token。旧 token 重用触发 token family revoke。Client 必须原子替换本地 token；不能在日志或 URL 中传 token。
-成功响应必须使用 §8.1 的 token pair schema。请求和响应禁止包含未定义字段。
-
-### 8.3 Remote Web 授权换取 Browser Launcher 凭证
-
-Browser Launcher 不实现账号、密码或 OAuth 登录。用户已在 Remote Web 登录时，扩展从同源
-页面临时读取当前 web token，并立即用它和本地产生的独立设备 identity 换取自己的 device
-token pair：
-
-```http
-POST /api/v1/auth/browser-authorizations/exchange
-Authorization: Bearer <web-token>
-Content-Type: application/json
-```
-
-```json
-{
-  "v": 1,
-  "device": {
-    "deviceId": "01KBROWSER...",
-    "name": "Browser on macOS",
-    "role": "client",
-    "platform": "browser",
-    "identityKey": "base64url-x25519-public-key",
-    "clientVersion": "0.3.29"
-  }
-}
-```
-
-响应为 §8.1 的 device token pair，并额外返回非空 `account`。约束：
-
-- `account` 的 UTF-8 编码长度必须是 1 到 254 字节。
-- exchange 只接受有效的 `typ=web` Bearer，并且只能注册 `role=client, platform=browser`；设备
-  descriptor、账号归属、membership 和 token 签发规则与 §8.1 相同。
-- 扩展不得把 web token 写入 `chrome.storage`、日志、URL 或长期内存；exchange 完成后只保存
-  自己的 Browser device credential。
-- 浏览器扩展只负责 Host presence 展示和打开 Remote Web，不实现 Remote transport、ApiProxy
-  或会话 UI。点击在线 Host 后直接打开同源 `/app/remote/{hostDeviceId}`，复用浏览器现有的 Web
-  登录状态；任何 token 都不得进入 URL。
-
-## 9. 账号授权协议
-
-账号归属是访问边界。每次 Host 或 Client 注册时，Server 为该设备与同账号下所有
-未撤销的异角色设备建立 membership；后注册的 Host 或 Client 必须得到相同结果。
-已撤销授权边在同账号设备重新注册时恢复，因为账号状态是权威来源。
-
-规范要求：
-
-- Host 与 Client 的 `owner_account` 必须非空且完全一致。
-- 不允许匿名 Client 注册，也没有设备码创建、领取、确认或轮询接口。
-- `GET /api/v1/devices` 只返回当前 Client 通过同账号授权边可访问的 Host。
-- 设备详情、presence、TURN 和连接请求继续校验 membership，防止 IDOR。
-- Server 发出 `connect.incoming` 前再次校验双方账号一致，历史跨账号授权边无效。
-- Host 只接受 `authorization: "account"` 的连接事件，并使用自己的 device token
-  调用 `GET /api/v1/devices/{clientDeviceId}`；只有返回的 membership、role 和
-  `identityKey` 与事件完全一致，且不冲突于本机 pinned key，才把该 key 绑定到连接。
-- 注销账号会清除 Client 设备 token；重新登录同账号可重新注册设备并恢复访问。
-
-## 10. Control Channel
-
-### 10.1 WebSocket
-
-URL：`wss://<REMOTE_PUBLIC_URL>/ws/v1/connect`
-
-连接后 5 秒内必须发送 `hello`。在 `hello.ack` 前，除 hello 外的 frame 均拒绝。
-
-### 10.2 Control frame envelope
-
-```json
-{
-  "v": 1,
-  "id": "01K...",
-  "type": "hello",
-  "timestamp": 1786000000000,
-  "payload": {}
-}
-```
-
-Control frame 是 Server 可读 JSON，不得放置 Remote 业务明文。
-Control frame 必须使用 WebSocket text message。接收端必须拒绝 binary message。
-
-非 Relay Control frame 的 UTF-8 JSON 上限为 64 KiB。
-Relay Control frame 的 UTF-8 JSON 上限为 1 MiB。
-
-### 10.3 Hello
-
-```json
-{
-  "v": 1,
-  "id": "01KMSG...",
-  "type": "hello",
-  "timestamp": 1786000000000,
-  "payload": {
-    "role": "host",
-    "deviceId": "01KHOST...",
-    "accessToken": "...",
-    "protocols": [1],
-    "clientVersion": "0.2.9",
-    "harnessVersion": "0.1.0-rc.8",
-    "capabilities": ["transport.p2p", "transport.turn", "transport.relay"]
-  }
-}
-```
-
-`clientVersion` 是插件/Client 软件的版本，与 Device Descriptor §7 的 `clientVersion` 同源，用于
-Server 展示设备版本和诊断；与 `hello.ack` 的 `serverVersion` 对称。插件建立连接时必须上报自己的
-版本；对 Server 而言这是 v1 新增的 optional 字段，不能因为缺失或未知版本而拒绝连接。
-
-`protocols` 必须包含至少一个非负安全整数，且不能有重复值。当前实现只支持 v1。
-`capabilities` 必须是无重复的非空字符串集合。接收端必须忽略未知 capability。
-发送端只能使用双方都支持的 capability。
-
-Host 的 `harnessVersion` 优先来自本机 Harness `host.describe.version`；旧 Harness 返回已知
-占位值或不提供该方法时，从当前 `@deepseek-ai/dsh` 运行包读取版本。Host 注册 descriptor
-在可用时携带该值，首次 `hello` 也会再次上报以刷新设备记录。字段同样可选：插件不发送时
-Server 必须保留已有值，不能清空或拒绝连接；Client 不发送该字段。
-
-ack：
-
-```json
-{
-  "v": 1,
-  "id": "01K...",
-  "type": "hello.ack",
-  "timestamp": 1786000000000,
-  "payload": {
-    "protocol": 1,
-    "serverVersion": "0.1.0",
-    "connectionSessionId": "01KWS...",
-    "heartbeatIntervalMs": 25000,
-    "maxControlFrameBytes": 65536,
-    "maxRelayFrameBytes": 1048576,
-    "capabilities": ["transport.relay", "transport.p2p"],
-    "webrtcEnabled": true,
-    "webrtcFallbackTimeoutMs": 12000
-  }
-}
-```
-
-WebSocket 关闭后 access token 不能通过 URL/query 泄露。Server 日志必须过滤 hello payload 中的 token。
-
-`hello.ack.capabilities` 是 Client hello 与 Server 支持能力的交集，不是 Server 的完整能力列表。
-Server 不能返回 Client 未宣告的 capability。Client 后续只能使用该集合中的能力。
-该字段对旧 Server 兼容为 optional。字段缺失时，Client 只能使用 `transport.relay`。
-
-`maxControlFrameBytes` 和 `maxRelayFrameBytes` 可以声明更小的上限。
-双方必须对后续收发 frame 使用该上限。大于 v1 默认值的声明必须拒绝。
-
-`webrtcEnabled` 是可选实现扩展。值为 `false` 时，Client 只能使用 Relay。
-字段缺失时，Client 可以协商 WebRTC。Client 仍必须遵守 `hello.ack.capabilities`。
-
-`webrtcFallbackTimeoutMs` 是可选实现扩展。它必须是正安全整数。
-字段缺失时，Client 使用本地超时。字段存在时，Client 使用 Server 与本地值中的较大值。
-Host 的 WebRTC responder 同样取 Server 与本地等待时间中的较大值，避免在 Client 仍在协商时提前结束。
-
-连接启动的超时按阶段独立计算：Control 授权等待在合法 `connect.accepted` 后结束，
-不覆盖之后的 ICE 配置获取、WebRTC 协商或 Noise 握手。ICE 配置获取必须有界；
-WebRTC 使用上述协商超时，失败时按已协商的 transport 能力回退。选定传输后才开始
-Noise 握手计时，认证完成前禁止发送业务消息。取消或断线必须终止当前启动过程，
-不得由迟到的凭据、信令或握手恢复已结束的连接。该拆分不增加 frame、字段或 capability。
-
-## 11. 建立 Host/Client Connection
-
-Client control frame：
-
-```json
-{
-  "v": 1,
-  "id": "01K...",
-  "type": "connect.request",
-  "timestamp": 1786000000000,
-  "payload": {
-    "hostDeviceId": "01KHOST...",
-    "preferredTransports": ["lan", "p2p", "turn", "relay"]
-  }
-}
-```
-
-Server 校验 membership、双方账号归属一致且 Host online 后创建 `connectionId`，向 Host 发送：
-
-```json
-{
-  "v": 1,
-  "id": "01K...",
-  "type": "connect.incoming",
-  "timestamp": 1786000000000,
-  "payload": {
-    "connectionId": "01KCONN...",
-    "clientDeviceId": "01KCLIENT...",
-    "clientIdentityKey": "...",
-    "authorization": "account",
-    "preferredTransports": ["lan", "p2p", "turn", "relay"]
-  }
-}
-```
-
-WebRTC DataChannel 建立后，Initiator 必须先发送 `transport.selected`，再开始 Noise
-握手。Host 必须按同一 Control WebSocket 上的消息顺序，在创建 authenticated channel 前应用该
-选择；不得忽略该帧并仅依赖本机异步 RTC ready 回调，否则两端可能分别把同一条 Noise channel
-绑定到 WebRTC 与 Relay。Noise channel 建立后，迟到或冲突的 `transport.selected` 不得切换
-已有连接的数据面。Server 必须按 `connectionId` 保持 `transport.selected` 与
-`secure.handshake` 的转发顺序；Host 仍必须容忍二者被乱序交付，在 transport 尚为
-`negotiating` 时暂存握手，而不能自行猜测为 Relay。
-
-`transport.selected.payload.transport` 的允许值为 `lan | p2p | turn | relay`。`lan` 是一等
-线协议值，双方声明 `transport.lan` capability 时必须端到端保留；Server 仅可为未声明该
-capability、仍只接受 `p2p | turn | relay` 的旧 RC2 Host 将 `lan` 兼容降级为 `p2p`。
-
-Host 必须要求 `authorization` 为 `account`，校验 identityKey 格式，并通过受 membership
-保护的设备详情接口确认 Client descriptor。本机已有相同 deviceId 但公钥不同则必须拒绝；
-验证通过后写入/更新本机 pinned peer，并把该 key 与 `connectionId` 绑定，才可返回
-`connect.accepted`。安全握手期间不允许替换远端 key。
-
-同一 Host 必须允许不同 `clientDeviceId` 各自建立并保持独立的 active connection，例如手机
-Web 与电脑 Web 可同时连接。RPC pending 数、stream namespace、stream 上限与断开清理均按
-`connectionId` 隔离。仅同一个 `clientDeviceId` 的新连接替换该设备的旧连接，不得关闭其他
-Client 的 connection 或原生流。
-
-Server 使用现有 `error` control frame 的可选 `payload.connectionId` 通知单条逻辑连接
-断开。字段存在时 Host 只关闭该 connection 的 Noise/RTC、RPC router 和 stream，不得把错误
-提升为整个 Control WebSocket 的终止状态；字段不存在时保持原有 Control/操作级错误语义。
-这是兼容扩展，旧插件可以忽略未知字段。Server 对 `hello.clientVersion < 0.2.13`、缺失或
-无效版本保持 last-client-wins，避免把多个 Client fan-in 到旧插件的单例连接状态。
-
-## 12. Secure Channel
-
-### 12.1 算法
-
-账号授权连接使用成熟 Noise 实现：
+[连接 URL 编解码](<../packages/plugin/src/lan-url.ts>)使用：
 
 ```text
-Noise_IK_25519_ChaChaPoly_SHA256
+http://IP:port/#token=encodeURIComponent(token)
+http://[IPv6]:port/#token=encodeURIComponent(token)
 ```
 
-- Initiator：Client。
-- Responder：Host。
-- 双方 static X25519 key 来自账号授权的设备注册与 `connect.incoming` 事件。
-- Prologue 绑定：`DSH-REMOTE`, protocol v1, connectionId, Host deviceId, Client deviceId。
-- 禁止自行实现 Noise state machine 或修改算法组合。
+这只是可导入的连接资料，不是 Host 提供的可浏览 UI。fragment 可减少误导航时把 token 发给 HTTP 服务的风险，但整个链接仍是秘密凭据，不应记录或公开。导入只更新本地连接配置，不自动浏览该 URL。
 
-Client 从同账号设备详情获取 Host identity key；Host 将账号授权的连接事件与同一设备
-详情交叉校验后获取 Client identity key。双方必须把这些 key 固定到本机 trust store，
-并绑定到 Noise 握手和 connectionId。
+编解码拒绝 DNS、wildcard 目标、凭据 authority、query、非根路径、控制字符及非规范编码。URL 最长 16,384 UTF-16 单元，token 最长 1,024；token 不自动 trim，fragment 必须精确 round-trip `encodeURIComponent`。省略端口按 80 解析；IPv6 使用规范小写压缩形式。
 
-### 12.2 Handshake relay
+## 3. LAN hello、Noise 与传输帧
 
-Noise handshake bytes 通过 Control frame 转发：
+### 3.1 明文 WebSocket 控制帧
+
+LAN 控制帧**不使用**旧协调 Server 的 `{v,id,timestamp,payload}` envelope：
 
 ```json
-{
-  "v": 1,
-  "id": "01K...",
-  "type": "secure.handshake",
-  "timestamp": 1786000000000,
-  "payload": {
-    "connectionId": "01KCONN...",
-    "targetDeviceId": "01KHOST...",
-    "step": 1,
-    "data": "base64url-noise-handshake"
-  }
-}
+{"type":"hello","deviceId":"client-id","targetDeviceId":"host-id","identityPublicKey":"base64url-key"}
+{"type":"hello.ack","connectionId":"host-generated-id","deviceId":"host-id","targetDeviceId":"client-id"}
+{"type":"handshake","step":1,"data":"base64url-noise-message"}
+{"type":"handshake","step":2,"data":"base64url-noise-message"}
+{"type":"ping"}
+{"type":"pong"}
 ```
 
-Server 只校验 connection ownership、step 上限和 frame size，不解析 Noise payload。
+Client 发送 hello 与 step 1，Host 发送 ack 与 step 2。hello 必须指向当前 Host，Client ID 非空、不超过 128 字符且不能等于 Host ID，公钥须解码为 32 bytes。未知帧、错误阶段/step、错误目标或握手前 binary 数据均拒绝。`ping`/`pong` 不携带业务数据；当前 timeout 依据最近收到帧的时间，不应误写成只计算有效 pong。
 
-### 12.3 Transport frames
+WS 禁用 per-message deflate，单帧上限 1 MiB，text 控制帧上限 16 KiB；Host 排队输入累计超过 2 MiB 即关闭。Host 从 socket 接受时启动握手超时；Client 分开管理连接和握手超时。默认每 25 s 发送 ping，超过 3 倍间隔没有收到帧则断开。Host 失败时用 WS close code 4000 及安全错误码说明原因，并终止 socket。
 
-Noise handshake 完成后，Remote message JSON 作为 Noise transport plaintext。Relay 时 Noise ciphertext 放入 `relay` control frame；WebRTC 时直接发送 binary ciphertext。
+### 3.2 Noise suite 和身份绑定
 
-Noise transport 单消息最大为 65,535 bytes（包含 AEAD tag）。编码后的 Remote message
-超过 48 KiB 时，发送方必须先切成 DSH secure fragments，再逐片 Noise 加密。fragment
-使用 binary plaintext：`DSHF` magic、1-byte version、32-bit messageId、16-bit index、
-16-bit total、32-bit totalBytes 和最多 48 KiB payload。接收方只在同一 authenticated
-channel 内按 messageId 重组，最多接受 4 MiB 的完整消息和 8 个并行重组；重复、乱序、
-长度不一致或超限必须关闭 secure channel。小消息继续直接使用 Remote message JSON，
-保持兼容和低开销。
+固定 suite：`Noise_IK_25519_ChaChaPoly_SHA256`；Client 是 initiator，Host 是 responder。static keys 保存在各端，不发送私钥。双方实际握手 static key 必须与预期公钥一致。Prologue 是以下精确 UTF-8 字符串（`\0` 为 NUL）：
 
-每方向维护独立 nonce/counter。重复、过旧、认证失败、超限或连接不匹配 frame 必须关闭 secure channel。达到 Noise 实现建议的消息/字节阈值时 rekey 或重建 connection。
+```text
+DSH-REMOTE\0v=1\0connection=<connectionId>\0host=<Host deviceId>\0client=<Client deviceId>
+```
 
-`fixtures/crypto/v1/noise-ik.json` 固定双方 static key、ephemeral private key、prologue、握手消息、
-传输密文和 counter。其他实现必须产生相同的无填充 base64url 输出。
-这些输出是 protocol v1 的 compatibility baseline。实现或依赖升级不得直接重写该向量。
-有意改变 wire output 时必须发布新协议版本和新向量。
+ID 必须非空且不包含 NUL。加密/解密交给 Noise 库维护双方向独立 nonce；重放、乱序或篡改导致认证失败并关闭通道，不接受调用方提供 nonce。当前 wrapper 没有自动 rekey 协商，不能把自动轮换写成已实现能力。确定性基线见 [Noise 向量](<../fixtures/crypto/v1/noise-ik.json>)。
 
-TLS/WSS 保护到 Server 的链路，但不能替代本节 E2EE。
+### 3.3 Binary 数据面与 fragmentation
 
-## 13. Relay frame
+握手完成后，每个 WebSocket binary message 是一条 Noise ciphertext，不再套 Relay JSON/Base64。解密后的 plaintext 是小型 Remote JSON，或 secure fragment。
+
+Noise transport 单消息 ceiling 为 65,535 bytes（包含认证 tag）。超过 48 KiB 的 Remote JSON 先分片、逐片加密，不能把大 JSON 直接交给 Noise：
+
+| fragment 字段 | 编码 |
+| --- | --- |
+| magic | ASCII `DSHF`，4 bytes |
+| version | 1 byte，当前 1 |
+| messageId | uint32，非零，big-endian |
+| index / total | 各 uint16，big-endian，index 从 0 开始 |
+| totalBytes | uint32，big-endian |
+| payload | 最多 48 KiB，最后一片可较短 |
+
+完整消息最多 4 MiB，每方向最多 8 个在途重组。total 必须与总字节数对应；首片、顺序、每片精确长度、重复和一致性都校验，违规关闭通道。仅在当前 authenticated channel 内重组，断线清空。发送串行队列最多 8 MiB / 256 消息；WebSocket bufferedAmount 超过 512 KiB 时等待回落，最多 10 s，失败关闭，不无限积压。
+
+## 4. Remote v1 envelope、RPC 和能力
+
+解密后的业务消息使用 UTF-8 JSON：
 
 ```json
-{
-  "v": 1,
-  "id": "01K...",
-  "type": "relay",
-  "timestamp": 1786000000000,
-  "payload": {
-    "connectionId": "01KCONN...",
-    "targetDeviceId": "01KHOST...",
-    "counter": 42,
-    "ciphertext": "base64url-noise-transport-message"
-  }
-}
+{"v":1,"id":"request-id","type":"rpc.request","timestamp":1790000000000,"payload":{"method":"harness.remote.call","params":{"endpoint":"session/list","payload":{"args":{"_request":{}}}}}}
 ```
 
-`counter` 必须是 `0..Number.MAX_SAFE_INTEGER` 范围内的整数。它用于 Server 基础限速和排序诊断，
-不作为解密 nonce 的权威来源。Noise frame 内部状态才是认证依据。
-
-Server 禁止解密、解析、缓存到数据库或记录 `ciphertext`。
-
-## 14. WebRTC Signaling
-
-### Offer
+这里仅展示载体形状，具体 endpoint 的 unary/stream 类型与 payload 必须遵循官方 Typert descriptor。`timestamp` 是 epoch milliseconds；ID 只用于关联，不是授权。共享 envelope 定义 `rpc.request|rpc.response|rpc.error|event|ping|pong`；当前 Host router **只接受 `rpc.request`**，其 payload 必须精确为 `{method,params}`。不支持的业务方法返回 `METHOD_NOT_FOUND`。
 
 ```json
-{
-  "v": 1,
-  "id": "01K...",
-  "type": "signal.offer",
-  "timestamp": 1786000000000,
-  "payload": {
-    "connectionId": "01KCONN...",
-    "targetDeviceId": "01KHOST...",
-    "sdp": "..."
-  }
-}
+{"v":1,"id":"response-id","type":"rpc.response","timestamp":1790000000001,"payload":{"requestId":"request-id","result":{}}}
+{"v":1,"id":"error-id","type":"rpc.error","timestamp":1790000000001,"payload":{"requestId":"request-id","code":"METHOD_NOT_ALLOWED","message":"Safe explanation","retryable":false}}
 ```
 
-### Answer
+响应/错误按 `requestId` 关联；事件不是 RPC 完成信号。每连接最多 128 个正在处理的 RPC。Client LAN core 默认 RPC 等待 60 s；超时不代表 Host 未执行，迟到响应不可当作新的请求结果。不得在结果未知时盲目重放 Prompt、审批、终端输入或其他 mutation；`retryable` 也不是自动重试许可。
 
-`type: signal.answer`，payload 同上并携带 answer SDP。
+### 4.1 实际注册的方法
 
-### ICE
+| 方法 | 用途 |
+| --- | --- |
+| `harness.transport.describe` | Params 严格 `{}`，返回 `{capabilities:string[],workspaceTypes?:[]}` |
+| `remote.history.configure` | 严格 `{compact:boolean}`，回显模式，只影响本连接 |
+| `harness.remote.call` | 官方 Typert unary carrier |
+| `harness.remote.stream.open/close` | 官方 stream carrier |
+| `harness.remote.transfer.open/chunk/commit/read/close` | Typert 大请求/响应和大 stream item |
+| `fileviewer.call` | 可选 File Viewer provider 只读桥 |
+| `plugin.route.call` | 仅固定插件路由和操作 |
+| `workspace.upload.open/chunk/commit/abort` | 当前会话可信根目录上传 |
+| `loopback.call` | 显式白名单端口 HTTP/WS 预览 |
+
+没有 `harness.api.*`、旧 `sessions.*`/`sync.from`、外部 Agent RPC 或通用工具执行入口。
+
+### 4.2 加密后的能力发现
+
+必须完成 Noise 后调用 `harness.transport.describe`，不能从 discovery 中的版本字符串推断权限或业务格式：
+
+- 官方 carrier 存在时，只声明 `harness.remote.v1` 或 `harness.remote.v3` 之一，并声明 `harness.remote.transfer.v1`；Client 拒绝两种 Session 格式同时宣告。
+- `harness.remote.v3` 表示官方 Session V3，当前维护目标是原生 DSH 0.2.x；v1 是旧 Typert Session 格式，不是 ApiProxy。Client 在选择 target 前检查兼容性：旧格式 Client 拒绝 V3 Host；V3 Client 可连接旧 Typert Host，并通过现有[显示兼容层](<../packages/plugin/src/session-format-compat.ts>)归一化 page/follow header、事件和 surface replace 等。此单向 Client 展示适配不是第二套 Host 业务协议，不写本机会话存储，也不恢复 ApiProxy。
+- bridge 存在时附加 `harness.remote.stream.transfer.v1`；当前 router 附加 `remote.history.compact.v1`。
+- `harness.terminal.v1` 要求 carrier 存在且 Host 开启终端；`loopback.http-ws.v1` 要求 Host 有允许端口；`fileviewer.read.v1` 要求 provider 服务存在；`plugin.route.v1` 要求注入可用 dispatcher。
+- `workspace.upload.v1` 表示实现上传协议，不保证每个会话都有可写根目录。当前 `workspaceTypes` 可为空，不代表存在其他后端。
+
+能力缺失、探测不支持或 Host 无官方 carrier 时拒绝相关功能，不回退 ApiProxy、本机服务或猜测业务模型。
+
+## 5. 官方 Typert Remote bridge
+
+### 5.1 call 与 Peer
+
+`harness.remote.call` Params 为严格 `{endpoint,payload}`；endpoint 最长 128 字符，只接受 `$events`、`$events/result` 或单个 `namespace/method` 形状，且必须命中固定 allowlist。Result 保持官方 `{ok:true,value?}` 或 `{ok:false,error:{code,message,details}}`，外层 Remote response 不代表内层 `ok:true`。
+
+认证通过后每连接创建 Host 官方 owner Peer，用于 RPC、stream、事件结果和固定插件 Fetch 路由；不接受 Client 提交 principal/Peer，不复用浏览器 Peer，断线 dispose。调用使用启动时捕获的本地 dispatcher，避免 Client target switch 引发递归。Host 用户/原生服务权限继续生效；这不是绕过 Host 权限的任意 Cordis 反射入口。
+
+### 5.2 当前固定 endpoint 集合
+
+以下是 [bridge allowlist](<../packages/plugin/src/harness-remote-bridge.ts>) 的分组记法：每个后缀均是独立固定 endpoint，**不是 namespace wildcard**。实际 unary/stream 属性由官方 descriptor 决定。
+
+| namespace | 固定 methods |
+| --- | --- |
+| 全局事件 | `$events`、`$events/result` |
+| `agentPresets` | `list, read, select` |
+| `commands` | `execute, list` |
+| `credentials` | `describe, set, unset` |
+| `directoryPicker` | `list` |
+| `fileReferences` | `list` |
+| `goals` | `clear, complete, create, edit, pause, resume` |
+| `job` | `list, follow` |
+| `llm` | `discoverModels, listConfigurableProviders, listProviders` |
+| `messageFeedback` | `delete, list, put` |
+| `pluginInventory` | `list` |
+| `pluginManager` | `listBundles, listPlugins, setBundleEnabled, setPluginEnabled` |
+| `permissionPresets` | `catalog` |
+| `schedule` | `list, catalog, history, update, delete` |
+| `session` | `attachment, cancel, canOpenWorkspacePath, control, create, follow, fork, list, modelCatalog, page, prompt, projections, initializeDefaultModel, workspacePathApplications, rename, search, selectModel, updateQueue` |
+| `remoteAccess` | `follow` |
+| `sessionReferenceResolver` | `candidates` |
+| `settings` | `describe, mutate, replace, update` |
+| `skills` | `list` |
+| `subagents` | `interruptByParent, list, prompt` |
+| `userQuestions` | `answer, attachWait` |
+| `claudeCodeMods` | `watchBand, pressBand`（官方可选功能，不是外部 Agent 接入） |
+| `workspaceFiles` | `list, stat, read, readBytes, readAll, readRelated, changes` |
+| `officeToPdf` | `render, generation` |
+| `workspace` | `archiveSession, create, delete, follow, insertBefore, insertSessionBefore, rename, unarchiveSession, initializeDefault, pinSession, unpinSession` |
+
+终端是另一个固定策略集合，见下一节。禁止 native picker、`directoryPicker/createDirectory`、`session/openWorkspacePath`、Settings document open、Agent Preset copy/delete、动态 package/source/runtime 管理及任何未列出的 endpoint。Client 的 `dynamicCordisRunner/*` 留在本地 Gateway，不转发到 Host。
+
+关键附加边界：
+
+- `settings/update|replace|mutate` 禁止修改 `dsh-remote-ui` 及其他受保护 Remote namespace。Host 访问设置只能本地改。
+- `commands/execute` 只接受严格 `{args:{agentId,line,images? | submittedAttachments?}}`；agentId 最长 128，line 最长 2048，附件只能是空数组且不能同时提供两个字段。按 Host Session 代际选择字段，命令解析、Agent scope 和执行由 Host 官方注册表负责。
+- 插件启停只接受官方 `{args:{id,enabled}}` 或 `{args:{name,enabled}}`；Host 重新查询实际 inventory，拒绝未知、只读、Remote 自身及包含 Remote 的 bundle。不能以 stream 调用，不能安装、移除或调用其他管理方法。
+- `directoryPicker/list` 可降级为 Host 本地受限单层目录元数据枚举，不读取文件正文；`session/canOpenWorkspacePath` 返回能力布尔值不等于准许 native open。
+- `workspace/create` 是明确的目录创建例外：Host 拒绝空、NUL、相对路径和根目录，在 Host 用户权限下递归创建，再以同一路径交官方注册。保留空格和符号链接路径语义；注册失败不递归删除已创建目录。不能扩展为通用 mkdir/write RPC。
+- Settings、credentials、模型配置和任务操作仍由 Host 原生服务校验；不能把历史文档中的额外 schema 限制误写为当前 bridge 已实现的校验。credential 值、模型 key 和业务内容不得写 Remote 日志。
+
+### 5.3 stream、事件与恢复
+
+Open：`{streamId,endpoint,payload,transferFrames?:boolean}`；Close：`{streamId}`，均为严格对象。streamId 1–128 字符，每连接最多 16 条。Settings 和 pluginManager 不可作 stream；终端区分固定 call/stream。普通会话/fork 使用官方 session address；subagent address 只能依官方 catalog 的 origin 判定，不能仅凭 parentSessionId 猜测或降级地址绕过校验。
 
 ```json
-{
-  "v": 1,
-  "id": "01K...",
-  "type": "signal.ice",
-  "timestamp": 1786000000000,
-  "payload": {
-    "connectionId": "01KCONN...",
-    "targetDeviceId": "01KHOST...",
-    "candidate": {
-      "candidate": "...",
-      "sdpMid": "0",
-      "sdpMLineIndex": 0
-    }
-  }
-}
+{"v":1,"id":"event-id","type":"event","timestamp":1790000000002,"payload":{"event":"harness.remote.frame","data":{"streamId":"s","hasValue":true,"value":{}}}}
 ```
 
-DataChannel 名称：`dsh`，`ordered: true`。即使 WebRTC 已加密，Remote message 仍通过 Noise secure channel，保持 Relay/P2P 相同的应用安全边界。
+`hasValue:true` 且省略 `value` 表示原生 stream 的 `undefined` item，不是结束。结束事件是 `harness.remote.stream.closed`：`{streamId,reason,failure?}`，reason 为 `cancelled|completed|failed|peer-disconnected`；failed 可带规范化 `{code,message,details}`，Client 应拒绝对应 iterator。
 
-连接降级顺序：LAN -> P2P -> TURN -> Relay。WebRTC 候选使用 RFC 1918、链路本地或回环地址时
-可记录为 LAN；Tailscale `fd7a:115c:a1e0::/48`、`100.64.0.0/10` 等 overlay/CGNAT 地址即使
-以 `host` candidate 出现也必须记录为 P2P。切换 transport 不改变 secure channel peer
-identity；必要时重建 Noise connection 并执行 event resync。
+`$events` 承载官方事件，waterfall 结果通过 `$events/result` 返回同 Host/Peer，不创造第二套权限 ID 或授权状态机。问答按官方待答/continued/settled 状态、callId 和 timer 执行，断线释放 claim，不重放回答；不得伪造持久审批授权。
 
-## 15. Remote Message Envelope
+当前事件没有插件自建全局 seq replay buffer；不提供 `sync.from`、旧 `sessions.get` 或历史 replay-window 保证。断线后重建 Noise、重新发现能力、重新打开官方 streams 并读取原生 history baseline。Prompt、审批、终端 write/resize 不随恢复重放。
 
-以下消息仅存在于 secure channel plaintext 中：
+`remote.history.configure {compact}` 默认 false，只影响本连接的历史 page 和 follow snapshot，断线重置；工具参数/输出使用有界摘要，保持正文、顺序、游标、生命周期和错误关联。实时流和审批不精简，不修改 Host 原始记录，也不保证降低 Host 读取历史成本。
 
-```json
-{
-  "v": 1,
-  "id": "01KMSG...",
-  "type": "rpc.request",
-  "timestamp": 1786000000000,
-  "payload": {}
-}
-```
+### 5.4 Typert 大载荷 transfer
 
-`type` v1 枚举：
+transfer 是同一官方 carrier 的有界包装，**不是工作区文件上传**：
 
-- `rpc.request`
-- `rpc.response`
-- `rpc.error`
-- `event`
-- `ping`
-- `pong`
+| RPC 后缀 | Params / Result |
+| --- | --- |
+| `open` | `{transferId:UUID,totalBytes,totalChunks}` → `{opened:true,transferId}` |
+| `chunk` | `{transferId,index,data}` → `{accepted:true,transferId,index}` |
+| `commit` | `{transferId}` → `{kind:"inline",response}` 或 `{kind:"chunked",transferId,totalBytes,totalChunks}` |
+| `read` | `{transferId,index}` → `{transferId,index,data}` |
+| `close` | `{transferId}` → `{closed:boolean,transferId}` |
 
-Control-only 类型（hello, signaling, relay）禁止出现在 secure channel 业务层。
+- 重组输入是 UTF-8 JSON `{endpoint,payload}`，重新经过同一 allowlist。每块解码后 512 KiB，末块精确剩余长度；标准 canonical Base64（不是 Base64URL）。索引从 0 严格顺序、恰好一次，块数必须等于 ceiling(totalBytes/chunkBytes)。
+- 单项最多 288 MiB，每连接输入/输出各最多 2 个，2 min idle 到期。重复活动 ID、长度不符、乱序或非规范 Base64 拒绝；断线清空。commit 消费输入，≤2 MiB 响应内联，更大结果保留为输出 transfer。
+- Client 对直接调用的 `RESPONSE_TOO_LARGE` 有一次现有分块重试路径；它不是通用幂等保证，其他失败/超时不得自动重放 mutation。
+- Client 需先确认 `harness.remote.stream.transfer.v1` 才显式设置 `transferFrames:true`。超过 4 MiB 的 item 发送 `{streamId,hasValue:true,transfer:{kind:"chunked",transferId,totalBytes,totalChunks}}`，不同时含 value；read/close 后重组为完整原帧，核对 streamId，禁止嵌套 transfer。
+- Host 在该项 read 完并 close 前暂停 source，后续 delta/closed 不可越过。提前 close、取消、断线、乱序读取、idle 均终止该流并释放数据；不能截断正文或工具结果伪装成功。Client stream 等待队列上限 256 项 / 4 MiB。
 
-## 16. RPC
+## 6. 受限文件与终端
 
-Plugin Host 的 Harness 业务路由只接受 capability 对应的官方 Typert Remote tunnel。已移除的历史 rc.2 路由包括：`harness.api.call`、
-`harness.api.transfer.open`、`harness.api.transfer.chunk`、`harness.api.transfer.commit`、
-`harness.api.transfer.read`、`harness.api.transfer.close`、`harness.api.respond`、
-`harness.api.stream.open`、`harness.api.stream.close`。当前 Host 仅使用：
-`harness.remote.call`、`harness.remote.transfer.open`、`harness.remote.transfer.chunk`、
-`harness.remote.transfer.commit`、`harness.remote.transfer.read`、`harness.remote.transfer.close`、
-`harness.remote.stream.open`、`harness.remote.stream.close`。所有新旧 Host 都可接受只读的
-`harness.transport.describe` capability 探测；旧 Host 对此返回 `METHOD_NOT_FOUND`。
-文件预览使用 `fileviewer.read.v1` capability 下的 `fileviewer.call`。
-工作区根目录写入只通过独立 `workspace.upload.v1` 的四个固定 RPC，
-不得将其加入 Harness 的任意方法透传。参见 [Workspace upload](#workspace-upload)。
-旧 `system.info`、`workspace.get`、`sessions.*`、`session.*`、
-`permissions.respond`、`connection.ping` 与 `sync.from` 已退出 Plugin 协议，Host 必须返回
-`METHOD_NOT_FOUND`。Android 旧原型不是兼容目标。
+### 6.1 官方只读文件 carrier
 
-### 16.1 Request
+文件树和预览复用固定 `workspaceFiles/*`、`officeToPdf/generation|render`，不新增任意 filesystem RPC。Host 官方 scope、文件系统授权、分页、版本和大小限制继续生效。`list`/`changes` 限于工作区；读取可能包括 Session 已授权的工作区外文件，**不能把“只读”误写成只能读 cwd**。
 
-```json
-{
-  "v": 1,
-  "id": "01KREQUEST...",
-  "type": "rpc.request",
-  "timestamp": 1786000000000,
-  "payload": {
-    "method": "harness.api.call",
-    "params": {
-      "method": "session.list",
-      "rpcId": "native-rpc-id",
-      "payload": {}
-    }
-  }
-}
-```
+[bridge](<../packages/plugin/src/harness-remote-bridge.ts>)仅为 `workspaceFiles/readBytes` 与 `officeToPdf/render` 的原生二进制 `data` 转为 JSON 标准 Base64；Client 恢复 bytes。版本差异只做已有参数封装适配（例如 byte range 的 options 和 changes 的 path），不放开新方法。
 
-### 16.2 Response
+[Remote 工具下载](<../packages/plugin/src/remote-file-download.ts>)通过官方 stat/readBytes 以 256 KiB 分块读取，单文件最多 50 MiB；核对 absolutePath/version/bytes/offset/eof，最后再次 stat。只在运行本插件的机器 Downloads 下排他创建新目录和文件，失败清理部分下载，不覆盖已有文件、不向模型返回文件正文。此 Client 限额不是所有文件 preview 的 Host 全局配额。
 
-```json
-{
-  "v": 1,
-  "id": "01KRESPONSE...",
-  "type": "rpc.response",
-  "timestamp": 1786000000100,
-  "payload": {
-    "requestId": "01KREQUEST...",
-    "result": {}
-  }
-}
-```
+### 6.2 File Viewer provider
 
-### 16.3 Error
+存在 `fileviewer.read.v1` 时可用 `fileviewer.call`：严格 `{endpoint,payload}`，只允许：
 
-```json
-{
-  "v": 1,
-  "id": "01KERROR...",
-  "type": "rpc.error",
-  "timestamp": 1786000000100,
-  "payload": {
-    "requestId": "01KREQUEST...",
-    "code": "SESSION_NOT_FOUND",
-    "message": "The session is no longer available.",
-    "retryable": false,
-    "details": {}
-  }
-}
-```
+- `stat`：`{path:locator}`；
+- `readRange`：`{path,offset,length}`，offset 非负安全整数，length 1–524288；
+- `list`：`{path}`，结果最多 1000 项。
 
-每个 request 必须恰好产生一个 response 或 error。事件不是 RPC 完成信号。调用端必须按 requestId 关联并在超时后丢弃晚到 response。
+Host 必须调用已安装的 `fileViewerHost`/provider 处理 locator 和根目录授权，并验证返回 schema/大小；不能用 Node filesystem 绕过 provider。禁止 readHead、openExternal、写入、删除、重命名、执行及任意 endpoint，安全错误不回显原始 filesystem 异常。每次服务调用超时 30 s。
 
-调用端在结果未知时不得盲目重发官方 Harness mutation。rc.2 内层 `rpcId` 保持 Harness 的
-原生关联语义；alpha 保持官方 Gateway 的 `{ ok, value|error }` envelope；外层 request id
-只关联隧道 response/error。
+[Client File Viewer provider](<../packages/plugin/src/remote-file-content-provider.ts>)另有“另存为”策略：LAN/直接 P2P 最多 1 GiB，TURN 最多 100 MiB，Relay/未知路径禁用；它仍通过上述只读 range 读取，不是新增 Host download RPC，也不同于 Remote 工具的 50 MiB 下载限制。
 
-### 16.4 plugin.route.call
+### 6.3 Host 可控终端
 
-`plugin.route.call`（capability `plugin.route.v1`）把 Host 本机其他 DSH 插件的 HTTP 路由
-（当前仅 ds-bot 的 `POST api/bot`）通过认证业务通道转发给远程 Client。Host 与 Client
-控制入口只接受 `route` 精确等于编译期固定白名单中的 `api/bot`；其他插件路径、官方
-Harness RPC 路径、路径规范化变体及 query 均以 `INVALID_MESSAGE` 拒绝，不进入本机
-Connection handler。不得通过该入口绕过 Harness Remote allowlist、Remote 设置限制或
-终端归属与输入权校验。`body` 只允许 `{ endpoint, payload? }`，`payload` 为普通 JSON
-对象或 `null`（数组与原始值拒绝）；额外顶层字段拒绝。Host 在进入任何本机 carrier 前
-按 `endpoint` 执行以下编译期固定操作白名单，新增上游操作默认拒绝：
+`terminal.enabled` 默认 true，开关仅 Host 本地可改并立即作用于后续调用；关闭返回 `TERMINAL_DISABLED`。能力为 `harness.terminal.v1`：
 
-- 查询：`state`、`models`、`efforts`、`exchange`、`earlier`、`usage`、`room-progress`、`schedules`。
-- Bot 管理：`create-bot`、`duplicate-bot`、`update-bot`、`delete-bot`、`set-main`、`set-flags`。
-- 群聊管理：`create-room`、`update-room`、`delete-room`、`room-continue`。
-- Agent 会话管理：`add-agent`、`agent-session`、`agent-adopt`、`agent-archive`、`agent-rename`、`remove-agent`。
-- 会话交互：`send`、`btw`、`btw-cancel`、`answer-question`、`dismiss-question`、`view-reply`、`approval-answer`、`stop-member-work`。
+- unary：`terminal/environment|shells|list|create|write|resize|rename|close`；
+- stream：`terminal/follow|retain`。
 
-`view-reply` 转发 DS Bot 0.2.0 / 0.2.1 交互卡片的 `sessionId`、`viewId`、`action`、`values`，
-用于选择、确认、表单及 0.2.1 的 `submit` 提交；公式输入通过 `values.inputs` 传递。
-待答卡片身份、答案合法性及重复提交由 Host 上 DS Bot 原生
-handler 校验；Remote 保留既有认证、消息大小与超时边界，不重放提交。
+终端是对受信任 Remote 设备的 shell 授权，使用 Host 用户执行权限，**不受 Agent 逐次审批保护，cwd 不是 filesystem sandbox**。不提供 wildcard、exec、spawn 或任意 uplink RPC。
 
-DS Bot 0.2.1 旁问：`btw { sessionId, text }` 返回卡片 ID，`btw-cancel { sessionId, id }`
-只取消该旁问；不调用 Harness interrupt。答案通过 `state.btwCards[botId]` 刷新，旧分段
-由 `earlier.btw` 返回，均不投影为 Harness 对话事件或写入本机历史。Android 在普通 `send`
-前识别精确的 `/btw` 命令；空问题、群聊或旧 Bot 不支持时保留草稿并拒绝，不降级为普通 Prompt。
-`room-continue { roomId }` 由原生 Host 恢复达到接力上限的群聊，Android 依据 `room.paused`
-展示继续入口；不在 Client 实现接力计数或重放。所有 mutation 继续遵循原有不自动重试规则。
-Android 卡片使用固定 0.2.1 schema 和受限表达式解释器，支持本地计算与 SVG 图表；
-HTML 仅展示摘要和主机打开提示，不执行 HTML/脚本，不增加网络访问或通用 RPC。
+[终端策略](<../packages/plugin/src/terminal-policy.ts>)在 Host 生命周期内记录 `(sessionId,terminalId) → deviceId`，最多 256 项；list 只返回本设备归属，不能接管本地或其他设备终端。write/resize 还必须匹配当前连接 follow 建立的 attachment，断线结束 follow/retain；关闭成功释放归属，Host 重启不恢复进程。
 
-`approval-answer` 只接受 DS Bot 的 `allow`（单次）或 `reject`，不开放 session-wide 审批。
-安装/升级、日程增删、凭据和 connector 管理、能力脚本、memory 写入、浏览器控制、诊断
-文件及本机偏好设置等操作均不开放；不允许通过 `api/bot` 间接扩大 Harness Remote 权限。
-被拒绝的操作返回 `INVALID_MESSAGE`，浏览器兼容入口显示安全的
-`remote-plugin/operation-not-allowed` 原生错误封装。
+新版官方 `terminal/attach` 双向流由[兼容 carrier](<../packages/plugin/src/terminal-carrier-compat.ts>)在两端本地适配为现有 follow/write/resize，而不是公开通用双向接口。输入 seq 从 1 递增，Host ack 才完成 write/resize，每 attachment 最多 32 待确认输入；队列最多 64 项 / 256 KiB，原生 Client 输出队列最多 256 项 / 4 MiB。拒绝、取消、断线不确认或重放输入；重连读取官方有界屏幕快照，不保证保留每一行输出。
 
-```json
-"params": { "route": "api/bot", "body": { "endpoint": "state", "payload": null } }
-```
+## 7. 受限 loopback HTTP/WebSocket 预览
 
-Result 为 `{ "status": number, "json": unknown }`，即本机路由的 HTTP 状态码与解析后的 JSON
-响应体。请求与响应序列化后都不得超过 `MAX_SECURE_MESSAGE_BYTES`；单次调用超时 30s。
-Host 未注入本机路由服务时不得宣告 `plugin.route.v1`，此时 `plugin.route.call` 返回
-`FEATURE_NOT_SUPPORTED`。
+`loopback.http-ws.v1` / `loopback.call` 使用现有 token 配对、身份固定与 Noise 业务通道。[请求 schema](<../packages/protocol/src/loopback.ts>)与[Host 实现](<../packages/plugin/src/loopback-host.ts>)的边界：
 
-Host 优先通过官方 Connection 的 `createSharedFetchHandler('/api')` 调用已注册的本机
-Fetch 路由；进入此处的 peer 已通过 Remote channel 的账号、信任与加密校验。此路径无需
-HTTP listener 或浏览器 Cookie，适用于 Desktop。仅旧版缺少该 carrier 时使用认证后的
-loopback HTTP；不存在可用 carrier 时返回 503，未注册路由保留官方 404。
+- `loopback.ports` 默认空，Host 本地配置，最多 16 个，1024–65535；保存立即生效。撤销端口关闭所有连接中该端口的活动/等待句柄，丢弃缓存，不恢复旧 handle。
+- 目标固定 IPv4 `127.0.0.1`。不接受 hostname、URL、DNS、CONNECT、TLS、任意目标 IP 或通用 TCP tunnel。
+- 允许 GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS；授权端口意味着允许与该服务交互，**不是只读预览授权**。
+- path 为单斜杠开头、最长 8192 的相对服务路径，拒绝 `//`、反斜杠和控制/空白字符；headers 最多 64 对，WS protocols 最多 16 个，遵循固定 token/长度 schema。
 
-浏览器兼容入口在 Client bundle 注册时安装，仅拦截同源 `POST api/bot`（含文档代理前缀）。
-每次请求先通过本机控制接口读取当前 authority；控制 HTTP 请求必须使用官方
-`{ type: "client-request", rpcId, method, payload }`，响应按 `rpcId` 关联。只有明确的本地模式
-才调用原始本地路由；远程模式断线、缺少 capability 或当前会话目录不属于原生 Harness 时拒绝，
-不得回落到本地数据。成功 roster 或会话创建/更新响应发布前，Client 校验响应引用的
-Bot 当前/历史 Session、群聊及成员 Session、Agent Session 已存在于官方 Session 目录。
-Agent 的 roster ID 不作为 Session ID。目录缺少引用时通过公开 `sessions.refresh` 最多
-刷新两次（第一次可能加入创建前已在途的旧 baseline）；仍缺少 ID、刷新失败或没有可用
-刷新方法时拒绝发布。`phase=ready` 是官方目录单调的初始化状态，不代表本次刷新成功；
-不能仅据此发布新 ID。已可解析的 Session 无需额外刷新，无 roster 的 `state.unchanged`
-响应不引入新 Session。不创建另一套 Session 实例或写入持久化。以上属于 DS Bot 的
-兼容入口，不代表任意插件前端已完成适配。
-
-该兼容入口的拒绝使用 DS Bot 原生的 HTTP 200 + `{ ok: false, error: { code, message,
-details } }`；这不是调用成功，Client 必须读取 `ok`。断线、Host 缺少路由能力、非 Harness catalog、Host 未注册 `api/bot`（404）、Host carrier 不可用（503）及 Session catalog
-未就绪分别返回固定错误码与安全说明，不以统一 HTTP 502 隐藏原因。取消仍拒绝 fetch。
-Host 的 Bot/Agent 界面模式仅为页面本地偏好，不影响 `api/bot` 的注册；Host 需在连接的
-同一 DSH 实例/profile 中启用 `ds-bot`。
-
-## 17. Capability
-
-Host handshake 的 capability 例子：
-
-```json
-[
-  "transport.relay",
-  "harness.remote.v1",
-  "harness.remote.transfer.v1",
-  "harness.remote.stream.transfer.v1",
-  "fileviewer.read.v1",
-  "workspace.upload.v1"
-]
-```
-
-建立 Noise channel 后，Desktop/Web/Android Client 必须先调用 `harness.transport.describe`，Params 为
-空对象，Result 为 `{ "capabilities": string[] }`。当前 Host 按实际注入服务动态返回
-`harness.remote.v1` 或 `harness.remote.v3`，不得宣告不存在的 carrier。
-Typert Host 必须只宣告与本机 Session wire 对应的一项：v0.1.2 使用
-`harness.remote.v1`，v0.1.5 rc.1 使用 `harness.remote.v3`；禁止同时宣告两项。旧 Host 返回
-`METHOD_NOT_FOUND` 时，当前 Plugin Client 与 Android 必须拒绝连接，不得按版本号推测 ApiProxy 能力。
-
-支持 `remote.history.compact.v1` 的 Host 接受加密 RPC `remote.history.configure`，
-Params 为严格的 `{ "compact": boolean }`，Result 回显 `{ "compact": boolean }`。
-模式默认为 `false`，仅绑定当前已认证连接，断线后重置；不修改 Host 配置或会话原始记录，
-不影响其他 Client。移动端全局偏好在每次打开会话前设置，重连重新打开时再次设置。
-未声明该能力的旧 Host 不发送此 RPC，也不在移动端做本地精简兜底。
-
-精简作用于 Typert `session/page|history` 与 `session/follow` snapshot，包括既有分块 transfer 路径。保留正文、历史记录顺序、
-seq/cursor/throughSeq/hasMore、轮次生命周期及工具关联/错误状态；工具参数和输出转为有界摘要，
-省略完整工具展示投影。实时流与审批原样传递，允许的 RPC/权限边界不变。
-关闭模式后重新打开会话加载完整历史。
-此能力只减少 Host → Client 历史载荷，不保证减少后端读取历史成本。
-
-`workspace.upload.v1` 声明独立的当前会话工作区根目录上传能力，固定方法为
-`workspace.upload.open|chunk|commit|abort`。Client 必须以加密通道内的
-`harness.transport.describe` 结果确认该能力；它不表示任意目录可写，也不扩展原生
-附件、图片 transfer 或只读预览 allowlist。协议详见 [Workspace upload](#workspace-upload)。
-未声明该能力时不调用上传 RPC；旧 Host 的入口保持禁用。
-
-Typert Remote contract 随 Desktop Plugin 发布物升级，新增的可选业务能力保持加法兼容。
-rc.2 ApiProxy 已明确移除。当前实现不翻译 rc.2 与 Typert 的完整 Harness 业务模型：本地与远端
-carrier 或 Session 代际不一致时，Desktop Client 必须在选择目标、创建 Workspace 或其它 mutation 前
-返回 `HARNESS_VERSION_INCOMPATIBLE`。
-
-当前 Plugin Client / Android Harness 兼容矩阵：
-
-| Host Plugin / Harness | 业务 carrier | Remote Workspace / Session | File Viewer | 图片分块 |
-| --- | --- | --- | --- | --- |
-| `0.3.15–0.3.23` / rc.2 | `harness.api.v1`（历史 capability） | 不支持（已移除） | `0.3.17+` 且 provider 存在时支持 | 不支持 |
-| `0.3.24–0.3.36` / rc.2 | `harness.api.v1` | 不支持（已移除） | provider 存在时支持 | `harness.api.transfer.v1` |
-| `0.4.x` / rc.2 | capability 探测返回 `harness.api.v1` | 不支持（已移除） | provider 存在时支持 | `harness.api.transfer.v1` |
-| `0.4.x` / v0.1.2 alpha.1–rc.1 | capability 探测返回 `harness.remote.v1` | 支持 | provider 存在时支持 | `harness.remote.transfer.v1` |
-| `0.4.12+` / v0.1.5 rc.1 与 v0.1.6 alpha.1 | capability 探测返回 `harness.remote.v3` | 支持 | provider 存在时支持 | `harness.remote.transfer.v1` |
-
-当前 Plugin Client 与 Android 必须使用加密通道上的 capability 探测，不从 `clientVersion` 推测或降级到旧 ApiProxy。
-
-## 18. 历史数据结构（已废弃）
-
-§18.1–18.6 是冻结 Android 原型的旧投影，已在代码中清除，不是 Plugin Host 可接受或
-发出的结构。当前业务结构以官方 Typert Remote contract 为准；rc.2 的以下定义仅作历史记录。
-
-原结构包括：SystemInfo、WorkspaceInfo、SessionSummary（含 status/createdAt/lastSeq）、
-Message（含 role/content 数组）、ToolCall（含 callId/input/output）和 PermissionRequest
-（含 status/expiresAt）。这些类型不再出现在 `packages/protocol` 中。
-
-## 19. Core RPC Methods
-
-旧 Core RPC（`system.info`、`workspace.get`、`sessions.list`、`sessions.get`、`sessions.create`、
-`session.send`、`session.stop`、`permissions.respond`、`connection.ping`、`sync.from`）
-均已退出 Plugin 协议，Host 必须拒绝。
-
-### Historical Native Harness API bridge（已移除）
-
-`harness.api.v1` 用于让安装了 Plugin Client face 的本地 Harness 继续使用官方 UI 操作远端 Host。它不是通用反射 RPC；Host 必须以代码内固定 allowlist 校验每个 `method`，未知或禁止方法返回 `METHOD_NOT_ALLOWED`。
-
-#### `harness.api.call`
-
-Params：
-
-```json
-{
-  "method": "session.list",
-  "rpcId": "native-harness-rpc-id",
-  "payload": {}
-}
-```
-
-Result 是 Harness `ApiProxy` 的原生 `RpcResponse`，必须回显内层 `rpcId`。v1 allowlist 仅包括：
-
-- session list/search/create/history/models/selectModel/rename/fork/prompt/attachment/updateQueue/cancel
-- subagent list/history/prompt/interrupt
-- `host.describe`、`host.listDirectory`（只读目录元数据，用于远程 Workspace 选择器）
-- workspace list/create/rename/delete/reorder/attach/archive
-- skill list、agent preset list/select/read
-- goal create/edit/pause/resume/complete/clear
-- `commands.list`、`commands.execute`（经官方 Typert gateway 分发，使用 Host 对当前 Agent 的有效注册命令）
-- LLM provider/model list
-- Host 设置与模型发现平面：`settings.describe/update/replace/mutate`、`credentials.describe/set/unset`、`llm.discoverModels`
-
-`session.attachment` 只转发 Harness 原生的只读查询；Host ApiProxy 必须验证 attachment 已被指定 session 的持久化日志引用后才返回内容。它不能创建、上传、修改或枚举附件。明确禁止 native path open/picker、`settings.openDocument`、目录创建、绕过 File Viewer provider 的文件读取、attachment upload、download 以及任何未列出方法。`host.listDirectory` 只返回单层目录元数据。Host 应优先调用官方 ApiProxy browse capability；当桌面 Harness 只组合 `native` picker 时，Plugin 可在已认证的 Host bridge 内提供等价的只读元数据实现。该兜底必须限制结果数量，只返回目录名、绝对路径、面包屑、Home 路径和 hidden 标志，不得读取文件内容、写入文件系统或扩展为通用文件系统 RPC。若该只读列表能力可用，Bridge 可在 `host.describe` 响应中补充 `canOpenPath: true`，仅用于让 Remote Web 显示目录浏览入口，不代表允许 native picker 或打开路径。`commands.list` 与 `commands.execute` 不是通用方法调用入口：Bridge 必须要求 payload 仅含 `agentId`（`execute` 另含长度受限的 `line` 和空附件数组；当前字段名为 `submittedAttachments: []`，旧 Client 使用 `images: []` 时 Host bridge 会按 Typert descriptor 自动兼容，省略两者时注入空数组），并经官方 Typert gateway 使用 Host 对当前 Agent 解析出的有效命令目录和 handler。命令语法、名称解析、Agent scoped shadowing、参数校验和执行语义均由 Host 命令注册表负责，与本地 Harness UI 一致；未注册命令不会进入 handler。额外字段、非空附件数组、缺失必需参数和超长输入在 Bridge 边界 fail closed。外层 Remote request id 负责安全通道去重，内层 `rpcId` 保持 Harness UI 的原生关联语义。
-
-命令附件字段按 Host 版本选择：v0.1.5 及以上使用 `submittedAttachments`，更早版本使用 `images`；未知版本按旧字段处理。
-
-Host 设置平面允许已认证且通过本地 identity 固定的 Remote peer 配置 Host 当前注册的设置分区，必须满足以下作用域约束，否则在 Bridge 边界 fail closed：
-
-- `settings.update/replace/mutate` 的目标命名空间必须存在于 Host 原生 `settings.describe` 实时返回的目录中（未注册或目录不可用即拒绝）；`patch`/`section`/`ops` 序列化后不得超过 64 KiB，`ops` 最多 64 条，`path` 最多 8 段且每段不超过 64 字节，`ns` 不超过 128 字节。
-- `settings.describe` 返回原生 seam 当前注册的全部命名空间及其已经过原生 secret redaction 的值；Bridge 必须强制把 `hasDocument` 设为 `false`。写入仍可携带 `expectedRevision`，冲突语义由原生 seam 决定。
-- `credentials.describe/set/unset` 沿用 Harness 官方的全局 credential-reference 语义。引用名称必须是 POSIX 环境变量形态（`^[A-Za-z_][A-Za-z0-9_]*$`，最长 128 字节），`set` 的 value 最长 8 KiB。credential 值只允许在 `credentials.set` 入站方向出现，不得写入日志、不得出现在任何响应里。
-- `llm.discoverModels` 只允许探测 HTTPS 端点（localhost 允许 HTTP），禁止 URL 内嵌凭据和 fragment；`baseURL` 最长 2048 字节，`apiKey` 最长 8 KiB，且仅作草稿探测，Host 不存储、不返回该 key。Bridge 必须把所有探测失败折叠为固定的 `model-discovery-failed` 文案和不含 endpoint/key 的安全 details，不得透传 adapter 错误消息。
-- `settings.openDocument`、native path open/picker、目录创建、任意文件访问仍然禁止。设置写入不允许命中实时注册目录以外的命名空间；credential 引用、设置 payload 和模型发现端点必须继续满足上述边界。
-
-#### `harness.api.transfer.*`
-
-`harness.api.transfer.v1` 是 `harness.api.call` 的有界分块封装，用于 rc.2 图片 prompt 和
-`session.attachment` 响应超过单条 4 MiB secure message 的情况。分块重组后的内容仍必须是
-完全相同的 `{ method, rpcId, payload }` 原生 envelope，并再次经过固定 allowlist；它不是新的
-Harness 业务协议，也不能绕过 ApiProxy。Client 不直接调用 DeepSeek Files API，API key、图片
-预处理、上传与 file id 缓存仍只存在于 Host 的官方 adapter。
-
-- `open`: `{ transferId, totalBytes, totalChunks }`，每个 authenticated connection 最多两个活动输入 transfer。
-- `chunk`: `{ transferId, index, data }`，`data` 为 canonical base64，解码后每块最多 512 KiB，必须从 0 开始严格有序且恰好一次。
-- `commit`: `{ transferId }`，完整重组并调用原生 ApiProxy；小响应内联返回，大响应返回 `{ kind: "chunked", transferId, totalBytes, totalChunks }`。
-- `read`: `{ transferId, index }`，严格顺序读取响应分块。
-- `close`: `{ transferId }`，成功、取消或失败后释放输入/输出状态；连接断开时 Host 必须清除该连接的全部 transfer。
-
-单个 transfer 上限 288 MiB（容纳上游默认 200 MiB source image aggregate 的 base64
-envelope），空闲 2 分钟过期。任何重复 id、乱序、重放、非 canonical base64、声明长度不符、
-超限或跨 connection transfer id 都必须 fail closed。每个 chunk 仍作为独立 Remote RPC 经过
-Noise 加密、计数器防重放和 membership/trusted-peer 校验。
-
-#### `harness.api.respond`
-
-Params：`{ "message": ClientResponse }`。只用于回答由 Harness 原生事件流发出的 approval/question ServerRequest；`rpcId` 必须由同一 `connectionId` 的 mux stream 实际发出，Client 不能自行创造可回答的 Host request，也不能回答只发送给其他 connection 的请求。
-
-#### `harness.api.stream.open` / `harness.api.stream.close`
-
-Open Params：
-
-```json
-{
-  "streamId": "client-stream-id",
-  "stream": "mux",
-  "rpcId": "native-open-rpc-id",
-  "payload": {}
-}
-```
-
-`stream` 仅允许 `mux | host`，每条 peer connection 最多同时打开三个原生流：常驻的 host/mux 各一条，加一条 mux 切换缓冲。mux 流的 `payload` 可携带可选 `sessionId`（focus）：提供后 Host 只转发该 session 的 mux 帧（`session/event`、approval、question 等），其余 session 的流量不进入 tunnel；省略时转发全部。Remote Web 每次只关注一个 session，用 focus 避免把其他活跃 session 的大事件流（可能达数 MB）推过 WebRTC/relay 数据面。切换 session 时 Client 先打开新 mux，成功后立即关闭旧 mux；新流失败时保留旧流。Close Params：`{ "streamId": "client-stream-id" }`。`streamId` namespace、三条流上限和生命周期都属于发起它的 `connectionId`；不同 Client 可使用相同 `streamId`，不得互相关闭或接收对方的 tunnel event。连接替换、撤销或断开时 Host 只取消该 connection 的全部流。
-
-### Harness Typert Remote bridge（当前基线 0.2.1，兼容 0.2.0 RC）
-
-`harness.remote.v1` 只承载 `dsh-v0.1.2-alpha.1`–`rc.1` 官方 `TypertGateway` 已编码的 carrier
-envelope；`harness.remote.v3` 承载 `dsh-v0.1.5-rc.1` 的相同官方 carrier 与 Session V3
-业务 envelope。Plugin 不解析或重建远端 Harness Session、Workspace、Approval、Question 等业务模型，也不
-注册第二套 Remote namespace。
-
-两项 capability 复用相同的 `harness.remote.call`、stream 与 transfer RPC。它们的区别是
-Session 业务语义：V3 使用 `SessionWireHeader.version = 3` 与 `isSeeded`，replacement surface
-operation 使用 `{ op: "replace", startSeq, endSeq }`，实时 Assistant 输出使用
-`assistant-stream` frame，并要求最终 `assistant/message.data.stream`。v0.1.2 的 replacement 使用
-`{ op: "replace", start, end }`。Desktop Client 不在 v0.1.2 与 V3 格式之间翻译，只允许相同代际互连；
-Android 与 VS Code 可直接消费各自已声明支持的 Host 格式。
-
-#### `harness.remote.call`
-
-Params：
-
-```json
-{
-  "endpoint": "workspace/create",
-  "payload": { "args": { "request": { "path": "/workspace/project" } } }
-}
-```
-
-`workspace/create` 可在 Host 用户权限下递归创建缺失目录，独立于终端开关。Host 在写入前
-拒绝空路径、NUL、相对路径与根目录；创建和官方注册必须使用完全相同的路径（保留空格及
-符号链接路径语义）。官方注册失败时保留已创建目录，不执行递归清理。此授权只适用于
-Harness 工作区创建，不新增通用写入 RPC。
-
-Result 必须保持官方 Connection RPC 结果：`{ "ok": true, "value"?: ... }` 或
-`{ "ok": false, "error": { "code", "message", "details" } }`。Host 通过启动时捕获的本地
-Gateway dispatcher 调用，禁止回到已切换的 Client facade 形成递归。
-Harness `0.2.1-rc.1` 要求显式 Peer：仅在 ConnectionController 完成账号成员与本地信任认证后，
-为每条连接创建官方 owner Peer。该 Peer 只在 Host 内持有，绑定该连接的 RPC、stream、
-`$events/result` 与插件 Fetch 路由，断线即 dispose；Client 不得提供 principal/Peer，
-不得共享浏览器 Peer 或在重连时复用已销毁 Peer。Remote 固定 allowlist 仍独立生效。
-
-固定 allowlist 包括原生 UI 所需的 Session、Workspace、Commands、Goals、Settings、
-Credentials、LLM、Skills、Subagents、Message Feedback、Plugin Inventory、File References、
-Session Reference、只读 `directoryPicker/list` 与布尔能力探测 `session/canOpenWorkspacePath`
-endpoints、只读 `remoteAccess/follow`，以及 Gateway 内部的 `$events` 和
-`$events/result`。明确禁止 `directoryPicker/pick`、`directoryPicker/createDirectory`、
-`session/openWorkspacePath`、Settings/native open、动态 Cordis package/source/runtime 操作、
-Agent Preset copy/delete 和任何未列出的 endpoint。endpoint 必须命中代码内固定集合，不能
-根据 Typert registry 动态扩张。`directoryPicker/list` 遇到只支持 Browser capability 的 Host
-picker 时，可以退回 Plugin Host 本地只读目录枚举；`session/canOpenWorkspacePath` 可基于该
-受限枚举返回 `true`，且仍只允许单层目录元数据。Client 的 Gateway target switch 必须让
-`dynamicCordisRunner/*` 固定调用本地 Gateway，不得因选中远端 Host 而把本机 UI/runtime
-装载请求转发到 Host。
-
-原生自动化任务 UI 的 `schedule/list`、`schedule/catalog`、`schedule/history`、
-`schedule/update` 与 `schedule/delete` 使用相同官方 carrier，支持列表、投递历史、修改与删除。
-任务绑定、输入校验、更新冲突和持久化均由 Host 官方 Schedule service 处理，Remote 原样返回
-业务结果；`schedule/changed` 复用官方 `$events` 通道。创建任务仍通过会话中的官方
-`schedule_create` 工具，不开放不存在的 Remote `schedule/create` 或按 namespace 放开其他方法。Client 的本机 HTTP
-dispatcher 将远程 RPC 拒绝与传输错误封装为官方 `{ ok: false, error }`，保留 request 的
-`rpcId`，不得回落到本地服务或把预期拒绝变成裸 HTTP 500。
-
-Harness `0.2.1` 增加固定官方端点 `userQuestions/answer`（call）、`userQuestions/attachWait`（stream）与可选 `claudeCodeMods/pressBand`（call）、`claudeCodeMods/watchBand`（stream）。它们复用现有加密 carrier，不增加 Remote namespace。问答使用 Gateway 验证的 `agentId`、`callId`；Mods 使用 `agentId`、`generation` 和 `actionId`，所有业务校验由官方 Gateway/service 执行。禁止按 namespace 放开其他方法。
-
-限时问答事件保留官方 `wait.callId` 与 `wait.timed`；Client 先打开 `attachWait`，根据 Host 返回的 `remainingMs` 计时，窗口内回答沿用 `$events/result`，到期回传具备 `name: UserQuestionError`、`code: ASK_TIMED_OUT` 的拒绝结果。断线释放 claim 并取消本地计时，禁止重放回复。只有 Host 的 `userQuestions.active` projection 标记 `continued` 后，才可调用 `answer` 补答；`answer` 接受回复仅表示已排队，Client 不将其提前标记为已回答；`settled` 确认问题已结束。投影序号落后时不得恢复旧问题。上一版 RC 没有 `wait.timed` 的问答保持旧事件流程。
-
-当前兼容维护目标为 Typert Session V3 `0.2.x`；前述 ApiProxy 章节仅保留历史线协议，当前 Host 不再实现其路由，Plugin Client 与 Android 不再连接该 carrier。
-
-#### `harness.remote.stream.open` / `harness.remote.stream.close`
-
-Open Params：`{ "streamId", "endpoint", "payload" }`；Close Params：`{ "streamId" }`。
-`endpoint` 可为 allowlisted stream Remote（例如 `workspace/follow`、`session/follow`、
-`session/control`）或 `$events`。每个 authenticated connection 最多 16 条 alpha stream；
-stream id、取消和断开清理均按 `connectionId` 隔离。
-
-`session/follow` 与 `session/page` 复用官方 `SessionAddress`：仅 catalog 明确标记
-`origin: 'subagent'` 的会话使用 `{ kind: 'subagent', parentSessionId, childSessionId, mode }`；
-普通会话和 fork 会话使用 `{ kind: 'session', sessionId }`。`parentSessionId` 也表示 fork
-来源，不能单独作为 subagent 判据；Host 的 origin/parent 校验失败不得通过地址降级绕过。
-
-Host 对每个 item 发送 `harness.remote.frame`：
-
-```json
-{ "streamId": "...", "hasValue": true, "value": {} }
-```
-
-`value` 可省略，此时 `hasValue: true` 表示官方 stream 实际产生了一个 `undefined` item，
-不能把它解释成流结束。终止通过 `harness.remote.stream.closed` 单独发送，reason 为
-`cancelled|completed|failed|peer-disconnected`；`failed` 可携带 Gateway 归一化后的
-`failure: { code, message, details }`。
-
-支持 `harness.remote.stream.transfer.v1` 的 Host 允许 Client 在 open 中显式附加
-`transferFrames: true`。Client 必须先通过 `harness.transport.describe` 确认该能力；
-旧 Host 不接收该字段，未选择此能力的 Client 继续收到原有 inline 帧。
-选中后，超过 4 MiB secure-message 上限的单个 item 使用以下描述帧，不能同时含 `value`：
-
-```json
-{ "streamId": "...", "hasValue": true, "transfer": {
-  "kind": "chunked", "transferId": "UUID", "totalBytes": 6000000, "totalChunks": 12
-} }
-```
-
-`harness.remote.transfer.read/close` 按既有 512 KiB 分块规则读取并释放该输出 transfer；
-拼回的 UTF-8 JSON 是完整原帧 `{ streamId, hasValue: true, value? }`，禁止嵌套 transfer，
-必须核对 streamId、总大小、块数、逐块序号/字节数及 canonical base64。单项最多 288 MiB，
-与 unary response 共用每连接最多两个输出 transfer 的限额。Host 在 Client 完成读取并
-close 前暂停该 source，后续 delta 和 closed 不能越过它；Client 按序重组后才交给原生 UI。
-Client 的 256 项/4 MiB 等待队列只存小描述，同一 stream 同时只重组一项；不截断消息、
-工具结果或游标，不修改 SessionStore。取消、断线、提前 close、乱序读取及 2 分钟 idle
-均终止该 stream 并释放 transfer；失败不重放 prompt 或其他操作。
-
-当前 Desktop Plugin 已实现此可选能力。其他 Client 未显式启用时沿用原协议；此扩展
-不要求 Server 变更，也不提高单条加密消息或 Relay 帧上限。
-
-`$events` 是官方 alpha Gateway 的 Host-to-Client Cordis event stream。Client 对 waterfall
-事件的结果必须经 allowlisted `$events/result` unary endpoint 返回原 Host；Plugin 不创造
-permission id、decision enum 或额外响应状态机。
-
-#### `harness.remote.transfer.*`
-
-`harness.remote.transfer.v1` 是 `harness.remote.call` 的有界分块封装。操作、512 KiB chunk、
-288 MiB 总大小、严格有序/恰好一次、canonical base64、每连接输入/输出各两个 transfer 和
-2 分钟 idle 规则与 `harness.api.transfer.v1` 相同。重组后的 JSON 必须仍是
-`{ endpoint, payload }`，并再次经过同一固定 endpoint allowlist；它不能绕过 Gateway 或
-扩展可调用业务面。直接调用若收到 `RESPONSE_TOO_LARGE`，Client 必须以相同请求自动重试一次
-该分块路径；其他错误不得触发隐式重试。
-
-新版 DSH 0.1.6 的 `permissions` Session 投影仅保留 `currentValue`；选项通过官方
-`permissionPresets/catalog`（`{ args: {} }`）读取，返回 `{ options: [{ value, name, description? }] }`。
-Host 固定 allowlist 仅增加该只读 endpoint；预设切换继续使用官方 `commands/execute`。
-旧版投影自带 `options` 时继续使用原选项。catalog 不可用时不得猜测选项或提升权限。
-
-### Native sidebar: read-only files and Host-configurable terminal
-
-Harness `0.1.6-alpha.2` 原生侧栏通过现有 `harness.remote.*` carrier 传输；不新增 Harness wire format。
-Android 用户可显式下载工作区原文件到系统目录选择器授权的手机目录（每文件最多 100 MiB，包含恰好 100 MiB；独立于 8 MiB 预览上限）。复用下述 `stat` / `readBytes` 分块读取及路径、版本、大小和取消校验，不新增 download RPC，不写 Host 文件；Office 下载保存原文件，转换后的 PDF 仅用于预览。
-
-固定只读 allowlist：`workspaceFiles/list|stat|read|readBytes|readAll|readRelated|changes`，以及
-`officeToPdf/generation|render`。Host 官方 Session lookup、组合文件系统、分页与大小限制继续生效。
-注意：上游 `list` / `changes` 限于工作区；文件读取遵循 Session 文件系统权限，允许工作区外的已授权文件，
-不能把“只读”表述成“只能读取 cwd 内文件”。旧 `fileviewer.read.v1` 仍使用 provider 授权。
-
-`terminal.enabled` 默认 true。Host 本地开关切换即保存并更新拦截，在后续加密 capability 探测中宣告 `harness.terminal.v1`。
-只允许 unary `terminal/environment|shells|list|create|write|resize|rename|close` 与 stream
-`terminal/follow|retain`；不允许 wildcard、exec、spawn 或改变官方终端语义。
-Harness 从 `0.2.1-alpha.3` 起将原生输入改为 `terminal/attach` 双向流，RC.1 沿用此契约。
-本仓库不增加通用 uplink RPC：Desktop 在本地将原生 attach 转成既有 follow/write/resize，
-Host 在通过终端策略后将 Harness follow 转成官方 attach。
-每个 attachment 的输入 sequence 从 1 递增，Host ack 后才完成 write/resize；拒绝、取消或
-断线不能确认或重放输入。Host 每 attachment 至多 32 个待确认输入，队列上限 64 项/256 KiB；
-原生客户端侧输出缓冲最多 256 项/4 MiB。状态快照按官方 writable 映射既有 controllerId。
-旧 Host 的终端环境在本地补充 `maxBufferedBytes=262144`，不扩展 Host 权限。
-
-关闭时，任何终端调用都返回 `TERMINAL_DISABLED`，提示用户在 Host 本地开启开关后重试。
-这个提示不能用于一般登录/连接失败。开关是对受信任 Remote 设备的 Shell 授权，不是 Agent 审批：
-终端继承 Host 执行环境系统用户权限，cwd 不是 filesystem sandbox。
-
-Host 生命周期内记录 `(sessionId, terminalId) -> authenticated deviceId`，最多 256 个归属记录；
-Client 不能接管本地创建或其它设备的终端。list 仅返回本设备归属；write/resize 还必须命中当前连接
-建立的 attachment。断开结束 follow/retain，不重放 write；重新连接通过官方快照恢复已保留的终端。
-进程回收遵循上游保留/空闲策略，Host 重启不恢复进程。终端关闭成功移除归属。
-
-Host 访问设置禁止由 Remote `settings/update|replace|mutate` 修改（命名空间
-`ds-harness-remote`、`dsh-remote`，包括 legacy ApiProxy）；只能通过 Host 本地设置入口修改。
-加密发送串行化，队列最多 8 MiB / 256 消息；Relay 等待 WebSocket 缓冲回落至 512 KiB，
-最多等待 10 秒，失败关闭通道。Client stream 队列最多 4 MiB / 256 帧，超限终止流并要求恢复。
-这些上限不保证终端每一行输出都可保留；恢复使用上游有界屏幕快照。
-
-### Restricted loopback preview
-
-Capability `loopback.http-ws.v1`，唯一方法 `loopback.call`，schema 和共享类型在
-`packages/protocol/src/loopback.ts`。所有请求必须经已有 membership + trusted identity + Noise 通道。
-Host `loopback.ports` 是本地配置的端口白名单，默认空，最多 16 个，范围 1024–65535；在 Host 本地保存后立即生效，无需重启。
-撤销端口时 Host 必须关闭所有连接中该端口已有的 HTTP/WebSocket 句柄，包括等待响应或握手的请求，
-结束挂起的读取并丢弃该句柄缓存的数据；仍被允许的端口不受影响。重新允许端口后必须新建句柄，不能恢复已撤销的句柄。
-目标固定 IPv4 `127.0.0.1`，不接受 hostname、URL、DNS、CONNECT、TLS 或任意 TCP 通道。
-请求 HTTP body 允许 POST/PUT 等开发服务操作；这不是只读文件通道，授权端口意味着允许与该服务交互。
-
-请求为以下严格对象：
-
-- `{op:"describe"}` → `{ports:number[]}`。
-- `{op:"http.open", id:UUID, port, path, method, headers:[name,value][], body?:base64}` → `{status,headers}`。
-- `{op:"http.read", id}` → `{data:base64,done:boolean}`，按需读取最多 64 KiB，一次仅一个在途 read。
-- `{op:"ws.open", id, port, path, headers, protocols:string[]}` → `{protocol:string}`。
-- `{op:"ws.send", id, data:base64, binary:boolean}` → `{sent:true}`；按顺序发送，不重放。
-- `{op:"ws.read", id}` → `{messages:[{data,binary}],closed:boolean}`，最多等待 20 秒；仅一个在途 read。
-- `{op:"close", id}` → `{closed:true}`，幂等清理 HTTP/WS handle。
-
-handle 按加密连接隔离；最多 16 个。HTTP 头等待 20 秒，请求体最大 1 MiB，响应最多 64 MiB；
-WS 单消息最大 256 KiB、待消费队列最大 1 MiB / 256 消息。60 秒没有 RPC 活动回收 handle；
-断线清理全部 handle。禁止 Host 自动跟随 HTTP 或 WS 重定向；不记录 headers/body/URL 查询内容。
-
-Client Plugin 在本机 `127.0.0.1` 的随机端口创建代理，每个 Host 端口使用独立随机
-`dsh-<192-bit secret>.localhost` origin。必须验证完整 Host 与有值的 Origin，拒绝 service worker 注册，
-移除 hop-by-hop headers、Cookie Domain 和跨 origin 重定向。上游 Origin 按已授权目标重写，
-HTTP 请求/响应和 WS 消息在端到端加密通道中传输，Relay 只处理密文。
-浏览器→本机代理与 Host→loopback 服务是本机 HTTP/WS，不宣称这两段是 TLS。
-
-第一版入口是 Desktop / 浏览器连接本机 Harness 时的 Remote Header「预览服务」，输入授权端口后
-打开原生 Browser tab；相对资源路径与使用当前 origin 的 HMR WebSocket 可正常转发。
-硬编码远端 localhost 地址、外部重定向、HTTPS upstream、远程 Web preview gateway、Android/VS Code
-预览 UI 不在本版范围。浏览器必须支持 `.localhost` 的 loopback 解析；预览域名是临时访问凭据，
-退出 Remote 或断线关闭监听器。普通公网网页仍由原生侧栏浏览器直接访问。
-
-### File Viewer read bridge
-
-`fileviewer.read.v1` 仅用于把已安装 `dsh-file-viewer` 的现有只读能力带到 Remote UI，
-不构成通用文件系统 RPC。业务方法只有 `fileviewer.call`：
-
-```json
-{
-  "endpoint": "readRange",
-  "payload": {
-    "path": "/workspace/report.csv",
-    "offset": 0,
-    "length": 524288
-  }
-}
-```
-
-`endpoint` 只允许：
-
-- `stat`：payload `{ "path": locator }`；
-- `readRange`：payload `{ "path": locator, "offset": nonNegativeInteger, "length": 1..524288 }`；
-- `list`：payload `{ "path": locator }`，返回最多 1000 项。
-
-Host 必须调用 `fileViewerHost` 服务，让被选中的 File Viewer provider 执行根目录或 locator
-授权；Remote 不得直接调用 Node filesystem 绕过该边界。Host 必须再次验证返回 schema 和
-大小。Client 可把多个不超过 512 KiB 的 range 拼成 File Viewer 所需的较大读取。
-
-禁止 `readHead`（Client 以 offset 0 的 `readRange` 实现）、`openExternal`、写入、上传、删除、
-重命名、执行和任意 endpoint。Host 未安装 File Viewer、请求超限、provider 拒绝或返回异常时
-必须 fail closed。错误不得回显 Host 内部路径或原始 filesystem 异常。
-
-### Workspace upload
-
-`workspace.upload.v1` 是将文件保存到**当前会话工作区根目录**的可选能力。四个 RPC
-只在已认证的端到端加密业务通道内调用，Server 仅转发密文，不接收、暂存或解析文件。
-该能力独立于 Harness 的业务 carrier、图片 transfer 和只读文件预览。
-消息继续使用原有 text/image 结构；本扩展不新增消息 `attachments` 字段或文件内容 part。
-
-#### 能力协商与会话范围
-
-建立 Noise 通道后，Client 必须通过 `harness.transport.describe` 确认
-`capabilities` 包含 `workspace.upload.v1`，才能发起以下 RPC。该声明表示 Host 实现了
-上传协议，不保证任意会话都有可写工作区。Host 按公开 `sessionId` 解析可信目录：
-
-| 会话来源 | 公开 sessionId | Host 目录 authority |
+| op | Params（省略 op） | Result |
 | --- | --- | --- |
-| Harness Session V3 | 原生 Session ID | 当前已认证官方 Peer 的 `session/list` 中，精确匹配可见会话的绝对 `cwd` |
+| `describe` | 无 | `{ports:number[]}` |
+| `http.open` | `{id:UUID,port,path,method,headers,body?:base64}` | `{status,headers}` |
+| `http.read` | `{id}` | `{data:base64,done:boolean}` |
+| `ws.open` | `{id,port,path,headers,protocols}` | `{protocol:string}` |
+| `ws.send` | `{id,data:base64,binary:boolean}` | `{sent:true}` |
+| `ws.read` | `{id}` | `{messages:[{data,binary}],closed:boolean}` |
+| `close` | `{id}` | `{closed:true}`，幂等 |
 
-Harness 旧 carrier、未知或不可见会话、缺失绝对目录、
-后端不可用时必须拒绝，不能回退到 Client 自报目录。Web 对旧 Host 或当前不支持的会话禁用入口。
+每连接最多 16 handles，60 s 无 RPC 活动进入回收；断线全部清理。同句柄只允许一个在途 read。HTTP 头/读取等待 20 s，请求体最多 1 MiB、响应最多 64 MiB，每次读最多 64 KiB；WS 单消息最多 256 KiB，待消费队列最多 1 MiB / 256 消息，read 最多等 20 s。Host 不自动跟随 HTTP/WS 重定向，不记录 headers/body/query。
 
-#### RPC 参数与结果
+[本机预览代理](<../packages/plugin/src/loopback-preview.ts>)只监听本机 `127.0.0.1` 随机端口，每 Host 端口使用独立随机 `dsh-<192-bit secret>.localhost` origin；校验完整 Host 及有值的 Origin，拒绝 service worker，移除 hop-by-hop 头、Cookie Domain 和跨 origin 重定向，按授权目标重写上游 Origin。临时预览域名也是访问凭据，退出 Remote/断线关闭 listener。
 
-所有 Params 都是严格对象，拒绝额外字段。`sessionId` 为 1–512 字符的公开会话 ID；
-`uploadId` 是 Client 在发送 open **之前**生成的 UUID。上传句柄只在创建它的连接及
-`sessionId` 内有效，不允许跨连接、跨会话复用，不支持跨连接续传。
+UI 入口用于 Desktop 或连接本机 Harness 的浏览器；不承诺移动端、外部 Remote Web preview gateway 或硬编码远端 localhost URL。浏览器须支持 `.localhost` loopback 解析。浏览器→本机代理、Host→服务这两段是本机 HTTP/WS，不宣称 TLS；跨机业务段由 Noise 保护。
+
+## 8. Workspace upload
+
+`workspace.upload.v1` 是独立的当前会话根目录写入例外，不扩展只读文件、图片 transfer 或任意路径 RPC。[authority resolver](<../packages/plugin/src/workspace-upload-authority.ts>)只接受原生 Session V3：经当前官方 Peer 的 `session/list` 精确匹配可见 sessionId 的绝对 cwd；旧 carrier、未知/不可见会话或退役外部命名空间均拒绝，不回退 Client 自报目录。
+
+### 8.1 四个严格 RPC
+
+所有 Params 拒绝额外字段。sessionId 1–512 字符；uploadId 是 Client **open 前**生成的 UUID，绑定创建它的连接和会话，不支持跨连接续传。
 
 | RPC | Params | Result |
 | --- | --- | --- |
-| `workspace.upload.open` | `{sessionId, uploadId, name, totalBytes}` | `{uploadId, chunkBytes}` |
-| `workspace.upload.chunk` | `{sessionId, uploadId, offset, data}` | `{uploadId, receivedBytes}` |
-| `workspace.upload.commit` | `{sessionId, uploadId}` | `{name, path, bytes}` |
-| `workspace.upload.abort` | `{sessionId, uploadId}` | `{aborted:true}` |
+| `workspace.upload.open` | `{sessionId,uploadId,name,totalBytes}` | `{uploadId,chunkBytes}` |
+| `workspace.upload.chunk` | `{sessionId,uploadId,offset,data}` | `{uploadId,receivedBytes}` |
+| `workspace.upload.commit` | `{sessionId,uploadId}` | `{name,path,bytes}` |
+| `workspace.upload.abort` | `{sessionId,uploadId}` | `{aborted:true}` |
 
-- `open`：`totalBytes` 是非负整数：Host 验证当前连接为 LAN 或直接 P2P 时最大 1 GiB（1,073,741,824 bytes）；TURN、Relay、未知路径最大 20 MiB。Host 在 open、chunk 和 commit 重新检查实际路径；大文件传输回退至中继时拒绝并清理未提交数据。旧 Host 可保留 20 MiB 限额，Client 不得自动重传。`name` 是单个文件名，UTF-8 编码最多
-  220 bytes；禁止 `/`、`\`、ASCII 控制字符、DEL、`<>:"|?*`、`.`、`..`、尾部点/空格、
-  Windows 保留名，以及 Host 临时文件前缀 `.dsh-upload-`。不能传 `cwd`、目标目录或目标路径。
-  Host 当前返回 `chunkBytes: 65536`，表示后续每块**解码后**最多 64 KiB。
-- `chunk`：`offset` 是从 0 开始的非负整数字节偏移，必须等于上一块确认后的
-  `receivedBytes`。`data` 使用标准、规范的 Base64（含所需 padding），不使用 Base64URL；
-  解码结果不得为空、不得超过 `chunkBytes`，累计不得超过 `totalBytes`。Host 顺序写入，
-  返回累计接收字节数；Client 必须核对 `uploadId` 和 `receivedBytes`，不能跳块或重复追加。
-  Client 应按文件切片编码，不能把完整文件一次展开为 Base64。
-- `commit`：只有累计字节数等于 `totalBytes` 才能提交；零字节文件可直接 open → commit。
-  Host flush 后原子发布，已有文件、目录或符号链接均不能覆盖。同名时依次尝试
-  `name (1).ext` 等名称，最多 10,000 个候选；结果中的 `name` 是最终名称，
-  `path` 必须严格等于 `./` 加最终 `name`，`bytes` 必须等于 `totalBytes`。
-- `abort`：移除同一会话下尚未提交的上传；不存在或已提交时幂等返回 `{aborted:true}`，
-  不删除已经发布的文件。活动句柄属于其他会话时返回 `UPLOAD_NOT_FOUND`，不影响原上传。
+[实现](<../packages/plugin/src/workspace-upload.ts>)及[路径限额](<../packages/plugin/src/workspace-transfer-limits.ts>)：
 
-例如上传原名 `report.txt` 的三个字节 `abc`，且目录中已有同名文件：
+- totalBytes 为非负整数，允许零字节。Host 验证路径为 LAN/直接 P2P 时最大 1 GiB（1,073,741,824 bytes），TURN/Relay/未知最大 20 MiB。open/chunk/commit 都重新检查，较大传输降级到中继时拒绝并清理；当前插件 LAN 路径不自动降级。
+- name 是单个文件名，UTF-8 最多 220 bytes；禁止 `/`、`\`、ASCII 控制字符、DEL、`<>:"|?*`、`.`/`..`、尾部点/空格、Windows 保留名和 `.dsh-upload-` 前缀。不接受 cwd、目录或路径。
+- 当前 open 返回 chunkBytes=65536，表示每块解码后最多 64 KiB。data 为标准 canonical Base64（含必需 padding），不是 Base64URL；不可为空，offset 必须等于已确认累计 receivedBytes，总量不能超过声明。Client 按切片编码并核对回包，不展开整个文件或重复追加。
+- 收满才能 commit；零字节可直接 open→commit。Host flush 后以 hard-link 原子、无覆盖发布；文件、目录、符号链接均不覆盖。同名尝试 `name (1).ext` 等，最多 10,000 候选；返回 path 精确等于 `./` + 最终 name，bytes 等于声明值。
+- abort 只删除同会话的未提交上传；不存在/已提交时幂等成功，不删除发布文件。其他会话活动句柄返回 `UPLOAD_NOT_FOUND`，不能破坏原上传。
 
-```text
-workspace.upload.open
-  Params: {"sessionId":"session-1","uploadId":"550e8400-e29b-41d4-a716-446655440000","name":"report.txt","totalBytes":3}
-  Result: {"uploadId":"550e8400-e29b-41d4-a716-446655440000","chunkBytes":65536}
-workspace.upload.chunk
-  Params: {"sessionId":"session-1","uploadId":"550e8400-e29b-41d4-a716-446655440000","offset":0,"data":"YWJj"}
-  Result: {"uploadId":"550e8400-e29b-41d4-a716-446655440000","receivedBytes":3}
-workspace.upload.commit
-  Params: {"sessionId":"session-1","uploadId":"550e8400-e29b-41d4-a716-446655440000"}
-  Result: {"name":"report (1).txt","path":"./report (1).txt","bytes":3}
-```
+### 8.2 落盘、清理与未知结果
 
-以上 Params/Result 仍使用 §16 的 `rpc.request` / `rpc.response` / `rpc.error` envelope，
-每次调用各有独立 request ID；上传顺序由 `uploadId`、`offset` 和 Host 状态共同约束。
+每连接最多 2 个活动上传；在可信根目录排他创建随机 `.dsh-upload-*.part`，权限 0600。根目录经 realpath 和 dev/ino 验证，写块和发布前重新解析会话 authority 及目录身份；临时文件发布/清理也检查身份，不跟随替换后的根目录或删除替换条目。Host 本地进程仍有原有权限，本协议不隔离恶意本地进程并发改目录。
 
-#### 生命周期、重试与落盘边界
+每次目录 authority lookup 最多 15 s，未提交数据 2 min idle 后由周期/下一调用清理。失败、取消和断线清理未提交临时文件；崩溃残留不能续传。
 
-每连接最多 2 个活动上传。Host 在工作区根目录排他创建随机 `.dsh-upload-*.part`
-临时文件，权限为 `0600`；根目录必须经过 realpath 与目录身份验证，并在分块写入、
-发布前重验会话 authority 和根目录身份。目录改变或失去 authority 时拒绝继续。
-Host 本地进程仍保有原有文件系统权限，本协议不隔离恶意本地进程的并发目录修改。
+原子发布是提交点：之后 abort、断线和 Client 取消不能撤销文件。每连接最多缓存 64 个提交结果、最多 2 min；缓存内同 session/uploadId 的 commit 重试回原结果，不重复发布。open/chunk 不幂等重放；chunk 结果未知或 commit 缓存过期时不得盲目重试。commit 超时可能已落盘，重新上传使用新 UUID 且可能出现自动改名副本；abort 成功不能证明此前没有提交。
 
-未提交上传在空闲达到 2 min 后进入清理范围；Host 定时或处理下一次调用时回收。
-取消、失败和连接断开也清理未提交临时文件；不得跟随被替换的根目录或删除被替换的
-临时条目。进程崩溃后的残留不支持恢复上传。每次目录 authority 解析最多等待 15 s。
+文件路径只作为普通草稿文本引用，不新增会话 attachments/content part。Client 切换 Host/会话/连接对象时取消旧未完成上传，不把迟到结果加入新草稿；已发布文件保留。文件内容、文件名和绝对路径不写 Remote 日志。
 
-原子发布成功是提交点。提交点后的 abort、断线或 Client 取消不能撤销文件。
-Host 为每连接最多缓存 64 个提交结果，保留至提交后 2 min 或被淘汰；缓存存在时，
-同一会话、同一 `uploadId` 的 commit 重试返回原结果，不重复发布。重复 open 不是
-幂等恢复；chunk 也不支持同偏移重放。chunk 结果未知或提交缓存已失效时，不得盲目重放。
+### 8.3 上传错误
 
-commit 超时/丢包意味着结果未知，工作区中可能已有文件；重新上传必须使用新 `uploadId`，
-并可能产生一个自动改名的副本。Client 在 open/传输失败时可用已知 `uploadId` 尝试 abort，
-但不能把 abort 成功解释为“此前的 commit 未发生”。Client 本地取消应立即停止等待，
-不能等待原 RPC 或 abort 回执后才释放上传队列；迟到回复不能继续分块或加入草稿。
-
-Web 在选择、拖拽或粘贴文件后开始上传，每个输入栏最多保留 5 个文件；这是 Web 的
-交互限制，不是 Host 全局配额。所有保留的上传成功前禁止发送；失败需重试或移除。
-成功后将 Host 返回路径以普通文本（例如 `已上传文件：./report (1).txt`）插入草稿。
-移除已完成条目只移除草稿引用，工作区文件保留。切换 Host/会话取消未完成上传并清除旧引用；
-图片 Prompt 的既有行为保持不变。异步编码图片和发送确认回调必须重验当前会话、连接与
-文件批次，不能漏过新加入的文件或清理其他会话的草稿/上传条目。同 Host/会话的连接对象
-替换也要取消原连接的未完成上传，并使条目可重试。文件内容、文件名、绝对路径不得写入 Remote 日志。
-
-#### 上传错误
-
-错误仍使用 §16.3 的 envelope，不回显路径、文件内容、原始异常或 stack。
-以下 `UPLOAD_*` 属于子系统扩展码，不要求加入 v1 标准错误码枚举：
+外层仍为 Remote rpc.error，安全 message 不含路径、内容、原始异常或 stack。主要扩展码：
 
 | code | 含义 |
 | --- | --- |
-| `INVALID_MESSAGE` | 参数类型、额外字段、文件声明大小或 Base64 字符串长度等 schema 校验失败 |
-| `FEATURE_NOT_SUPPORTED` | Host 没有安装该上传处理器 |
-| `UPLOAD_INVALID_NAME` | 文件名不满足上述限制 |
-| `UPLOAD_ID_IN_USE` | 当前连接中该 UUID 已用于活动上传或仍有提交缓存 |
-| `UPLOAD_LIMIT` | 当前连接活动上传已达上限 |
-| `UPLOAD_WORKSPACE_UNAVAILABLE` | 会话无法解析为可信绝对工作区 |
-| `UPLOAD_WORKSPACE_CHANGED` | 会话目录或根目录/临时文件身份改变 |
-| `UPLOAD_NOT_FOUND` | 活动句柄不存在、已过期或 session 不匹配；无缓存的 commit 也返回此码 |
-| `UPLOAD_INVALID_CHUNK` | 非规范 Base64、错误偏移、空块或解码后超限 |
-| `UPLOAD_INCOMPLETE` | 收到的字节数不足声明大小 |
-| `UPLOAD_NAME_CONFLICT` | 所有候选文件名均已占用 |
-| `UPLOAD_TIMEOUT` | 目录 authority 解析超时 |
-| `UPLOAD_CLOSED` | 上传连接已关闭 |
-| `UPLOAD_FAILED` | 文件系统或其他内部操作失败，不公开原始异常 |
+| `INVALID_MESSAGE` | schema/额外字段/声明大小/Base64 字符串长度失败 |
+| `FEATURE_NOT_SUPPORTED` | 未安装上传处理器 |
+| `UPLOAD_INVALID_NAME` | 非法文件名 |
+| `UPLOAD_ID_IN_USE` | 活动或缓存中的 UUID |
+| `UPLOAD_LIMIT` | 活动数或路径大小限额 |
+| `UPLOAD_WORKSPACE_UNAVAILABLE` | 无可信绝对工作区 |
+| `UPLOAD_WORKSPACE_CHANGED` | authority、根目录或临时条目改变 |
+| `UPLOAD_NOT_FOUND` | 无句柄、已过期、会话不符或无 commit 缓存 |
+| `UPLOAD_INVALID_CHUNK` | 错偏移、非规范/空/超限块 |
+| `UPLOAD_INCOMPLETE` | 未收满 |
+| `UPLOAD_NAME_CONFLICT` | 所有候选名称被占用 |
+| `UPLOAD_TIMEOUT` | authority lookup 超时 |
+| `UPLOAD_CLOSED` | 连接已关闭 |
+| `UPLOAD_FAILED` | 安全归一化的内部失败 |
 
-Harness authority 校验失败也可能直接返回错误。Client 不应只按这张表推断全部错误。失败可能使该活动上传被清理；除仍在缓存
-内的 commit 重试外，用户重新上传应创建新的 UUID，不自动重放有副作用的调用。
+失败可能清理活动上传；除了有效 commit 缓存外，不自动重放有副作用的调用。authority 错误也可能来自原生服务，不应把此表当作所有失败的穷举。
 
-## 20. Events
+## 9. 固定插件路由
 
-当前 Plugin 仅发送 `harness.remote.frame` / `harness.remote.stream.closed`。以下 `harness.api.*` 定义仅为已退役的原生 Harness 历史契约。
+`plugin.route.v1` / `plugin.route.call` 不是任意插件反向代理。[Host bridge](<../packages/plugin/src/plugin-route-bridge.ts>)只允许严格 `{route:"api/bot",body:{endpoint,payload?}}`，payload 只能是普通 JSON object 或 null；禁止路径变体、query、官方 Harness 路由和任意其他插件。
 
-冻结 Android 原型事件（`session.created`、`session.updated`、`message.created`、
-`message.delta`、`tool.started`、`tool.updated`、`tool.finished`、
-`permission.requested`、`permission.resolved`、`agent.status`、`connection.stats`）
-已退出协议，Host 不得发送，Client 不得依赖。历史类型概览见 §18。
-
-Event envelope：
-
-```json
-{
-  "v": 1,
-  "id": "01KEVENT...",
-  "type": "event",
-  "timestamp": 1786000000000,
-  "payload": {
-    "seq": 8272,
-    "event": "harness.api.frame",
-    "data": {}
-  }
-}
-```
-
-`seq` 在同一 Host identity 上严格递增。重放必须保留原始 seq/id/timestamp。
-
-### `harness.api.frame`
-
-data：`{ "streamId": "...", "frame": RpcRequest<MuxFrame | HostFrame> }`。该 event 不进入 Host 的通用 seq replay buffer；Harness Client Runtime 负责按原生流语义重连并重新取得 history baseline。
-
-### `harness.api.stream.closed`
-
-data：`{ "streamId": "...", "reason": "cancelled|completed|failed|peer-disconnected" }`。Client 收到后必须结束对应 iterator；transport 意外关闭时本地模式切换器必须 fail closed，不得继续向旧 Host 提交请求。
-
-### `harness.remote.frame`
-
-data：`{ "streamId": "...", "hasValue": true, "value"?: unknown }`。`hasValue` 区分显式
-`undefined` item 与无数据；该 event 不进入通用 seq replay buffer。
-
-### `harness.remote.stream.closed`
-
-data：`{ "streamId": "...", "reason": "cancelled|completed|failed|peer-disconnected", "failure"?: { "code", "message", "details" } }`。
-Client 收到后结束对应 iterator；`failed` 必须以 Gateway 归一化 failure 拒绝 iterator。
-
-## 21. Event Replay 与重连
-
-本节旧 `sync.from` 机制已退出 Plugin。Desktop Client 重连后重新打开官方 mux/host
-stream，并由 Harness UI 重新读取原生 history baseline；Plugin 不维护第二套 replay buffer。
-
-Client 为每台 Host 持久化 `lastSeq`，但不必持久化解密后的 conversation。
-
-Secure channel 恢复后调用扩展 RPC：
+固定操作：
 
 ```text
-sync.from
+state models efforts exchange earlier usage room-progress schedules
+create-bot duplicate-bot update-bot delete-bot set-main set-flags
+create-room update-room delete-room
+add-agent agent-session agent-adopt agent-archive agent-rename remove-agent
+send btw btw-cancel room-continue answer-question dismiss-question view-reply
+approval-answer stop-member-work
 ```
 
-Params：
+`approval-answer` 仅允许 `allow`（单次）或 `reject`。卡片、问题、会话身份和结果由 Host DS Bot 原生 handler 校验；不开放安装升级、凭据、connector、能力脚本、memory 写入、任意调度 mutation 或浏览器控制。请求和响应序列化最多 4 MiB，超时 30 s，返回 `{status,json}`，必须读取内层业务成功/失败。
 
-```json
-{ "afterSeq": 8271 }
-```
+[dispatcher](<../packages/plugin/src/plugin-route-dispatcher.ts>)优先使用官方 Connection shared Fetch handler，并绑定当前认证 Peer；只有旧 carrier 缺失时才使用既有认证 loopback HTTP，不是新增公网 listener。无 carrier 返回不可用，未注册路由保持 404。
 
-Result：
+[Client 兼容入口](<../packages/plugin/src/plugin-route-client.ts>)只拦截指定同源 POST，远程模式断线、缺能力或非原生 catalog 时拒绝，不回落本地 Bot 数据。发布新 Bot/Agent roster 引用前确认原生 Session 目录存在相关 ID，必要时通过官方 refresh 更新，不创建另一套持久会话。此兼容点不表示所有第三方插件页面都已适配。
 
-```json
-{
-  "events": [],
-  "lastSeq": 8290,
-  "hasMore": false
-}
-```
+## 10. 本机控制面、错误与安全不变量
 
-如果 Host replay buffer 不再包含所需 seq，返回：
+本机控制路由是[官方 Connection 鉴权下的](<../packages/plugin/src/control-route.ts>) `/dsh-remote-ui/<endpoint>`，**不是 LAN listener 路由**。POST 使用 `application/json` 和官方 `{type:"client-request",rpcId,method,payload}`，method 必须与 endpoint 一致，响应回显 rpcId。`GET /dsh-remote-ui/status.events` 在可用时推送本机状态；旧 carrier 使用 unary status fallback。不能向 LAN IP 的根路径浏览来取得原生 UI。
 
-```json
-{
-  "code": "FULL_RESYNC_REQUIRED",
-  "details": { "currentSeq": 9000 }
-}
-```
+控制面提供 `lan.settings.get/set` 等本地配置/连接入口；账号、server 配置和注册端点当前拒绝，环境变量不会重新启用 Server。
 
-Client 随后调用 `sessions.get` 获取当前会话 snapshot。恢复期间 Send/permission 按钮必须禁用，避免在未知状态上产生副作用。
+常见错误包括 `AUTH_INVALID`、`PEER_IDENTITY_MISMATCH`、`INVALID_MESSAGE`、`METHOD_NOT_FOUND`、`METHOD_NOT_ALLOWED`、`FEATURE_NOT_SUPPORTED`、`RATE_LIMITED`、`REQUEST_CONFLICT`、`FRAME_TOO_LARGE`、`SECURE_CHANNEL_FAILED`、`CONNECTION_REPLACED`、`TRANSPORT_CLOSED`、`RESPONSE_TOO_LARGE`；子系统还使用 `TERMINAL_DISABLED`、`FILE_VIEWER_*`、`LOOPBACK_*`、`TRANSFER_NOT_FOUND`、`UPLOAD_*`。错误码可扩展，不能据历史标准枚举宣称所有旧功能仍可用。
 
-Event 去重 key 为 `(hostDeviceId, seq)`。收到 `seq <= lastSeq` 的重放事件忽略；收到 `seq > lastSeq + 1` 立即暂停 reducer 并同步。
+所有当前实现须保持以下边界：
 
-## 22. Ping/Pong
+1. token 配对、Noise 私钥证明、固定身份与 connection 绑定同时生效；未经认证业务不进入 Host。
+2. 业务只经加密通道，首次 HTTP token/公钥 bootstrap 的局限必须明确披露，不以 Noise 代替 TLS 声明。
+3. 固定 Remote 方法和 endpoint allowlist 不能由 registry、namespace wildcard、任意 service 名、plugin route 或 Client payload 动态扩张。
+4. 原生审批/问答必须属于当前官方请求与 Peer，默认 fail closed，不伪造永久/会话授权，不重放输入或回答。
+5. 文件只读、终端、工作区创建、upload 与 loopback 各守自己的授权边界，不能互相借道扩权。
+6. 切换/断线清理连接状态，不把未知远程状态静默回退为本机操作，不把旧异步回包投递到新会话。
+7. 日志不得包含 token/完整连接 URL、私钥、凭据、Prompt、源码、文件内容、工具输出、上传文件名/绝对路径或 loopback headers/body/query。
+8. 大消息、流和句柄必须有界；超限显式失败，不能截断业务内容后伪装完整成功。
 
-应用层 `connection.ping` 已退出 Plugin；只保留 Control Channel heartbeat。
+## 致谢
 
-Control Channel heartbeat 默认 25 秒，75 秒未收到有效 pong 视为断开。应用层可通过 `connection.ping` 估计 Host RTT。
-
-Control ping：
-
-```json
-{
-  "v": 1,
-  "id": "01K...",
-  "type": "ping",
-  "timestamp": 1786000000000,
-  "payload": { "nonce": "01K..." }
-}
-```
-
-pong 回显 nonce。Heartbeat 不能携带业务数据。
-
-## 23. 错误码
-
-### Protocol / Version
-
-- `INVALID_MESSAGE`
-- `UNSUPPORTED_VERSION`
-- `CAPABILITY_NOT_SUPPORTED`
-- `METHOD_NOT_FOUND`
-- `METHOD_NOT_ALLOWED`
-- `REQUEST_CONFLICT`
-- `FRAME_TOO_LARGE`
-- `RATE_LIMITED`
-
-### Auth / Device
-
-- `AUTH_REQUIRED`
-- `AUTH_INVALID`
-- `ACCOUNT_AUTH_REQUIRED`
-- `TOKEN_EXPIRED`
-- `DEVICE_NOT_FOUND`
-- `DEVICE_REVOKED`
-- `DEVICE_OWNERSHIP_REQUIRED`
-- `MEMBERSHIP_REQUIRED`
-- `PEER_IDENTITY_MISMATCH`
-- `HOST_REGISTRATION_CODE_NOT_FOUND`
-- `HOST_REGISTRATION_CODE_EXPIRED`
-- `HOST_REGISTRATION_CODE_CONSUMED`
-
-### Connection / Transport
-
-- `HOST_OFFLINE`
-- `CONNECTION_NOT_FOUND`
-- `CONNECTION_FAILED`
-- `CONNECTION_REPLACED`
-- `P2P_FAILED`
-- `TURN_UNAVAILABLE`
-- `RELAY_UNAVAILABLE`
-- `SLOW_CONSUMER`
-- `SECURE_CHANNEL_FAILED`
-
-### Harness
-
-- `HARNESS_UNAVAILABLE`
-- `HARNESS_VERSION_INCOMPATIBLE`
-- `RESPONSE_TOO_LARGE`
-- `SESSION_NOT_FOUND`
-- `SESSION_NOT_READY`
-- `AGENT_BUSY`
-- `PERMISSION_DENIED`
-- `PERMISSION_NOT_PENDING`
-- `RPC_TIMEOUT`
-- `FULL_RESYNC_REQUIRED`
-- `INTERNAL_ERROR`
-
-错误 message 面向用户但不包含内部路径、stack、secret 或原始异常。`retryable` 只表示同一操作稍后重试可能成功，不代表 Client 应自动重放非幂等请求。`error.payload.connectionId` 为可选字段；存在时错误作用域仅限该逻辑连接。
-
-错误码字段可以使用非空扩展字符串。子系统扩展应使用稳定前缀。
-当前前缀包括 `FILE_VIEWER_*` 和 `UPLOAD_*`。扩展码不属于上面的 v1 标准错误码集合。
-上传错误及重试语义见 [Workspace upload](#workspace-upload)。
-
-## 24. 默认限制
-
-| 项 | 默认限制 |
-| --- | --- |
-| Hello timeout | 5 s |
-| Host registration code TTL | 10 min |
-| Control JSON frame | 64 KiB |
-| Relay Control JSON frame | 1 MiB |
-| Reassembled secure message | 4 MiB |
-| Harness business transfer chunk（解码后） | 512 KiB |
-| Harness ApiProxy / Typert Remote transfer | 288 MiB；每连接输入/输出各 2 个；2 min idle |
-| File Viewer range / RPC | 512 KiB |
-| File Viewer directory entries / RPC | 1,000 |
-| RPC text input | 64 KiB |
-| Workspace upload file | LAN / direct P2P：1 GiB；TURN / Relay / 未知：20 MiB；允许零字节 |
-| Workspace upload chunk（解码后） | 64 KiB；以 open 返回的 chunkBytes 为准 |
-| Workspace active uploads / connection | 2；2 min idle 后回收 |
-| Workspace upload authority lookup | 每次最多 15 s |
-| Workspace upload commit cache / connection | 最多 64 项；提交后最多 2 min |
-| Web composer files | 5；仅 Web 交互限制 |
-| 同连接 pending RPC | 128 |
-| 同 session pending permission | 16 |
-| ICE candidates / connection | 256 |
-| Heartbeat interval | 25 s |
-| Heartbeat disconnect | 75 s |
-| Event replay window | 至少 10,000 events 或 15 min，取先达到者 |
-
-工作区上传采用上述固定限额，`chunkBytes` 由 open 返回，不新增 hello/system.info 字段。
-其他限制如由 Server/Host 协商缩小，必须在 hello/system.info 中公布。超限必须返回稳定错误或关闭违规连接，不能无限缓存。
-
-## 25. 安全不变量
-
-所有 conforming 实现必须满足：
-
-1. 账号归属是 Host/Client 访问边界，device token 只能代表其所属账号内的设备。
-2. Membership、双方账号一致性、Host/Client 本机 pinned peer 和 connection identity key 绑定必须同时成立。
-3. Remote RPC/Event 不以明文经过或落盘到 Server。
-4. TLS/WSS 不能替代 Noise secure channel。
-5. Client 不能请求通用 shell/filesystem RPC 绕过 Harness；原生 terminal、loopback 与经 capability 协商的 `workspace.upload.v1` 各自遵循固定边界。上传只写入 Host 为当前会话验证的根目录，不接受 Client 目标路径。
-6. Permission 只能映射 Harness 当前 request，默认 fail closed。
-7. `harness.remote.call.endpoint` 必须命中各自编译期固定 allowlist；禁止通过对象反射、Typert/Cordis registry、service 名或任意 endpoint 扩权。
-8. 当前 Harness v1 只允许 Remote `allow_once`/`deny`，不得伪造 session grant。
-9. Device revoke 使 token、membership 和现有 connection 失效。
-10. 重放/乱序/身份不匹配的 secure frame 必须拒绝。
-11. Host/Client 首次账号归属必须由同一 Server 的账号授权；Host 也可使用该账号生成的
-    一次性主机匹配码。同一安装仅可用 device token 注册独立的相反角色；device token
-    仍不可调用账号接口，切换 Server 不得复用旧 origin 的身份、凭证或授权状态。
-12. 日志禁止记录 token、code 明文、key、prompt、source、workspace 和 tool output。
-13. Admin 无法从数据库或 API 获取 E2EE conversation。
-14. 未协商 capability 的功能不得调用或展示为可用。
-
-## 26. Conformance 测试
-
-协议实现至少通过：
-
-- JSON/envelope/schema/version vectors
-- RPC correlation、timeout、late response 和 idempotency
-- Workspace upload 分块顺序/规范 Base64/声明大小校验、零字节与同名字节完整性
-- Workspace upload 连接/会话/后端 authority 隔离、路径穿越与根目录/临时条目替换拒绝
-- Workspace upload 取消/空闲/断线清理、迟到目录解析取消与提交点后文件保留
-- Workspace upload 提交缓存幂等、缓存失效后的结果未知与旧 Host capability 降级
-- event seq、duplicate、gap、replay 和 full resync
-- Host/Client account authorization、owner mismatch 与跨账号访问拒绝
-- Host registration code expire/single-use
-- Noise IK handshake、peer mismatch、tamper、replay 和 rekey
-- signaling/relay membership authorization
-- Relay capture 无法解密业务 payload
-- permission allow/deny/cancel/timeout/disconnect fail-closed
-- transport 从 P2P/TURN 降级 Relay 后保持 session continuity
-
-UI 排版、静态说明和 Admin 普通筛选不属于协议 conformance。
-
-## 27. 实现差距管理
-
-当前 `packages/protocol`、`packages/crypto`、`packages/webrtc` 和 Server scaffold 是早期代码，不得仅因类型存在就声明符合本规范。
-
-实现阶段应维护 checklist：
-
-- 每个本文 frame/type 都有 schema。
-- 每个 schema 都有正反测试 vector。
-- Noise library 和握手 transcript 已固定。
-- Server 只解析 control envelope，不解析 relay plaintext。
-- Host Typert bridge allowlist 与真实 Harness API 一致。
-- Web/Host/Mock Host 至少两两互操作。
-
-### Official plugin management (2026-10-22)
-
-The authenticated Typert channel allows only `pluginManager/listBundles`,
-`pluginManager/listPlugins`, `pluginManager/setBundleEnabled` and
-`pluginManager/setPluginEnabled` for the official plugin page. Enablement keeps
-the official `{ args: { name, enabled } }` / `{ args: { id, enabled } }` envelope
-and native saved/runtime/restart outcomes. The Host checks the current official
-inventory before mutation; unknown/read-only entries, Remote itself and bundles
-containing Remote are rejected. These endpoints cannot be opened as streams.
-Plugin configuration continues through the existing official `settings` endpoints;
-Remote access namespaces remain local-only. Installation, removal, arbitrary
-plugin-manager methods and legacy ApiProxy plugin management remain disallowed.
-This adds no new wire format or capability and requires an updated Host plugin.
+感谢 [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) 的 MIT 开源基础，以及 DeepSeek Harness 官方 Typert Remote 能力。保留上游作者与许可。

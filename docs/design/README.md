@@ -1,61 +1,31 @@
-# DSH Remote 设计文档
+# DSH Remote UI 设计文档
 
-> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+DSH Remote UI 在电脑之间提供完整原生远程 DSH UI 与 Host 工作环境入口。它复用官方 Typert Remote carrier、原生工作区、会话、工具和权限，LAN 是连接方式。
 
-核对日期：2026-10-27；这是设计快照，不代表当前版本已发布或完成新增运行时验收。
-
-本目录描述当前产品和实现边界。运行方式见[根 README](../../README.md)，线协议以
-[protocol.md](../protocol.md)为准，实现约束见 [AGENTS](../../AGENTS.md)，未完成工作见
-[TODO](../TODO.md)。源码中存在的能力不等于已完成跨设备、跨平台或真机验收。
-
-## 文档导航
+## 导航
 
 | 文档 | 内容 |
 | --- | --- |
-| [产品定位](PRODUCT.md) | 用户、产品目标、仓库边界与设计原则 |
-| [界面设计系统](DESIGN.md) | 当前 Android 主题、导航、会话工具与交互规则 |
-| [Plugin 产品设计](plugin/product-design.md) | Host、Remote 工作区入口、领域与用户路径 |
-| [Plugin 功能设计](plugin/functional-design.md) | 生命周期、数据面、allowlist、工具与恢复 |
-| [共享基础](shared-foundation.md) | 身份、授权、加密、传输和共享包职责 |
-| [协议 Schema 对齐](protocol-schema-alignment.md) | schema、fixtures、版本与验证边界 |
+| [产品定位](<PRODUCT.md>) | 用户目标、能力和边界 |
+| [界面设计](<DESIGN.md>) | 电脑入口、连接设置、原生 UI 与状态 |
+| [插件产品设计](<plugin/product-design.md>) | Host 与本机 Remote 用户路径 |
+| [插件功能设计](<plugin/functional-design.md>) | 装配、LAN、业务桥、工具与恢复 |
+| [共享基础](<shared-foundation.md>) | 身份、加密、协议与共享模块 |
 
-[原始需求提示词](../archive/vibe-coding.md)已归档，只用于追溯需求；当前设计不以原始提示词作为实现依据。
+使用方式见[根 README](<../../README.md>)和[插件集成](<../plugin-integration.md>)，安全与兼容见[网络](<../network.md>)、[加密](<../end-to-end-encryption.md>)及[兼容说明](<../compatibility.zh.md>)，线协议见[协议文档](<../protocol.md>)。
 
-## 当前交付范围
+## 核心路径
 
-- Plugin：常驻 Host 与本地 Remote 工作区入口同时存在，不提供用户可见的 Client 模式。
-- Desktop / 连接本机 Harness 的浏览器：复用官方 Harness UI，提供远程 Header、Files、Terminal 和受限开发服务预览。
-- Android：账号授权、Host / Workspace / Session / Chat、图片 Prompt、历史恢复、工作区快捷入口，以及按后端能力接入的会话工具。
-- VS Code：账号授权、Host 信任固定、Harness 工作区/会话导航、Prompt 与基础审批；实时更新和恢复仍有待办。
-- Browser 扩展：只换取独立设备凭据、显示在线 Host、打开同源 Remote Web。
-- `apps/server`：可自部署的单账号、文件持久化、Relay-only Server，提供登录与设备状态页和 Docker 部署入口。
-- 完整多账号 Server、Remote Web 会话 UI、Admin 及其数据库、队列和部署基础设施由独立仓库实现。
+1. 两台电脑在各自实际运行的 DSH profile 中安装并启用插件。
+2. Host 本地显式启用 LAN listener，保存 IP、端口和共享 token。
+3. 本机 Remote 面板导入连接 URL 或手动保存地址，连接后校验 Noise identity 与原生 carrier capability。
+4. 选择 Host 原生工作区，使用原生会话与工具 UI。执行环境及数据保留在 Host。
+5. 退出 Remote 明确返回本地；断线保持 Remote authority 并阻止离线操作，不静默切回本地。
 
-## 数据面与领域
+## 共同约束
 
-| 领域 | Host 接入 | Client 展示 | 边界 |
-| --- | --- | --- | --- |
-| Harness | 官方 Typert Remote Gateway（rc.2 ApiProxy 已移除） | Desktop 原生 UI、Android / VS Code Client | 原生会话契约，固定 endpoint allowlist |
+完整原生 UI 不意味着任意远程权限。Host 固定 allowlist、原生权限、只读文件 scope、受限上传、终端输入权和 loopback 白名单共同限制操作；Remote 不得修改本插件自身访问设置。
 
-当前兼容范围见[兼容说明](../compatibility.zh.md)：开发基线 `0.2.1-rc.1`，保留 `0.2.0-rc.2` / rc.1，并接纳后续 `0.2.2` RC 版本。Host / Android legacy ApiProxy 实现已移除。Client 按加密 capability 判断官方 Harness carrier 支持及实际就绪；未来版本范围接纳不代表 runtime 已验收。
+初始 token 交换使用未加 TLS 的 HTTP/WS，后续业务由 Noise 加密。只应在可信网络使用；不宣称首次配对在不可信网络抵御主动中间人。
 
-## 主路径
-
-1. Host 通过账号密码、GitHub/知乎授权或主机匹配码加入账号；实际授权方式取决于 Server 支持。
-2. Client 使用同一账号获得独立身份和设备凭据；Server membership 与 Host 本地 pinned trust 同时成立。
-3. Client 固定 Host identity，经 Noise IK 建立加密业务通道。
-4. 选择原生 Harness 工作区，再进入会话。
-5. Prompt、stream、审批和会话工具进入对应领域的固定 allowlist；退出或断线清理旧句柄，恢复时重新读取历史。
-
-## 访问与配置
-
-- 文件树和预览只读；Harness 使用官方 `workspaceFiles` / `officeToPdf` 或 dsh-file-viewer provider。
-- 原生终端默认开启，可在 Host 本地关闭；按设备固定归属、按连接校验输入权，断线不重放输入。
-- `loopback.ports` 默认空；仅允许 Host 出站访问 `127.0.0.1` 的明确白名单端口。Desktop 的预览代理只监听本机。
-- Remote 不得修改插件自身终端、loopback 或 LAN 访问设置。
-- 独立 `workspace.upload.v1` 允许向 Host 验证的当前会话工作区根上传文件，不接受 Client 自报路径。官方 `workspace/create` 可创建缺失的 Harness 工作区目录。具体边界见[协议](../protocol.md)。
-
-## 验证边界
-
-已有上游 Harness 主链路记录不等于本 LAN 分支跨电脑验收；原生工具、Windows、长连接及复杂 HMR 需按 TODO 单独验收。
-本次文档同步不增加运行时验收记录。
+本文档描述当前源码，不以历史记录或包版本范围代替实际两台电脑、真实平台及长期运行验收。

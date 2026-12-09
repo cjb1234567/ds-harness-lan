@@ -1,92 +1,60 @@
-# Remote Plugin 功能设计
+# DSH Remote UI 插件功能设计
 
-> 当前 LAN 插件仅接入原生 Harness；外部 Agent 已移除。下方上游移动端、Server 等说明不构成本分支发布或 LAN 支持承诺。Native Harness only; inherited application records are not LAN-fork support claims.
+## 1. 装配与数据流
 
-更新时间：2026-10-27；目标项目：`packages/plugin`。
+```text
+原生 DSH UI → 本机 Remote carrier → LAN transport + Noise → Host 固定 allowlist → 官方 Typert Gateway / owner Peer
+```
 
-## 1. 数据面
+[入口装配](<../../../packages/plugin/src/index.ts>)捕获未切换的本地 dispatcher，避免 Remote 请求递归。当前 runtime 不启用账号服务连接；LAN 失败不回落公共服务。电脑 UI 等待官方 carrier，终端 profile 的命令可用性不能替代 stream carrier 就绪。
 
-| 领域 | Remote 接口 | Host authority |
-| --- | --- | --- |
-| Harness Typert | `harness.remote.*` | 官方 Gateway endpoint 与事件关联 |
-| File Viewer | `fileviewer.call` | provider 已授权的 root / locator |
-| 开发预览 | `loopback.call` | Host 本地端口白名单 |
+[配置](<../../../packages/plugin/src/config.ts>)及[本地控制](<../../../packages/plugin/src/control-runtime.ts>)持久保存访问设置，使用实际 settings 能力处理注册与热更新。Remote 不得修改本插件自身 LAN、终端或 loopback 设置。
 
-业务都复用认证后的 Noise channel，但独立 capability、allowlist、RPC/event 和状态。
-不得引入平行的 Harness session/agent/workspace/permission 协议或外部运行时 adapter。
-兼容版本和 carrier 选择见[兼容说明](../../compatibility.zh.md)；schema 与具体限额见[协议](../../protocol.md)。
+## 2. LAN 与身份
 
-## 2. 生命周期与模块
+[listener](<../../../packages/plugin/src/lan-host.ts>)默认关闭，启用时默认 `0.0.0.0:59290`。HTTP Host 信息接口与 WebSocket upgrade 都验证 Bearer token；拒绝浏览器 Origin，并核对 socket authority。只探测已保存端点，不扫描网络。
 
-| 模块 | 职责 |
-| --- | --- |
-| `index.ts` / `config.ts` | Cordis 装配、配置解析、settings 兼容和热更新 |
-| `service.ts` / `server-connection.ts` | Host、Control/Relay、每连接业务桥 |
-| `identity-store.ts` / `server-credentials.ts` | 按 Server origin/角色隔离身份、信任和凭据 |
-| `harness-remote-bridge.ts` | 官方 Harness 固定 allowlist、原生流与有界 transfer |
-| `typert-gateway-switch.ts` | Local / Remote carrier 切换 |
-| `client-runtime.ts` / `client.ts` | 加密 capability、工作区类型、选择与内存 carrier |
-| `terminal-policy.ts` | Host 开关、设备归属、连接输入权 |
-| `loopback-host.ts` / `loopback-preview.ts` | Host 白名单请求与 Client 本机独立预览 origin |
-| `control-runtime.ts` / `control-route.ts` / `control-stream.ts` | 本机设置、账号授权与 Host status SSE |
+初始 HTTP/WS token 和 Host 描述没有 TLS。持有 token 不等于已完成身份验证：业务仅在 Noise IK 成功后开放，已知 key 改变拒绝，Host 在身份证明成功后才持久 pin 新 peer。连接级限额、超时、心跳及有界发送/接收队列独立生效。
 
-Host 捕获未经过 Remote switch 的本地 dispatcher，避免请求递归。
-每条认证连接独立创建 bridge 和 pending/stream/transfer 状态，连接替换只清理其自己的旧状态。
+详见[网络](<../../network.md>)、[加密](<../../end-to-end-encryption.md>)。
 
-settings 通过 `typeof settings.register === 'function'` 分流旧注册表与新 Volatile entry 路径。
-终端开关和 loopback 保存热生效；访问配置仅由 Host 本地修改。
+## 3. 官方业务桥
 
-## 3. Harness bridge 与 Client carrier
+[Harness bridge](<../../../packages/plugin/src/harness-remote-bridge.ts>)仅放行固定 endpoint、stream 与事件回复。每条认证连接独立官方 owner Peer，RPC、stream 和允许插件 Fetch 路由共用该 Peer，断线释放。不能借用另一连接审批事件。
 
-Harness 仅使用官方 Typert invoke、stream、`$events` / `$events/result`；Host 与随包 Client 已移除 rc.2 ApiProxy。独立 VS Code 的历史兼容不属于此 Plugin carrier。
-Plugin 仅负责认证、方法过滤、RPC 关联、流生命周期和传输，不读取 Harness 内部 SessionStore 或重建业务模型。
+[能力发现](<../../../packages/plugin/src/client-capabilities.ts>)在加密通道中调用 `harness.transport.describe`，检查原生格式与工具能力。缺失、冲突或不支持的 carrier 在 UI target 切换与 mutation 前失败。会话仍由官方 Harness 管理，不读取内部 SessionStore 或建立平行数据库。
 
-- Unary、respond、stream open/close 进入对应固定 allowlist。
-- 图片 Prompt 和大 History / attachment 走已协商的有界 transfer，保持原生业务 envelope。
-- 官方命令仅使用 Host 注册的目录与 handler；不允许反射任意 service。
-- 官方 settings 写入限实时注册的命名空间，排除插件自身访问设置；credential 只写入有界引用，不返回秘密值。
-- 禁止 native open/picker、动态 Cordis runtime/source、通用 attachment upload/download 和未知 endpoint。官方 `workspace/create` 可创建缺失的 Harness 工作区目录；独立 `workspace.upload.v1` 只向 Host 验证的当前会话根上传文件，不接受 Client cwd/path，详见[协议](../../protocol.md)。
+图片、大历史和附件使用有界 transfer；方法过滤和 Host 权限仍然生效。设置写入只允许受支持的注册 namespace，命令仅使用官方已注册 handler，未知 service 和 endpoint 不开放。
 
-Client 先调用 `harness.transport.describe`。缺少能力发现或仅提供 ApiProxy 的 Host 被拒绝；按 capability、
-版本 profile 和现有事件/history 归一化选择 carrier。不支持的组合在 mutation 或 UI target 切换前拒绝，不进行任意 wire format 翻译。
-退出 Remote 才回到本地；断线结束旧流但保留所选 Host 的 authority，离线请求失败，不回落 Local。Harness 自动恢复时重新认证并通知官方 Connection 重开订阅，不重放 mutation。
+## 4. 文件、上传与终端
 
-## 4. 原生文件与终端
+- Files 使用官方 `workspaceFiles` / `officeToPdf` scope 或已授权 file-viewer provider，只读。
+- `workspace.upload.v1` 独立 open/chunk/commit/abort，不接受任意 Client cwd/path；Host 解析当前会话根、检查范围、限额和归属，以无覆盖方式发布。
+- 官方 `workspace/create` 可按允许流程创建缺失工作区目录，不扩展为通用文件操作。
+- 显式下载通过官方 stat/readBytes，检查文件版本和分块，保存到运行本机插件的电脑 Downloads，失败清理临时文件。
+- 原生终端默认开启，由 Host 本地开关控制；[终端策略](<../../../packages/plugin/src/terminal-policy.ts>)校验设备归属和连接输入权。其命令以 Host 用户权限执行，独立于 Agent 审批。
+- [终端 carrier 兼容](<../../../packages/plugin/src/terminal-carrier-compat.ts>)对接官方 duplex attach，输入有界并等待 Host ack；断线不重放输入。
 
-Harness 复用官方 `workspaceFiles` / `officeToPdf` 固定 allowlist，并保留 dsh-file-viewer 的 stat/readRange/list 桥。
-共享工作区桥对路径、realpath、符号链接、读取大小与终端操作执行有界校验。
+## 5. Loopback 与插件路由
 
-客户端不能提交任意 cwd 来扩展工具 authority。
+[Loopback Host](<../../../packages/plugin/src/loopback-host.ts>)只出站访问明确白名单中的 `127.0.0.1` HTTP/WS 端口，默认无端口，禁止任意目标、CONNECT 和通用 TCP 隧道。Client 预览服务仅监听本机并使用独立 origin，不是任意远程浏览器可直接访问的地址。
 
-终端默认开启，Host 本地可立即关闭。固定设备归属与当前连接输入权；follow/retain、输出序号和关闭遵循原生语义。
-断线结束旧连接的 follow/retain 并释放输入权，不重放输入；重连按官方 Harness 终端快照恢复。终端进程生命周期和屏幕保留由 Host 原生终端服务管理，不另建外部 Agent 终端控制器。
+插件路由必须经固定 bridge allowlist，并绑定同一认证 Peer；“Host 安装了插件”不能自动授予所有路由权限。
 
-Android 图片/PDF 最大 8 MiB、Office 源文件最大 50 MiB；本地打包 PDF.js/xterm 渲染器，生成源文件不提交。
-PDF 预览不执行脚本或打开外链，普通预览不创建明文文件缓存。Android 另有显式“保存到手机”操作，使用有界临时缓存并在完成或取消后清理，详见 [Android 说明](../../../apps/android/README.md)。真机与跨设备效果另行验收。
+## 6. Agent 工具与结果不确定性
 
-## 5. Loopback 预览
+[工具注册](<../../../packages/plugin/src/remote-tools.ts>)提供受限 `lan_*` 发现、原生会话操作与文件传输。修改操作须用户授权并提供 operationId；accepted 表示请求被接受，不代表任务完成。
 
-`loopback.http-ws.v1` / `loopback.call` 只访问 `127.0.0.1` 的 Host 白名单端口；默认未授权。
-Host 只出站连接，禁止 CONNECT、任意主机和通用 TCP 转发。
-Desktop Client 随机本机监听端口承载独立 preview origin；Header 提供「预览服务」。
-本机预览 URL 不能当作 Remote Web、Android 或 VS Code 的可用地址，复杂 HMR、Cookie/CSP 与网络条件仍需回归。
+receipt 只存在本机 runtime 内存中。结果 unknown 或超时后先读 receipt 与远端会话，不自动重发。重启或配置改变后 not_found 不能证明远端未执行。等待只观察状态，不替代原生审批或问题 UI。
 
-## 7. 身份、恢复与审批
+## 7. 断线与恢复
 
-Server membership、Host 本地信任、pinned identity、Noise transcript 与计数器校验全部通过后才开放业务桥。
-凭据刷新使用跨进程目录锁，锁内重新读取凭据；握手拒绝最多刷新恢复一次。
-`4003` 作为 `CONNECTION_REPLACED` 停止自动抢占；并行 Host 分别使用独立 DSH_HOME。
+本机 status SSE 提供快照与变化推送。断线清理所属 pending RPC、stream、transfer、follow/retain 与输入权；保留 Remote 目标，离线请求失败，不回落 Local。
 
-Harness 保持官方审批关联；Remote 决策只允许单次允许或拒绝。
-断线、后端关闭、撤销或替换使相关 stream、transfer、待审批状态失效，不自动重放 Prompt 或终端输入。
-Android 对支持的后端重开 stream 并读取 history baseline；通用 pending call 恢复和长期稳定性仍按 TODO 跟踪。
+恢复按允许的错误与配置重建 transport、Noise 和订阅，不重放 Prompt、审批、文件提交或终端输入。安全拒绝不通过无限重试绕过；用户退出、切换目标或停用插件取消旧连接与在途恢复。
 
-Host status 通过本机 SSE 首帧完整快照、变化推送和空闲保活更新；旧 Host 不支持 SSE 时保留 unary status 降级。
-连接建立进度与二维码登录属于独立交互流程，不等于常态 status 轮询。
+## 8. 验证边界
 
-## 8. 验证要求
+协议 schema、加密、身份、allowlist、事件关联、输入权、连接隔离和恢复状态机属于核心契约。展示与静态文案以必要人工检查为准，不增加布局断言。
 
-测试预算用于 schema/版本、身份加密、授权、RPC、allowlist、权限隔离、事件顺序、恢复和 transport 状态机。
-共享契约不在各 Client 重复测试；跨端 conformance 必须在真实目标 runtime 运行。
-展示、布局、文案和静态说明以类型检查及必要人工烟测验证。
-既有主链路结果与最新工具、Windows、APK / 真机、复杂预览验收分开记录，见[TODO](../../TODO.md)。
+本机源码或自动化检查不等于跨电脑、跨平台、防火墙、长时间运行、文件预览或复杂 HMR 验收。兼容范围见[兼容说明](<../../compatibility.zh.md>)，线契约见[协议](<../../protocol.md>)。

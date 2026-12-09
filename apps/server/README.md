@@ -1,12 +1,12 @@
 # Self-hosted Server
 
-**English** · [中文](README.zh.md)
+**English** · [中文](<README.zh.md>)
 
-A single-account Remote relay with credentials configured through environment variables. Its Web UI includes a landing page, sign-in, and device status page. The Server is deployed separately from the Host plugin bundle.
+A standalone single-account relay component with credentials configured through environment variables. Its Web UI includes a landing page, sign-in, and device status page. **DSH Remote UI's direct LAN connection does not use this service.** Deploying it does not enable account login, discovery or relay fallback in the current plugin. For plugin setup, see the [installation guide](<../../docs/installation.md>).
 
 ## Self-hosted Web flow
 
-The `/` landing page links to `/app/login`; a successful sign-in continues to `/app/remote`. Point both Host and Client at the same Server URL and use the same account and password. Device credentials are persisted by the Server, while Web sessions use an HttpOnly cookie.
+The `/` landing page links to `/app/login`; a successful sign-in continues to `/app/remote`. The page displays device status, not remote Harness sessions. Clients implementing this component's account/Control/Relay contract must use the same Server URL and account. Device credentials are persisted by the Server, while Web sessions use an HttpOnly cookie.
 
 ## Docker deployment
 
@@ -55,7 +55,7 @@ cd apps/server
 node --env-file=.env dist/main.js
 ```
 
-Open <http://localhost:8080>. Set the same Server URL on your Host and Client, then sign in with the same account. Use an email address as the account name for compatibility with existing clients.
+Open <http://localhost:8080> to sign in and inspect device status. Use an email address as the account name when testing compatible account clients. DSH Remote UI itself connects by LAN address and token, not this account.
 
 | Variable | Purpose / default |
 | --- | --- |
@@ -73,19 +73,17 @@ For public access, use an HTTPS reverse proxy and set `DSH_SERVER_PUBLIC_URL` to
 - Device registration, credential refresh, device discovery, Control, and end-to-end encrypted Relay.
 - Single-process operation with persistent data. Device credentials survive restarts; Web users sign in again. Changing the password requires devices to reauthorize.
 
-Tests: `pnpm --filter @dsh-remote/server test`. Cross-machine and long-running validation remain pending. UI sources: [web/UPSTREAM.md](web/UPSTREAM.md).
+Tests: `pnpm --filter @dsh-remote/server test`. Cross-machine and long-running validation remain pending. UI sources: [web/UPSTREAM.md](<web/UPSTREAM.md>).
 
-## Release Tag checks
+## Development checks
 
-A release tag must match the versions in the root `package.json` and `packages/plugin/package.json`, for example `v0.4.15`. The Tag workflow runs workspace checks, tests, builds, npm plugin packing, browser-extension packaging, and SHA256 checksums; the Server image is built from the same tag.
-
-Run the checks locally before creating a tag:
+From the repository root:
 
 ```bash
-pnpm --filter './packages/**' -r build
-pnpm -r check
-pnpm -r test
-NODE_ENV=production pnpm --workspace-concurrency=1 -r build
-node scripts/verify-dsh-plugin.mjs
-pnpm --dir packages/plugin pack --pack-destination /tmp/dsh-release-assets
+pnpm --filter @dsh-remote/protocol build
+pnpm --filter @dsh-remote/server check
+pnpm --filter @dsh-remote/server test
+pnpm --filter @dsh-remote/server build
 ```
+
+These checks do not establish Docker deployment or cross-computer acceptance.
