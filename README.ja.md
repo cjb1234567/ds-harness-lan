@@ -8,6 +8,12 @@ DSH Desktop Remote（`dsh-desktop-remote`）は、信頼できる LAN と公式 
 
 リポジトリ：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · インストール元：`github:cjb1234567/dsh-desktop-remote`
 
+## プロジェクト名とバージョン
+
+製品名は **DSH Desktop Remote**、リポジトリ名・プラグイン ID・npm パッケージ名はすべて **`dsh-desktop-remote`** です。対象の Beta は **`0.1.0`**（GitHub tag：`v0.1.0`、npm チャネル：`beta`）です。以下のバージョン指定の手順は、該当する tag または npm バージョンの公開後に使用してください。ソースのバージョン番号だけでは公開済みとは限りません。
+
+旧プラグイン名はエイリアスとして提供しません。元の profile のプラグイン管理から旧版を削除し、`dsh-desktop-remote` を明示的にインストール・設定してください。旧設定の自動移行は行いません。過去の更新履歴には当時の名前とバージョンを保持します。
+
 ## 主な機能
 
 - **ネイティブのリモートワークスペース**：別のチャットクライアントを使わず、Host の Harness 環境に入れます。

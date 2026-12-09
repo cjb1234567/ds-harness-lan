@@ -9,6 +9,12 @@
 - Reachability over a trusted LAN and an available Host listening port.
 - The same plugin revision on both computers. Do not run multiple remote gateway plugins in one profile.
 
+## Project identity and earlier installations
+
+The product name is **DSH Desktop Remote**. Both GitHub and npm distributions use `dsh-desktop-remote`; the repository is `cjb1234567/dsh-desktop-remote`. The planned `0.1.0` beta uses GitHub tag `v0.1.0` and npm channel `beta`; check that the requested version is available before installing it.
+
+Earlier plugin names are not compatibility aliases. Exit remote mode, stop the old listener, and remove the earlier plugin through the same profile's plugin manager before installing this package. Configure the new installation explicitly; settings and saved connections are not automatically migrated. Keep shared tokens private throughout the process.
+
 ## Install
 
 On each computer, open **Plugin management → Install from GitHub**:

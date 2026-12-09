@@ -8,6 +8,12 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typer
 
 项目仓库：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · 安装源：`github:cjb1234567/dsh-desktop-remote`
 
+## 项目名称与版本
+
+产品名统一为 **DSH Desktop Remote**，仓库名、插件标识与 npm 包名均为 **`dsh-desktop-remote`**。目标测试版为 **`0.1.0`**（GitHub tag：`v0.1.0`，npm 渠道：`beta`）。下方版本安装说明仅在对应 tag 或 npm 版本发布可用后适用；源码版本号不代表已经发布。
+
+旧插件名称不作为别名保留：请通过原 profile 的插件管理移除旧安装，再显式安装和配置 `dsh-desktop-remote`；不自动迁移旧设置。历史更新记录保留当时的名称与版本。
+
 ## 核心能力
 
 - **原生远程工作区**：直接进入 Host 的 Harness 环境，无需另一套聊天客户端。

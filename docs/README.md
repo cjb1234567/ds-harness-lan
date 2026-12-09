@@ -2,6 +2,10 @@
 
 DSH Desktop Remote 在已有 DeepSeek Harness 中提供远程工作环境入口。通过可信局域网连接另一台电脑，选择 Host 工作区后进入原生 DSH UI；会话、项目、工具执行与权限由 Host 管理。
 
+产品名为 **DSH Desktop Remote**；仓库、插件标识与 npm 包统一使用 `dsh-desktop-remote`。当前目标版本为 `0.1.0` 测试版，GitHub 使用 `v0.1.0` tag，npm 使用 `beta` 渠道；安装前确认对应版本实际可用。旧名称仅见于历史记录，不提供旧名别名或设置自动迁移。
+
+项目仓库：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>)。
+
 ## 开始使用
 
 - [项目介绍](<../README.zh.md>)（[English](<../README.md>)）：产品能力与快速开始。

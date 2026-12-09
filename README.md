@@ -8,6 +8,12 @@ DSH Desktop Remote (`dsh-desktop-remote`) connects two computers over a trusted 
 
 Repository: [cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · Installation source: `github:cjb1234567/dsh-desktop-remote`
 
+## Project name and version
+
+The product is **DSH Desktop Remote**; the repository, plugin identifier and npm package all use **`dsh-desktop-remote`**. The target beta is **`0.1.0`** (GitHub tag `v0.1.0`, npm channel `beta`). Release instructions below apply only after the corresponding tag or npm version is available; this checkout's version number alone does not establish publication.
+
+Earlier plugin names are not aliases: remove any earlier installation through its original profile's plugin manager, then explicitly install and configure `dsh-desktop-remote`. Existing settings are not automatically migrated. Historical changelog entries retain their original names and versions.
+
 ## Features
 
 - **Native remote workspace:** enter the Host's Harness environment without a separate chat client.
