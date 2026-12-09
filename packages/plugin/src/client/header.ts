@@ -25,8 +25,8 @@ export function createRemoteSessionHeaderAction(React: ClientReact) {
         if (typeof detail.label !== 'string' || typeof detail.platform !== 'string' || typeof detail.deviceId !== 'string' || typeof detail.invocation !== 'string') return
         setHostReference(detail)
       }
-      window.addEventListener('dsh-remote-host-reference', onReference)
-      return () => window.removeEventListener('dsh-remote-host-reference', onReference)
+      window.addEventListener('dsh-desktop-remote-host-reference', onReference)
+      return () => window.removeEventListener('dsh-desktop-remote-host-reference', onReference)
     }, [])
 
     React.useEffect(() => {
@@ -43,7 +43,7 @@ export function createRemoteSessionHeaderAction(React: ClientReact) {
       return () => document.removeEventListener('keydown', closeOnEscape)
     }, [routeOpen])
 
-    const renderHostReference = (): unknown => hostReference === undefined ? null : React.createElement('aside', { className: 'dshRemoteHostReferencePanel', role: 'dialog', 'aria-label': 'Remote Host' },
+    const renderHostReference = (): unknown => hostReference === undefined ? null : React.createElement('aside', { className: 'dshDesktopRemoteHostReferencePanel', role: 'dialog', 'aria-label': 'Remote Host' },
       React.createElement('header', null,
         React.createElement('strong', null, 'Remote Host'),
         React.createElement('button', { type: 'button', 'aria-label': t('close'), onClick: () => setHostReference(undefined) }, '×')),
@@ -111,30 +111,30 @@ export function createRemoteSessionHeaderAction(React: ClientReact) {
     const fact = (label: string, value: string, mono = false): unknown => React.createElement('div', null,
       React.createElement('dt', null, label),
       React.createElement('dd', { className: mono ? 'isMono' : undefined, title: mono ? value : undefined }, value))
-    return React.createElement('div', { className: 'dshRemoteSessionHeader', role: 'status' },
+    return React.createElement('div', { className: 'dshDesktopRemoteSessionHeader', role: 'status' },
       React.createElement('svg', {
         viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7,
         strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
       }, React.createElement('rect', { x: 3, y: 4, width: 18, height: 13, rx: 2 }), React.createElement('path', { d: 'M8 21h8M12 17v4' })),
-      React.createElement('span', { className: 'dshRemoteSessionTarget' }, t('remoteModeLabel', { name: status.target?.name ?? t('host') })),
+      React.createElement('span', { className: 'dshDesktopRemoteSessionTarget' }, t('remoteModeLabel', { name: status.target?.name ?? t('host') })),
       React.createElement('button', {
         type: 'button',
-        className: `dshRemoteNetwork${networkOnline ? ' isOnline' : ' isOffline'}`,
+        className: `dshDesktopRemoteNetwork${networkOnline ? ' isOnline' : ' isOffline'}`,
         title: networkLabel,
         disabled: !networkOnline,
         'aria-haspopup': 'dialog',
         'aria-expanded': routeOpen,
         onClick: () => setRouteOpen(value => !value),
       }, React.createElement('i', { 'aria-hidden': true }), networkLabel),
-      networkOnline ? React.createElement('span', { className: 'dshRemoteEncrypted' }, t('remoteLinkEncrypted')) : null,
+      networkOnline ? React.createElement('span', { className: 'dshDesktopRemoteEncrypted' }, t('remoteLinkEncrypted')) : null,
       renderHostReference(),
-      React.createElement('button', { type: 'button', className: 'dshRemoteHeaderExitLink', disabled: busy, onClick: () => void exit() }, t('exitRemote')),
+      React.createElement('button', { type: 'button', className: 'dshDesktopRemoteHeaderExitLink', disabled: busy, onClick: () => void exit() }, t('exitRemote')),
       !routeOpen ? null : React.createElement('div', {
-        className: 'dshRemoteRouteBackdrop',
+        className: 'dshDesktopRemoteRouteBackdrop',
         role: 'presentation',
         onMouseDown: (event: MouseEvent) => { if (event.target === event.currentTarget) setRouteOpen(false) },
       }, React.createElement('section', {
-        className: 'dshRemoteRoutePanel',
+        className: 'dshDesktopRemoteRoutePanel',
         role: 'dialog',
         'aria-label': t('connectionRouteTitle'),
       }, React.createElement('header', null,
@@ -155,7 +155,7 @@ export function createRemoteSessionHeaderAction(React: ClientReact) {
             React.createElement('span', null, network === undefined
               ? t('connectionRouteHost')
               : `${network.remote.platform} · ${shortDeviceId(network.remote.deviceId)}`))),
-        network === undefined ? null : React.createElement('section', { className: 'dshRemoteRouteSection' },
+        network === undefined ? null : React.createElement('section', { className: 'dshDesktopRemoteRouteSection' },
           React.createElement('h3', null, t('connectionDetailsConnection')),
           React.createElement('dl', null,
             fact(t('connectionId'), detailValue(network.connectionId), true),
@@ -163,7 +163,7 @@ export function createRemoteSessionHeaderAction(React: ClientReact) {
             fact(t('preferredTransports'), network.preferredTransports.map(value => transportLabel(value, t)).join(' → ')),
             fact(t('controlChannel'), `WebSocket · ${controlStateLabel}`),
             fact(t('controlAddress'), network.controlChannelUrl, true))),
-        webRtc === undefined ? null : React.createElement('section', { className: 'dshRemoteRouteSection' },
+        webRtc === undefined ? null : React.createElement('section', { className: 'dshDesktopRemoteRouteSection' },
           React.createElement('h3', null, t('connectionDetailsWebRtc')),
           React.createElement('dl', null,
             fact(t('peerState'), `${webRtc.connectionState} · ICE ${webRtc.iceConnectionState}`),
@@ -190,14 +190,14 @@ export function createRemoteSessionHeaderAction(React: ClientReact) {
 
 export function hideLocalSessionActions(): () => void {
   const selector = 'button,a,[role="button"]'
-  const hiddenAttribute = 'data-dsh-remote-hidden-action'
+  const hiddenAttribute = 'data-dsh-desktop-remote-hidden-action'
   const localAction = /(?:open|打开).{0,12}vs\s*code|vs\s*code.{0,12}(?:open|打开)|session\s*logs?|download.{0,12}session\s*logs?|会话日志|下载.{0,8}日志/i
   const inspect = (root: ParentNode): void => {
     const candidates = root instanceof Element && root.matches(selector)
       ? [root, ...Array.from(root.querySelectorAll(selector))]
       : Array.from(root.querySelectorAll(selector))
     for (const candidate of candidates) {
-      if (candidate.closest('.dshRemoteSessionHeader') !== null) continue
+      if (candidate.closest('.dshDesktopRemoteSessionHeader') !== null) continue
       const label = [
         candidate.getAttribute('aria-label'),
         candidate.getAttribute('title'),
@@ -237,11 +237,11 @@ export function createRemoteHostReferenceView(React: ClientReact): unknown {
         const detail = (event as CustomEvent).detail
         if (detail && typeof detail === 'object' && typeof detail.label === 'string' && typeof detail.platform === 'string' && typeof detail.deviceId === 'string' && typeof detail.invocation === 'string') setReference(detail)
       }
-      window.addEventListener('dsh-remote-host-reference', onReference)
-      return () => window.removeEventListener('dsh-remote-host-reference', onReference)
+      window.addEventListener('dsh-desktop-remote-host-reference', onReference)
+      return () => window.removeEventListener('dsh-desktop-remote-host-reference', onReference)
     }, [])
-    if (!reference) return React.createElement('div', { className: 'dshRemoteHostReferenceEmpty' }, '点击消息中的主机引用查看详情')
+    if (!reference) return React.createElement('div', { className: 'dshDesktopRemoteHostReferenceEmpty' }, '点击消息中的主机引用查看详情')
     const row = (label: string, value: string, mono = false): unknown => React.createElement('div', null, React.createElement('dt', null, label), React.createElement('dd', { className: mono ? 'isMono' : undefined }, value))
-    return React.createElement('section', { className: 'dshRemoteHostReferenceView' }, React.createElement('h2', null, reference.label), React.createElement('dl', null, row('系统', reference.platform), row('设备 ID', reference.deviceId, true), row('远端调用', reference.invocation)))
+    return React.createElement('section', { className: 'dshDesktopRemoteHostReferenceView' }, React.createElement('h2', null, reference.label), React.createElement('dl', null, row('系统', reference.platform), row('设备 ID', reference.deviceId, true), row('远端调用', reference.invocation)))
   }
 }

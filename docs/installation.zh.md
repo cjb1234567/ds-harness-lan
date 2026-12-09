@@ -1,4 +1,4 @@
-# DSH Remote UI 安装与连接
+# DSH Desktop Remote 安装与连接
 
 [English](<installation.md>) · [文档首页](<README.md>)
 
@@ -13,17 +13,25 @@
 
 在两台电脑上分别打开 **插件管理 → 从 GitHub 安装**：
 
-- 安装源：`github:cjb1234567/dsh-remote-ui`
-- 如果界面单独要求仓库名，填写 `cjb1234567/dsh-remote-ui`。
-- 选择实际可用的修订，例如 `main`；需要固定版本时选择相同完整 commit ID。
+- 安装源：`github:cjb1234567/dsh-desktop-remote`
+- 如果界面单独要求仓库名，填写 `cjb1234567/dsh-desktop-remote`。
+- 安装 v0.1.0 测试版时，待发布后选择 tag **`v0.1.0`**；两端使用相同 tag 或完整 commit ID。
 
 安装后重启对应 Harness 实例。
 
 已有 CLI 的 `web` profile 可使用：
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-remote-ui
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
+
+GitHub 仍为主要安装入口。npm 发布可用后，已有 CLI 的 `web` profile 也可精确安装 v0.1.0 测试版：
+
+```sh
+dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+```
+
+两端安装相同版本后重启 Harness。固定 `0.1.0` 不依赖 npm 的 `latest` 标签。
 
 Desktop 的保留 `desktop` profile 使用 Desktop 自带插件管理或官方 launcher 管理，不要使用另一个独立 CLI 接管它。确保安装、设置与启动操作针对同一个 profile 和 `DSH_HOME`。
 
@@ -65,10 +73,10 @@ http://192.168.1.10:59290/#token=ENCODED_SECRET
 
 更新时在两端插件管理中选择相同修订，重启对应 Harness 实例后再连接。升级前先结束需要保持的远程操作。
 
-卸载前退出远程模式并关闭本机监听，再通过同一 profile 的插件管理移除 `dsh-remote-ui`。已有 CLI `web` profile 可使用：
+卸载前退出远程模式并关闭本机监听，再通过同一 profile 的插件管理移除 `dsh-desktop-remote`。已有 CLI `web` profile 可使用：
 
 ```sh
-dsh plugin --profile web remove -w dsh-remote-ui
+dsh plugin --profile web remove -w dsh-desktop-remote
 ```
 
 卸载插件不等于清理全部本机设置、身份文件或 Host 工作区数据。分享过的令牌应先在 Host 轮换，不要依赖删除客户端连接撤销访问。
@@ -83,4 +91,4 @@ dsh plugin --profile web remove -w dsh-remote-ui
 | 提示网关冲突 | 在该 profile 中停用另一个远程网关插件，再启用本插件 |
 | Host 可连接但功能不可用 | 对照两端版本与 Host carrier 能力；原生功能仍受权限和固定白名单限制 |
 
-报告问题请使用[本项目 Issues](<https://github.com/cjb1234567/dsh-remote-ui/issues>)，不要附带令牌、私钥、完整连接 URL 或未经脱敏的配置。
+报告问题请使用[本项目 Issues](<https://github.com/cjb1234567/dsh-desktop-remote/issues>)，不要附带令牌、私钥、完整连接 URL 或未经脱敏的配置。

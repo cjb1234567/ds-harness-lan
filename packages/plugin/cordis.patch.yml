@@ -1,6 +1,6 @@
 - insert:
-    - id: ds-harness-lan
-      name: 'ds-harness-lan'
+    - id: dsh-desktop-remote
+      name: 'dsh-desktop-remote'
       # dsh-TUI needs a scoped entry with explicit command/scene injects.
       # Keep this ordinary Desktop entry inactive when that front door exists.
       disabled: !!js >-
@@ -13,12 +13,10 @@
         role: host
         lan:
           enabled: false
-          port: 59090
-        codex:
-          enabled: true
-          binary: codex
-    - id: ds-harness-lan-tui
-      name: 'ds-harness-lan'
+          port: 59290
+
+    - id: dsh-desktop-remote-tui
+      name: 'dsh-desktop-remote'
       disabled: !!js >-
         ![...ctx.loader.entries()].some(entry =>
           (entry.options.id === 'dsh-tui' || entry.options.name === '@deepseek-harness-tui/dsh-tui')
@@ -30,7 +28,4 @@
         role: host
         lan:
           enabled: false
-          port: 59090
-        codex:
-          enabled: true
-          binary: codex
+          port: 59290

@@ -1,4 +1,4 @@
-# DSH Remote UI 共享基础
+# DSH Desktop Remote 共享基础
 
 ## 模块职责
 

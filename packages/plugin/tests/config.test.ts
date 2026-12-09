@@ -12,7 +12,7 @@ describe('plugin config', () => {
       forceRelay: false,
       reconnect: { enabled: true, initialDelayMs: 1_000, maxDelayMs: 30_000, jitter: 0.2 },
     })
-    expect(resolveConfig({}, { DSH_REMOTE_TERMINAL_ENABLED: 'false' }).terminal.enabled).toBe(false)
+    expect(resolveConfig({}, { DSH_DESKTOP_REMOTE_TERMINAL_ENABLED: 'false' }).terminal.enabled).toBe(false)
   })
 
   it('keeps Remote Tools enabled by default while allowing an explicit opt-out', () => {

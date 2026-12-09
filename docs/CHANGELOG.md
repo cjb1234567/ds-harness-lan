@@ -1,4 +1,28 @@
+> **Historical record / 历史记录：当前名称为 DSH Desktop Remote (`dsh-desktop-remote`)，仓库为 `cjb1234567/dsh-desktop-remote`。以下旧项目名、包名和版本记录仅用于追溯，不提供旧名兼容、别名或迁移。Historical names and versions below are not compatibility promises.**
+
 > **Current scope / 当前范围（2026-12-08）：本 LAN 插件仅接入原生 Harness；外部 Agent 接入均已移除。以下历史记录原样保留供追溯，不构成当前功能、配置、兼容或实现要求。Native Harness only; historical external-backend entries are not current support claims.**
+
+## 0.1.0 — 2026-12-09
+
+### 中文
+
+- 以 **DSH Desktop Remote** 发布首个公开测试版，npm 包名为 `dsh-desktop-remote`。
+- 在已有 Harness 中通过可信局域网进入 Host 的完整原生 UI 与工作环境，继续使用原生工作区、会话、模型、工具和审批。
+- 支持私密连接 URL 导入、手动连接、已保存连接管理，以及独立的本机监听设置和实际状态展示。
+- 提供受限文件预览、工作区文件传输、Host 本地控制的终端和明确授权的开发服务预览。
+- 仅支持原生 Harness，不保留外部 Agent 接入、旧包名兼容或自动迁移。
+- 首次 descriptor/token 交换使用明文 HTTP，后续业务使用 Noise IK；仅限可信网络，不应暴露到公网。
+
+### English
+
+- First public beta under **DSH Desktop Remote**, published to npm as `dsh-desktop-remote`.
+- Enter a Host's complete native Harness UI and environment over a trusted LAN, including native workspaces, sessions, models, tools and approvals.
+- Import private connection URLs, connect manually, manage saved connections, and control the local listener with explicit runtime status.
+- Access scoped file previews and workspace transfers, Host-controlled terminals, and explicitly authorized development previews.
+- Native Harness only; no external Agent backends, old package-name compatibility or automatic migration.
+- Initial descriptor/token exchange uses plain HTTP; subsequent business traffic uses Noise IK. Trusted networks only, without public exposure.
+
+Thanks to [liguobao/ds-harness-remote](https://github.com/liguobao/ds-harness-remote) and its contributors for the foundation; original attribution and MIT license are retained.
 
 ## 0.5.23 — 2026-10-29
 

@@ -1,8 +1,8 @@
-# DSH Remote UI 产品定位
+# DSH Desktop Remote 产品定位
 
 ## 用户与目标
 
-面向在一台电脑运行原生 Harness，希望从另一台电脑继续工作的用户。DSH Remote UI 提供进入 Host **完整原生 DSH UI 与工作环境**的入口；工作目录、会话、Agent、工具进程和权限由 Host 持有，不迁移到本机。
+面向在一台电脑运行原生 Harness，希望从另一台电脑继续工作的用户。DSH Desktop Remote 提供进入 Host **完整原生 DSH UI 与工作环境**的入口；工作目录、会话、Agent、工具进程和权限由 Host 持有，不迁移到本机。
 
 一个插件同时提供 Host runtime 和本机 Remote 入口，不要求用户切换单独的 Client 模式。LAN 是连接方式，不是另一个 Agent 后端或聊天客户端。
 

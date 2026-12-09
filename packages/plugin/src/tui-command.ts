@@ -138,7 +138,7 @@ export function installTuiRemoteCommand(
           if (scenes === undefined) {
             return {
               kind: 'error',
-              text: `The Remote login screen is unavailable. Run "ds-harness-remote login ${provider}" outside dsh-TUI, then restart it.`,
+              text: `The Remote login screen is unavailable. Run "dsh-desktop-remote login ${provider}" outside dsh-TUI, then restart it.`,
             }
           }
           login.start(provider)
@@ -197,7 +197,7 @@ export function installTuiRemoteCommand(
       disposeScene()
       disposeStatusScene()
     }
-  }, 'ds-harness-remote: dsh-tui /remote command')
+  }, 'dsh-desktop-remote: dsh-tui /remote command')
 }
 
 function registerRemoteCommand(
@@ -269,7 +269,7 @@ function remoteCommandChildren(canonicalPath: readonly string[], providers: read
 
 function remoteStatusLines(target: TuiRemoteTarget | undefined): readonly string[] {
   if (target === undefined) {
-    return ['Remote Host is disabled or still starting. Check the ds-harness-remote settings and retry.']
+    return ['Remote Host is disabled or still starting. Check the dsh-desktop-remote settings and retry.']
   }
   const { runtime, config } = target
   const status = runtime.hostStatus()
@@ -322,7 +322,7 @@ function remoteCommandUsage(): string {
 function remoteNotReady(): CommandResult {
   return {
     kind: 'error',
-    text: 'Remote Host is disabled or still starting. Check the ds-harness-remote settings and retry.',
+    text: 'Remote Host is disabled or still starting. Check the dsh-desktop-remote settings and retry.',
   }
 }
 

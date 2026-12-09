@@ -10,7 +10,7 @@ describe('LAN config', () => {
     expect(config.lan).toEqual({
       enabled: false,
       bindAddress: '0.0.0.0',
-      port: 59090,
+      port: 59290,
       accessToken: '',
       connectTimeoutMs: 10_000,
       handshakeTimeoutMs: 10_000,
@@ -22,6 +22,7 @@ describe('LAN config', () => {
       enabled: true, role: 'host', terminal: { enabled: true },
       remoteTools: { enabled: true },
     })
+    expect(resolveConfig({ lan: { port: 59090 } }, {}).lan.port).toBe(59090)
     expect(resolveConfig({ lan: { enabled: false } }, {}).lan.accessToken).toBe('')
     expect(resolveConfig({ lan: { enabled: false, accessToken: '' } }, {}).lan.enabled).toBe(false)
   })

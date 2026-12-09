@@ -1,11 +1,11 @@
-name: LAN Plugin CI
+name: Remote UI Plugin CI
 
 on:
   push:
     branches:
       - main
     tags:
-      - "v*-lan.*"
+      - "v*"
   pull_request:
   workflow_dispatch:
 
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: lan-ci-${{ github.ref }}
+  group: remote-ui-ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -21,7 +21,7 @@ env:
 
 jobs:
   quality:
-    name: Check, test, and build LAN plugin
+    name: Check, test, and build Remote UI plugin
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,16 +43,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build shared packages
-        run: pnpm --filter './packages/**' --filter '!ds-harness-lan' -r build
+        run: pnpm --filter './packages/**' --filter '!dsh-desktop-remote' -r build
 
-      - name: Check LAN plugin types
-        run: pnpm --filter ds-harness-lan check
+      - name: Check Remote UI plugin types
+        run: pnpm --filter dsh-desktop-remote check
 
-      - name: Run LAN plugin tests
-        run: pnpm --filter ds-harness-lan test
+      - name: Run Remote UI plugin tests
+        run: pnpm --filter dsh-desktop-remote test
 
-      - name: Build LAN plugin
-        run: NODE_ENV=production pnpm --filter ds-harness-lan build
+      - name: Build Remote UI plugin
+        run: NODE_ENV=production pnpm --filter dsh-desktop-remote build
 
       - name: Verify committed GitHub plugin bundles
         run: |

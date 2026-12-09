@@ -1,6 +1,6 @@
-# DSH Remote UI 设计文档
+# DSH Desktop Remote 设计文档
 
-DSH Remote UI 在电脑之间提供完整原生远程 DSH UI 与 Host 工作环境入口。它复用官方 Typert Remote carrier、原生工作区、会话、工具和权限，LAN 是连接方式。
+DSH Desktop Remote 在电脑之间提供完整原生远程 DSH UI 与 Host 工作环境入口。它复用官方 Typert Remote carrier、原生工作区、会话、工具和权限，LAN 是连接方式。
 
 ## 导航
 

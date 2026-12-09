@@ -1,10 +1,10 @@
-# DSH Remote UI 兼容说明
+# DSH Desktop Remote 兼容说明
 
-DSH Remote UI 通过官方 Typert Remote carrier 进入另一台电脑的完整原生 DSH UI 与工作环境。会话、工具、权限和文件由 Host 保持；LAN 是连接方式，不是另一种 Agent 后端。
+DSH Desktop Remote 通过官方 Typert Remote carrier 进入另一台电脑的完整原生 DSH UI 与工作环境。会话、工具、权限和文件由 Host 保持；LAN 是连接方式，不是另一种 Agent 后端。
 
 ## 运行条件
 
-- 两台电脑在实际运行的 profile 中，通过 DSH 官方插件管理安装 `github:cjb1234567/dsh-remote-ui`。
+- 两台电脑在实际运行的 profile 中，通过 DSH 官方插件管理安装 `github:cjb1234567/dsh-desktop-remote`。
 - Host 必须提供官方 `typertGateway` 和受支持的 Remote carrier；本机须提供插件依赖的原生 connection 和 UI 模块。
 - 开发依赖使用 Harness `0.2.1-rc.1`、Cordis `4.0.5`。Harness peer range 包含 `>=0.2.0-rc.1 <0.3.0-0`，并显式接纳 `0.2.1` / `0.2.2` 预发布范围。包版本满足范围**不等于**其中每个 runtime 均已验收。
 - 在认证加密通道内调用 `harness.transport.describe`，必须返回受支持的原生 Remote 格式。缺少能力发现、格式冲突或没有支持的 carrier 时，在进入工作区前拒绝。

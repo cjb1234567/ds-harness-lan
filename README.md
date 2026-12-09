@@ -1,12 +1,12 @@
-# DSH Remote UI
+# DSH Desktop Remote
 
 [中文](<README.zh.md>) · [日本語](<README.ja.md>) · [Documentation](<docs/README.md>)
 
 **Open a remote computer's complete native DeepSeek Harness UI and working environment from your own Harness installation.**
 
-DSH Remote UI (`dsh-remote-ui`) connects two computers over a trusted LAN using the official Typert Remote carrier. Select a Host and workspace, then continue working in the native DSH interface. Workspaces, sessions, tools, model configuration and execution stay on the Host.
+DSH Desktop Remote (`dsh-desktop-remote`) connects two computers over a trusted LAN using the official Typert Remote carrier. Select a Host and workspace, then continue working in the native DSH interface. Workspaces, sessions, tools, model configuration and execution stay on the Host.
 
-Repository: [cjb1234567/dsh-remote-ui](<https://github.com/cjb1234567/dsh-remote-ui>) · Installation source: `github:cjb1234567/dsh-remote-ui`
+Repository: [cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · Installation source: `github:cjb1234567/dsh-desktop-remote`
 
 ## Features
 
@@ -25,16 +25,24 @@ This plugin is for **native Harness**. Available UI features depend on the Host'
 You need an existing, compatible DeepSeek Harness installation on **both computers**. Install the same plugin revision on each:
 
 1. Open **Plugin management → Install from GitHub**.
-2. Enter **`github:cjb1234567/dsh-remote-ui`** (or **`cjb1234567/dsh-remote-ui`** in a repository field).
-3. Select an available revision, install and restart Harness. Use a full commit ID when you need reproducible installations.
+2. Enter **`github:cjb1234567/dsh-desktop-remote`** (or **`cjb1234567/dsh-desktop-remote`** in a repository field).
+3. For the v0.1.0 Beta, select tag **`v0.1.0`** once published, install and restart Harness. Use the same tag or full commit ID on both computers.
 
 For an existing CLI `web` profile:
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-remote-ui
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
 
-Use Desktop's own plugin manager or official launcher for its reserved `desktop` profile. DSH Remote UI runs inside Harness, not as a standalone application. See [installation](<docs/installation.md>) and [Host compatibility](<docs/compatibility.md>) for details.
+GitHub is the primary installation source. After the npm release is available, you can alternatively pin the v0.1.0 Beta in an existing CLI `web` profile:
+
+```sh
+dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+```
+
+Install the same version on both computers and restart Harness. The exact version avoids depending on the npm `latest` tag.
+
+Use Desktop's own plugin manager or official launcher for its reserved `desktop` profile. DSH Desktop Remote runs inside Harness, not as a standalone application. See [installation](<docs/installation.md>) and [Host compatibility](<docs/compatibility.md>) for details.
 
 ## Connect two computers
 
@@ -71,4 +79,4 @@ Read the [plugin guide](<packages/plugin/README.md>), [encryption documentation]
 
 Thanks to [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) for the original project. Original author **liguobao** and **DSH Remote contributors** retain their attribution. Licensed under [MIT](<packages/plugin/LICENSE>).
 
-DSH Remote UI is not an official DeepSeek product. DeepSeek and related names and marks belong to their respective owners.
+DSH Desktop Remote is not an official DeepSeek product. DeepSeek and related names and marks belong to their respective owners.

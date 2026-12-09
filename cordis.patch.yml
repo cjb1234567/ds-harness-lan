@@ -2,8 +2,8 @@
 # the root and point it at the package/plugin id so DSH Desktop can recognize
 # and load the repository directly as a bundle.
 - insert:
-    - id: ds-harness-lan
-      name: ds-harness-lan
+    - id: dsh-desktop-remote
+      name: dsh-desktop-remote
       inject:
         - webServer
       # dsh-TUI needs a scoped entry with explicit command/scene injects.
@@ -18,12 +18,10 @@
         role: host
         lan:
           enabled: false
-          port: 59090
-        codex:
-          enabled: true
-          binary: codex
-    - id: ds-harness-lan-tui
-      name: ds-harness-lan
+          port: 59290
+
+    - id: dsh-desktop-remote-tui
+      name: dsh-desktop-remote
       disabled: !!js >-
         ![...ctx.loader.entries()].some(entry =>
           (entry.options.id === 'dsh-tui' || entry.options.name === '@deepseek-harness-tui/dsh-tui')
@@ -35,7 +33,4 @@
         role: host
         lan:
           enabled: false
-          port: 59090
-        codex:
-          enabled: true
-          binary: codex
+          port: 59290

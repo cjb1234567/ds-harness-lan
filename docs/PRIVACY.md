@@ -1,10 +1,10 @@
-# DSH Remote UI 隐私说明 / Privacy
+# DSH Desktop Remote 隐私说明 / Privacy
 
 更新日期 / Updated: 2026-12-09
 
 ## 适用范围
 
-本说明适用于 `dsh-remote-ui` 在已有 DeepSeek Harness 中提供的局域网远程 UI 与工作环境连接功能。
+本说明适用于 `dsh-desktop-remote` 在已有 DeepSeek Harness 中提供的局域网远程 UI 与工作环境连接功能。
 
 ## 处理的数据
 
@@ -40,13 +40,13 @@
 - 卸载使用官方插件管理。卸载不保证删除所有设置、身份文件、下载副本、Host 工作区和 Harness 会话。
 - 需要清理数据时，先断开连接并备份必要项目，再针对实际 profile 的配置、身份存储和用户文件分别处理，避免误删工作区。
 
-隐私或安全问题请通过[本项目 Issues](<https://github.com/cjb1234567/dsh-remote-ui/issues>)联系维护者，报告中不要包含秘密凭据或私有项目内容。
+隐私或安全问题请通过[本项目 Issues](<https://github.com/cjb1234567/dsh-desktop-remote/issues>)联系维护者，报告中不要包含秘密凭据或私有项目内容。
 
 ---
 
 ## English
 
-This notice covers the LAN remote UI and working-environment connection provided by `dsh-remote-ui` inside DeepSeek Harness.
+This notice covers the LAN remote UI and working-environment connection provided by `dsh-desktop-remote` inside DeepSeek Harness.
 
 ### Data handled
 
@@ -70,4 +70,4 @@ Stop the Host listener when it is not needed. Rotate the Host token to revoke a 
 
 Remove the plugin through official plugin management. Removal does not guarantee erasure of configuration, identities, downloaded copies, Host projects or Harness sessions. Back up necessary data before separately cleaning the relevant profile and user files.
 
-Contact maintainers through [project Issues](<https://github.com/cjb1234567/dsh-remote-ui/issues>) without posting credentials or private project content.
+Contact maintainers through [project Issues](<https://github.com/cjb1234567/dsh-desktop-remote/issues>) without posting credentials or private project content.

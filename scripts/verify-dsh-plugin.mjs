@@ -9,9 +9,15 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const json = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
 const manifest = json('package.json')
 const plugin = json('packages/plugin/package.json')
-assert.equal(manifest.name, 'ds-harness-lan')
+assert.equal(manifest.name, 'dsh-desktop-remote')
 assert.equal(plugin.name, manifest.name)
 assert.equal(plugin.version, manifest.version)
+assert.equal(readFileSync(join(root, 'packages/plugin/src/version.ts'), 'utf8').match(/PLUGIN_VERSION = '([^']+)'/)?.[1], manifest.version)
+assert.equal(manifest.private, true, 'The repository root is the GitHub-only distribution')
+assert.notEqual(plugin.private, true, 'The plugin package must be publishable to npm')
+for (const [base, pkg] of [['', manifest], ['packages/plugin/', plugin]]) {
+  assert.ok(existsSync(join(root, base, pkg.bin['dsh-desktop-remote'])), 'Missing Remote UI CLI entry')
+}
 for (const field of ['description', 'keywords', 'homepage', 'repository', 'bugs', 'author', 'license']) {
   assert.deepEqual(plugin[field], manifest[field], `Package ${field} must match`)
 }
@@ -20,7 +26,7 @@ for (const [base, pkg, entry] of [['', manifest, 'index.js'], ['packages/plugin/
   assert.equal(component.name, pkg.name)
   assert.equal(component.version, pkg.version)
   assert.equal(component.facets.host.entry, entry)
-  assert.equal(component.source.repository, 'https://github.com/cjb1234567/ds-harness-lan')
+  assert.equal(component.source.repository, 'https://github.com/cjb1234567/dsh-desktop-remote')
   const require = createRequire(join(root, base, 'package.json'))
   assert.equal(require.resolve(pkg.name), join(root, base, pkg.main))
 }
@@ -32,10 +38,10 @@ for (const file of ['index.js', 'cordis.patch.yml', 'icon.svg', 'packages/plugin
   assert.ok(existsSync(join(root, file)), `Missing installation artifact: ${file}`)
 }
 const patch = readFileSync(join(root, 'cordis.patch.yml'), 'utf8')
-assert.match(patch, /id:\s*ds-harness-lan\s*$/m)
-assert.match(patch, /name:\s*ds-harness-lan\s*$/m)
+assert.match(patch, /id:\s*dsh-desktop-remote\s*$/m)
+assert.match(patch, /name:\s*dsh-desktop-remote\s*$/m)
 assert.match(readFileSync(join(root, 'index.js'), 'utf8'), /packages\/plugin\/dist\/index\.js/)
-assert.match(readFileSync(join(root, 'packages/plugin/public.d.ts'), 'utf8'), /name:\s*'ds-harness-lan'/)
+assert.match(readFileSync(join(root, 'packages/plugin/public.d.ts'), 'utf8'), /name:\s*'dsh-desktop-remote'/)
 const host = readFileSync(join(root, 'packages/plugin/dist/index.js'), 'utf8')
 assert.doesNotMatch(host, /(?:from\s+|require\()['"]@dsh-remote\//, 'Bundle must include unpublished workspace dependencies')
 assert.match(host, /lan\/v1\/connect/)

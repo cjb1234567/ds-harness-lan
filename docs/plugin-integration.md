@@ -1,10 +1,10 @@
-# DSH Remote UI 插件集成
+# DSH Desktop Remote 插件集成
 
-DSH Remote UI 是电脑上的 DSH 插件：同一安装提供 Host listener、本机 Remote 入口和官方原生 UI carrier 切换。进入远程工作区后操作的是 Host 的完整原生 DSH UI 与工作环境，而不是另一个聊天产品。
+DSH Desktop Remote 是电脑上的 DSH 插件：同一安装提供 Host listener、本机 Remote 入口和官方原生 UI carrier 切换。进入远程工作区后操作的是 Host 的完整原生 DSH UI 与工作环境，而不是另一个聊天产品。
 
 ## 安装与运行条件
 
-在参与连接的两台电脑上，通过 DSH 官方插件管理安装 `github:cjb1234567/dsh-remote-ui`，并在各自实际运行的 profile 中启用。具体步骤见[安装指南](<installation.zh.md>)。GitHub 源是当前安装入口，不以源码版本号推断已有 npm 包或 Release。
+在参与连接的两台电脑上，通过 DSH 官方插件管理安装 `github:cjb1234567/dsh-desktop-remote`，并在各自实际运行的 profile 中启用。具体步骤见[安装指南](<installation.zh.md>)。GitHub 源是当前安装入口，不以源码版本号推断已有 npm 包或 Release。
 
 运行环境须提供官方 `typertGateway`；电脑 UI 还需要原生 connection 与相应客户端模块。实际可用性由加密后的 capability 探测决定，详见[兼容说明](<compatibility.zh.md>)。
 

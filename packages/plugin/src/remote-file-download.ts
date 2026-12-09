@@ -22,7 +22,7 @@ export async function downloadRemoteFile(gateway: RemoteTypertGateway, sessionId
   }
   const before = identity.parse(await call('stat'))
   await mkdir(downloads, { recursive: true })
-  const directory = await mkdtemp(join(downloads, 'dsh-remote-'))
+  const directory = await mkdtemp(join(downloads, 'dsh-desktop-remote-'))
   // Remote names are labels, never local path authority (including Windows names).
   const name = (path.split(/[\\/]/).at(-1) ?? '').replace(/[^\p{L}\p{N}._-]/gu, '_').slice(0, 120)
   const localPath = join(directory, !name || name === '.' || name === '..' ? 'download' : name)

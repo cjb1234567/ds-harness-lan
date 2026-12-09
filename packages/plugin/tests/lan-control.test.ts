@@ -100,7 +100,7 @@ describe('LAN control configuration state machine', () => {
     expect(result).toMatchObject({ ok: false, error: { details: { remoteCode: 'LAN_CONFIG_APPLY_FAILED' } } })
     expect(JSON.stringify(result)).not.toContain('private-token-error')
     expect(switcher).not.toHaveBeenCalled()
-    expect(resolveConfig(test.settings.get(), {}).lan.port).toBe(59090)
+    expect(resolveConfig(test.settings.get(), {}).lan.port).toBe(59290)
     await expect(test.call('lan.settings.set', { port: 59102 })).resolves.toMatchObject({ ok: true })
   })
 
@@ -117,7 +117,7 @@ describe('LAN control configuration state machine', () => {
       const result = await test.call('lan.settings.set', { port: 59103 })
       expect(result).toMatchObject({ ok: false, error: { details: { remoteCode: rollbackFails ? 'LAN_CONFIG_ROLLBACK_FAILED' : 'LAN_CONFIG_APPLY_FAILED' } } })
       expect(switcher).toHaveBeenCalledTimes(2)
-      expect(switcher.mock.calls[1]?.[0]).toMatchObject({ lan: { port: 59090 } })
+      expect(switcher.mock.calls[1]?.[0]).toMatchObject({ lan: { port: 59290 } })
       await expect(test.call('status')).resolves.toMatchObject({ ok: true })
       expect(test.oldClient.handleControl).not.toHaveBeenCalled()
       expect(test.oldHost.hostStatus).not.toHaveBeenCalled()
@@ -140,6 +140,9 @@ describe('LAN control configuration state machine', () => {
     expect(next.lan).toMatchObject({ enabled: false, hosts })
     expect(next.lan.accessToken.length).toBeGreaterThanOrEqual(32)
     expect(test.settings.get().serverUrl).toBeUndefined()
+    // Initial token provisioning must not expose a listener or rotate on reload.
+    expect(resolveConfig(test.settings.get(), {}).lan.enabled).toBe(false)
+    expect(next.lan.accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/)
     await test.call('lan.settings.set', { accessToken: '' })
     expect(switcher.mock.calls[1][0].lan.accessToken).toBe(next.lan.accessToken)
     for (const endpoint of ['client.account.providers', 'client.account.login', 'client.account.qr.start', 'client.account.qr.poll', 'host.account.login', 'host.registration-code.submit', 'settings.logout']) {

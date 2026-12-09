@@ -1,4 +1,4 @@
-# DSH Remote UI 电脑界面设计
+# DSH Desktop Remote 电脑界面设计
 
 ## 原生界面与插件增量
 

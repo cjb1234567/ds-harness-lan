@@ -14,83 +14,61 @@ export function createRemotePluginOptions(React: ClientReact) {
     view?: 'summary' | 'page'
   }): unknown {
     const { t } = props
-    const [remoteToolsBusy, setRemoteToolsBusy] = React.useState(false)
-    const [remoteToolsEnabled, setRemoteToolsEnabled] = React.useState(true)
+    const [localDeviceName, setLocalDeviceName] = React.useState<string | undefined>(undefined)
     const [loaded, setLoaded] = React.useState(false)
     const [writable, setWritable] = React.useState(false)
     const [terminalEnabled, setTerminalEnabled] = React.useState(false)
-    const [terminalBusy, setTerminalBusy] = React.useState(false)
+    const [remoteToolsEnabled, setRemoteToolsEnabled] = React.useState(true)
+    const [busy, setBusy] = React.useState(false)
     const [notice, setNotice] = React.useState<LocalizedMessage | undefined>(undefined)
     const [error, setError] = React.useState<string | undefined>(undefined)
+    const alive = React.useRef(false)
+    const pending = React.useRef(false)
     const applyView = (view: PluginSettingsView): void => {
       setTerminalEnabled(view.config.terminal?.enabled ?? true)
       setRemoteToolsEnabled(view.config.remoteTools?.enabled ?? true)
       setWritable(view.writable)
+      setLocalDeviceName(view.deviceName)
       setLoaded(true)
     }
-
     React.useEffect(() => {
+      alive.current = true
       let active = true
-      void props.control<PluginSettingsView>('settings.get').then(view => { if (active) applyView(view) }).catch(reason => { if (active) setError(messageOf(reason)) })
-      return () => { active = false }
+      if (props.view !== 'summary') void props.control<PluginSettingsView>('settings.get')
+        .then(view => { if (active) applyView(view) })
+        .catch(reason => { if (active) setError(messageOf(reason)) })
+      return () => { active = false; alive.current = false }
     }, [])
-
-    const setTerminalRemote = async (enabled: boolean): Promise<void> => {
-      const previous = terminalEnabled
-      setTerminalEnabled(enabled)
-      setTerminalBusy(true)
-      setError(undefined)
-      setNotice(undefined)
+    const savePermission = async (kind: 'terminal' | 'tools', enabled: boolean): Promise<void> => {
+      if (pending.current) return
+      pending.current = true
+      setBusy(true); setError(undefined); setNotice(undefined)
       try {
-        const view = await props.control<PluginSettingsView>('settings.development.set', { terminalEnabled: enabled })
+        // Keep the existing control plane and older Hosts' terminal field requirement.
+        const view = await props.control<PluginSettingsView>('settings.development.set', kind === 'terminal'
+          ? { terminalEnabled: enabled } : { remoteToolsEnabled: enabled, terminalEnabled })
+        if (!alive.current) return
         applyView(view)
-        setNotice({ key: 'terminalSaved' })
-      } catch (reason) {
-        setTerminalEnabled(previous)
-        setError(messageOf(reason))
-      } finally {
-        setTerminalBusy(false)
-      }
+        setNotice({ key: kind === 'terminal' ? 'terminalSaved' : 'remoteToolsSaved' })
+      } catch (reason) { if (alive.current) setError(messageOf(reason)) }
+      finally { pending.current = false; if (alive.current) setBusy(false) }
     }
-
-    const setRemoteTools = async (enabled: boolean): Promise<void> => {
-      setRemoteToolsBusy(true); setError(undefined); setNotice(undefined)
-      try {
-        // Include the terminal value for compatibility with older Hosts whose
-        // development settings endpoint requires one of the legacy fields.
-        const view = await props.control<PluginSettingsView>('settings.development.set', { remoteToolsEnabled: enabled, terminalEnabled })
-        applyView(view)
-        setNotice({ key: 'remoteToolsSaved' })
-      }
-      catch (reason) { setRemoteToolsEnabled(!enabled); setError(messageOf(reason)) }
-      finally { setRemoteToolsBusy(false) }
-    }
-
-    const developmentSetting = React.createElement('section', { className: 'dshRemoteDevelopmentSettings' },
-      React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
-        React.createElement('div', null, React.createElement('strong', null, t('terminalRemote')),
-          React.createElement('p', null, t('terminalRemoteHint'))),
-        React.createElement('input', {
-          type: 'checkbox', role: 'switch', checked: terminalEnabled,
-          disabled: terminalBusy || !writable, 'aria-label': t('terminalRemote'),
-          onChange: (event: Event) => void setTerminalRemote((event.target as HTMLInputElement).checked)
-        })),
-      React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
-        React.createElement('div', null, React.createElement('strong', null, t('remoteTools')), React.createElement('p', null, t('remoteToolsHint'))),
-        React.createElement('input', { type: 'checkbox', role: 'switch', checked: remoteToolsEnabled, disabled: remoteToolsBusy || !writable, 'aria-label': t('remoteTools'), onChange: (event: Event) => { const enabled = (event.target as HTMLInputElement).checked; setRemoteToolsEnabled(enabled); void setRemoteTools(enabled) } })),
-      )
-
     if (props.view === 'summary') return React.createElement('span', null, t('pluginDescription'))
-
-    return React.createElement('div', { className: 'dshRemotePluginCard dshRemotePluginModern isOpen' },
-      React.createElement('div', { className: 'dshRemotePluginCardHeader' },
-        React.createElement('strong', null, t('lanTitle'))),
-      React.createElement('div', { className: 'dshRemotePluginCardBody' },
-        React.createElement(LanSettingsPanel, { control: props.control, t }),
-        loaded ? developmentSetting : null,
-        error === undefined && notice === undefined ? null : React.createElement('p', { className: error === undefined ? 'dshRemoteNotice' : 'dshRemoteError', role: error === undefined ? 'status' : 'alert' }, error ?? t(notice!.key, notice!.params))))
+    const permissions = React.createElement('section', { className: 'dshDesktopRemoteConnectionCard dshDesktopRemoteLocalPermissions' },
+      React.createElement('h3', null, t('lanLocalPermissions')),
+      React.createElement('p', null, t('lanLocalPermissionsHint')),
+      ...(['terminal', 'tools'] as const).map(kind => React.createElement('label', { className: 'dshDesktopRemoteAuthorizationSetting', key: kind },
+        React.createElement('span', null, React.createElement('strong', null, t(kind === 'terminal' ? 'terminalRemote' : 'remoteTools')),
+          React.createElement('p', null, t(kind === 'terminal' ? 'terminalRemoteHint' : 'remoteToolsHint'))),
+        React.createElement('input', { type: 'checkbox', role: 'switch', checked: kind === 'terminal' ? terminalEnabled : remoteToolsEnabled,
+          disabled: busy || !loaded || !writable, 'aria-label': t(kind === 'terminal' ? 'terminalRemote' : 'remoteTools'),
+          onChange: (event: Event) => void savePermission(kind, (event.target as HTMLInputElement).checked) }))),
+      error === undefined && notice === undefined ? null : React.createElement('p', { className: error === undefined ? 'dshDesktopRemoteNotice' : 'dshDesktopRemoteError', role: error === undefined ? 'status' : 'alert' }, error ?? t(notice!.key, notice!.params)))
+    return React.createElement('div', { className: 'dshDesktopRemotePluginCard dshDesktopRemotePluginModern isOpen' },
+      React.createElement('div', { className: 'dshDesktopRemotePluginCardHeader' }, React.createElement('strong', null, t('pluginTitle'))),
+      React.createElement('div', { className: 'dshDesktopRemotePluginCardBody dshDesktopRemoteLanSettings' },
+        React.createElement(LanSettingsPanel, { control: props.control, t, localDeviceName }), permissions))
   }
-
   const LanSettingsPanel = createLanSettingsPanel(React)
   return RemotePluginOptions
 }
@@ -103,6 +81,11 @@ interface LanSettingsView {
   error?: string
   listener?: { configured: boolean; listening: boolean; address?: string; port?: number }
 }
+interface ListenerDraft { bindAddress: string; port: string; accessToken: string }
+const listenerDraft = (config: LanSettingsView['config']): ListenerDraft => ({
+  bindAddress: config.bindAddress, port: String(config.port), accessToken: config.accessToken,
+})
+type Feedback = { error?: string; notice?: LocalizedMessage }
 
 export function createLanSettingsPanel(React: ClientReact) {
   return function LanSettingsPanel(props: {
@@ -110,13 +93,25 @@ export function createLanSettingsPanel(React: ClientReact) {
     t: Translate
     onChanged?: () => Promise<void>
     onConnect?: (id: string) => Promise<void>
+    section?: 'remote' | 'local' | 'all'
+    localFooter?: unknown
+    localDeviceName?: string
+    refreshKey?: number
+    externalBusy?: boolean
+    onBusyChange?: (busy: boolean) => void
   }): unknown {
     const { t } = props
     const [view, setView] = React.useState<LanSettingsView | undefined>(undefined)
-    const [busy, setBusy] = React.useState(false)
-    const [error, setError] = React.useState<string | undefined>(undefined)
-    const [notice, setNotice] = React.useState(false)
+    const [draft, setDraft] = React.useState<ListenerDraft | undefined>(undefined)
+    const draftDirty = React.useRef(false)
+    const [internalBusy, setBusy] = React.useState(false)
+    const busy = internalBusy || props.externalBusy === true
+    const [loadError, setLoadError] = React.useState(false)
+    const [remoteFeedback, setRemoteFeedback] = React.useState<Feedback>({})
+    const [localFeedback, setLocalFeedback] = React.useState<Feedback>({})
     const [editing, setEditing] = React.useState<LanHost | undefined>(undefined)
+    const [connectionMode, setConnectionMode] = React.useState<'url' | 'manual'>('url')
+    const tabsId = React.useRef(`remote-connect-${crypto.randomUUID()}`).current
     const [deleting, setDeleting] = React.useState<string | undefined>(undefined)
     const [name, setName] = React.useState('')
     const [host, setHost] = React.useState('')
@@ -124,180 +119,287 @@ export function createLanSettingsPanel(React: ClientReact) {
     const [token, setToken] = React.useState('')
     const [listenerTokenVisible, setListenerTokenVisible] = React.useState(false)
     const [connectionUrl, setConnectionUrl] = React.useState('')
-    const [shareUrls, setShareUrls] = React.useState<string[]>([])
-    const [copied, setCopied] = React.useState(false)
-    const invalidateShare = (): void => { setShareUrls([]); setCopied(false) }
+    const alive = React.useRef(false)
+    const pending = React.useRef(false)
+    const queuedLoad = React.useRef(false)
+    const [loadRetry, setLoadRetry] = React.useState(0)
+    const loadVersion = React.useRef(0)
     const load = async (): Promise<void> => {
-      try { setView(await props.control<LanSettingsView>('lan.settings.get')); setError(undefined) }
-      catch { setError(t('lanLoadFailed')) }
+      // Parent discovery and an existing local operation are waits, not load failures.
+      // The effect retries when parent discovery releases externalBusy.
+      if (pending.current) { queuedLoad.current = true; return }
+      if (!begin()) return
+      queuedLoad.current = false
+      setLoadError(false)
+      const version = ++loadVersion.current
+      try {
+        let saved = await props.control<LanSettingsView>('lan.settings.get')
+        if (!alive.current || version !== loadVersion.current) return
+        // Generate once on the Host, using its cryptographic token generator and persistence.
+        // Keep the listener's enabled state; merely opening this panel never enables it.
+        if (!saved.config.accessToken && saved.writable) {
+          saved = await props.control<LanSettingsView>('lan.settings.set', { accessToken: '' })
+          if (!saved.config.accessToken || saved.error || saved.listener?.listening !== saved.config.enabled) throw new Error(t('lanApplyFailed'))
+        }
+        if (!alive.current || version !== loadVersion.current) return
+        setView(saved); if (!draftDirty.current) setDraft(listenerDraft(saved.config)); setLoadError(false)
+      } catch (reason) {
+        if (alive.current && version === loadVersion.current) { setLoadError(true); setLocalFeedback({ error: messageOf(reason) }) }
+      } finally { finish() }
     }
-    React.useEffect(() => { void load() }, [])
+    React.useEffect(() => {
+      alive.current = true
+      return () => { alive.current = false; loadVersion.current++ }
+    }, [])
+    React.useEffect(() => {
+      if (props.externalBusy) return
+      setLocalFeedback({})
+      void load()
+    }, [props.refreshKey, props.externalBusy, loadRetry])
     const validPort = (value: string): boolean => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535
-    const save = async (patch: Partial<LanSettingsView['config']>): Promise<boolean> => {
-      setBusy(true); setError(undefined); setNotice(false); invalidateShare()
+    const feedback = (area: 'remote' | 'local', value: Feedback): void => {
+      if (alive.current) (area === 'remote' ? setRemoteFeedback : setLocalFeedback)(value)
+    }
+    const begin = (): boolean => {
+      if (pending.current || props.externalBusy) return false
+      loadVersion.current++
+      pending.current = true; setBusy(true); props.onBusyChange?.(true); return true
+    }
+    const finish = (): void => {
+      pending.current = false
+      if (alive.current) {
+        setBusy(false)
+        if (queuedLoad.current) { queuedLoad.current = false; setLoadRetry(value => value + 1) }
+      }
+      props.onBusyChange?.(false)
+    }
+    const save = async (patch: Partial<LanSettingsView['config']>, area: 'remote' | 'local', preserveDraft = false): Promise<boolean> => {
+      feedback(area, {})
       try {
         await props.control('lan.settings.set', patch)
         const saved = await props.control<LanSettingsView>('lan.settings.get')
-        setView(previous => {
-          if (!previous || patch.enabled !== undefined) return saved
-          // Saving a peer must not silently discard unsaved listener fields.
-          return { ...saved, config: { ...saved.config, enabled: previous.config.enabled,
-            bindAddress: previous.config.bindAddress, port: previous.config.port,
-            accessToken: previous.config.accessToken } }
-        })
-        if (saved.error) throw new Error(t('lanApplyFailed'))
-        if (patch.enabled !== undefined && (saved.config.enabled !== patch.enabled
-          || saved.config.port !== patch.port || saved.config.bindAddress !== patch.bindAddress
-          || (saved.listener && saved.listener.listening !== patch.enabled))) {
-          throw new Error(t('lanApplyFailed'))
+        if (!alive.current) return false
+        setView(saved)
+        if (area === 'local') {
+          if (saved.error || saved.config.enabled !== patch.enabled || saved.config.port !== patch.port
+            || saved.config.bindAddress !== patch.bindAddress || !saved.config.accessToken
+            || (patch.accessToken !== '' && saved.config.accessToken !== patch.accessToken)
+            || saved.listener?.listening !== patch.enabled
+            || (patch.enabled && (saved.listener.address !== patch.bindAddress || saved.listener.port !== patch.port))) throw new Error(t('lanApplyFailed'))
+          if (!preserveDraft) { draftDirty.current = false; setDraft(listenerDraft(saved.config)) }
         }
-        setNotice(true)
+        // A saved remote address is not proof of connection, nor listener health.
+        feedback(area, { notice: { key: area === 'local' ? 'lanLocalSaved' : 'lanRemoteSaved' } })
         await props.onChanged?.()
-        return true
+        return alive.current
       } catch (reason) {
-        // A rejected apply may already have stopped the previous listener.
-        // Refresh runtime status without discarding the user's retry draft.
+        // Refresh actual runtime state, but never replace a retry draft.
         try {
           const actual = await props.control<LanSettingsView>('lan.settings.get')
-          setView(previous => previous ? { ...actual, config: { ...previous.config, hosts: actual.config.hosts } } : actual)
-        } catch {
-          setView(previous => previous ? { ...previous, listener: undefined } : previous)
-        }
-        setError(messageOf(reason)); return false
+          if (alive.current) setView(actual)
+        } catch { if (alive.current) setView(previous => previous ? { ...previous, listener: undefined } : previous) }
+        feedback(area, { error: messageOf(reason) }); return false
       }
-      finally { setBusy(false) }
+    }
+    const saveListener = async (next: ListenerDraft, enabled: boolean): Promise<void> => {
+      if (!view || !view.writable) return
+      // Switching off must work even when a port/token edit is invalid. Do not
+      // commit or discard those edits; only disable the last committed config.
+      const stopping = enabled === false
+      if (!stopping) {
+        if (!validPort(next.port)) { feedback('local', { error: t('lanInvalidPort') }); return }
+        if (next.accessToken !== '' && next.accessToken.trim().length < 16) { feedback('local', { error: t('lanTokenTooShort') }); return }
+      }
+      if (!begin()) return
+      try {
+        await save(stopping ? {
+          enabled: false, bindAddress: view.config.bindAddress, port: view.config.port, accessToken: view.config.accessToken,
+        } : {
+          enabled: true, bindAddress: next.bindAddress,
+          port: Number(next.port), accessToken: next.accessToken,
+        }, 'local', stopping)
+      } finally { finish() }
+    }
+    const connect = async (id: string): Promise<void> => {
+      if (!props.onConnect || !alive.current) return
+      feedback('remote', {})
+      try { await props.onConnect(id) }
+      catch (reason) { feedback('remote', { error: messageOf(reason) }) }
     }
     const editHost = (entry?: LanHost): void => {
       setEditing(entry); setName(entry?.name ?? ''); setHost(entry?.host ?? '')
       setPort(entry === undefined ? '' : String(entry.port)); setToken(entry?.accessToken ?? '')
-      setError(undefined); setNotice(false)
+      setRemoteFeedback({}); if (entry) setConnectionMode('manual')
     }
-    const submitHost = async (connect = false): Promise<void> => {
-      if (view === undefined) return
-      const address = host.trim()
-      if (!address || /[\s/?#@]/.test(address) || address.includes('://')) { setError(t('lanInvalidAddress')); return }
-      if (!validPort(port)) { setError(t('lanInvalidPort')); return }
-      if (token !== '' && token.trim().length < 16) { setError(t('lanTokenTooShort')); return }
-      const entry: LanHost = { id: editing?.id ?? crypto.randomUUID(), name: name.trim() || address, host: address, port: Number(port), ...(token === '' ? {} : { accessToken: token }) }
-      if (await save({ hosts: editing === undefined ? [...view.config.hosts, entry] : view.config.hosts.map(item => item.id === entry.id ? entry : item) })) {
-        setEditing(undefined); setName(''); setHost(''); setPort(''); setToken('')
-        if (connect) { try { await props.onConnect?.(entry.id) } catch (reason) { setError(messageOf(reason)) } }
-      }
-    }
-    const importUrl = async (connect: boolean): Promise<void> => {
-      if (view === undefined) return
-      let endpoint
-      try { endpoint = parseLanConnectionUrl(connectionUrl) }
-      catch { setError(t('lanInvalidUrl')); return }
-      const existing = view.config.hosts.find(item => item.host === endpoint.host && item.port === endpoint.port)
-      const entry: LanHost = { ...endpoint, id: existing?.id ?? crypto.randomUUID(), name: name.trim() || existing?.name || endpoint.host }
-      if (await save({ hosts: existing ? view.config.hosts.map(item => item.id === existing.id ? entry : item) : [...view.config.hosts, entry] })) {
-        setConnectionUrl('')
-        if (connect) { try { await props.onConnect?.(entry.id) } catch (reason) { setError(messageOf(reason)) } }
-      }
-    }
-    const generateUrls = async (): Promise<void> => {
-      if (view === undefined) return
-      setBusy(true); setError(undefined); invalidateShare()
+    const submitHost = async (shouldConnect = false): Promise<void> => {
+      if (!view || !begin()) return
       try {
-        // Always fetch the committed Host settings, never advertise an unsaved token/port.
-        const saved = await props.control<LanSettingsView>('lan.settings.get')
-        if (!saved.config.enabled || !saved.config.accessToken || saved.error || saved.listener?.listening === false) {
-          setView(previous => previous ? { ...saved, config: previous.config } : saved)
-          setError(t('lanUrlNeedsListener')); return
+        const address = host.trim()
+        if (!address || /[\s/?#@]/.test(address) || address.includes('://')) { feedback('remote', { error: t('lanInvalidAddress') }); return }
+        if (!validPort(port)) { feedback('remote', { error: t('lanInvalidPort') }); return }
+        if (token !== '' && token.trim().length < 16) { feedback('remote', { error: t('lanTokenTooShort') }); return }
+        const entry: LanHost = { id: editing?.id ?? crypto.randomUUID(), name: name.trim() || address, host: address, port: Number(port), ...(token === '' ? {} : { accessToken: token }) }
+        if (await save({ hosts: editing === undefined ? [...view.config.hosts, entry] : view.config.hosts.map(item => item.id === entry.id ? entry : item) }, 'remote')) {
+          editHost()
+          if (shouldConnect) await connect(entry.id)
+          else feedback('remote', { notice: { key: 'lanRemoteSaved' } })
         }
-        const addresses = saved.config.bindAddress === '0.0.0.0' || saved.config.bindAddress === '::'
-          ? (saved.interfaces ?? []).filter(item => !item.internal && item.family === 'IPv4').map(item => item.address)
-          : [saved.config.bindAddress]
-        const urls = [...new Set(addresses)].map(host => formatLanConnectionUrl({host, port: saved.config.port, accessToken: saved.config.accessToken}))
-        if (urls.length === 0) { setError(t('lanNoShareAddress')); return }
-        setShareUrls(urls)
-      } catch { setError(t('lanGenerateUrlFailed')) }
-      finally { setBusy(false) }
+      } finally { finish() }
     }
-    const field = (label: string, value: string, change: (value: string) => void, type = 'text'): unknown => React.createElement('label', null,
+    const importUrl = async (): Promise<void> => {
+      if (!view || !begin()) return
+      try {
+        let endpoint
+        try { endpoint = parseLanConnectionUrl(connectionUrl) }
+        catch { feedback('remote', { error: t('lanInvalidUrl') }); return }
+        const existing = view.config.hosts.find(item => item.host === endpoint.host && item.port === endpoint.port)
+        const entry: LanHost = { ...endpoint, id: existing?.id ?? crypto.randomUUID(), name: existing?.name || endpoint.host }
+        if (await save({ hosts: existing ? view.config.hosts.map(item => item.id === existing.id ? entry : item) : [...view.config.hosts, entry] }, 'remote')) {
+          setConnectionUrl(''); if (props.onConnect) await connect(entry.id)
+        }
+      } finally { finish() }
+    }
+    const field = (label: string, value: string, change: (value: string) => void, type = 'text', disabled = false): unknown => React.createElement('label', null,
       React.createElement('span', null, label), React.createElement('input', {
-        type, value, disabled: busy || !view?.writable, autoComplete: 'off',
+        type, value, disabled: busy || !view?.writable || disabled, autoComplete: 'off', spellCheck: false,
+        ...(type === 'number' ? { min: 1, max: 65535, step: 1 } : {}),
         onChange: (event: Event) => change((event.target as HTMLInputElement).value),
       }))
-    if (view === undefined) return React.createElement('div', { className: 'dshLanSettings' },
-      error === undefined ? React.createElement('span', { role: 'progressbar', 'aria-label': t('loadingSettings') }) : React.createElement('div', null,
-        React.createElement('p', { role: 'alert' }, error), React.createElement('button', { type: 'button', onClick: () => void load() }, t('refreshRemoteShort'))))
-    const config = view.config
-    const update = (patch: Partial<LanSettingsView['config']>): void => {
-      invalidateShare(); setNotice(false)
-      setView(previous => previous ? { ...previous, config: { ...previous.config, ...patch } } : previous)
+    const renderFeedback = (value: Feedback): unknown => !value.error && !value.notice ? null : React.createElement('p', {
+      className: value.error ? 'dshDesktopRemoteError' : 'dshDesktopRemoteNotice', role: value.error ? 'alert' : 'status', 'aria-live': 'polite',
+    }, value.error ?? t(value.notice!.key, value.notice!.params))
+    if (!view || !draft) return React.createElement('div', { className: 'dshDesktopRemoteLanSettings' },
+      React.createElement('style', null, lanStyles), loadError ? React.createElement('div', null,
+        React.createElement('p', { role: 'alert' }, localFeedback.error ?? t('lanLoadFailed')), React.createElement('button', { type: 'button', disabled: busy, onClick: () => void load() }, t('refreshRemoteShort')))
+        : React.createElement('span', { role: 'progressbar', 'aria-label': t('loadingSettings') }))
+    const listening = view.listener?.listening === true
+    const config = listening ? listenerDraft(view.config) : draft
+    const update = (patch: Partial<ListenerDraft>): void => {
+      const next = { ...config, ...patch }
+      draftDirty.current = next.bindAddress !== view.config.bindAddress
+        || next.port !== String(view.config.port) || next.accessToken !== view.config.accessToken
+      setLocalFeedback({}); setDraft(next)
     }
     const bindOptions: { address: string; label: string; disabled?: boolean }[] = [
       { address: '0.0.0.0', label: t('lanAllIpv4') },
-      ...(view.interfaces ?? [])
-        .filter(item => item.family === 'IPv4' && !item.internal && !item.address.startsWith('127.'))
+      ...(view.interfaces ?? []).filter(item => item.family === 'IPv4' && !item.internal && !item.address.startsWith('127.'))
         .map(item => ({ address: item.address, label: `${item.name} · ${item.address} · ${item.family}` })),
     ]
-    if (!bindOptions.some(item => item.address === config.bindAddress)) {
-      bindOptions.push({ address: config.bindAddress, label: `${config.bindAddress} · ${t('lanUnavailableAddress')}`, disabled: true })
-    }
-    return React.createElement('section', { className: 'dshLanSettings' },
-      React.createElement('style', null, lanStyles),
-      React.createElement('p', null, t('lanDirectHint')),
-      React.createElement('form', { onSubmit: (event: Event) => { event.preventDefault(); void importUrl(props.onConnect !== undefined) } },
-        field(t('lanConnectionUrl'), connectionUrl, setConnectionUrl, 'password'),
+    if (!bindOptions.some(item => item.address === config.bindAddress)) bindOptions.push({ address: config.bindAddress, label: `${config.bindAddress} · ${t('lanUnavailableAddress')}`, disabled: true })
+    const localDirty = config.bindAddress !== view.config.bindAddress || config.port !== String(view.config.port) || config.accessToken !== view.config.accessToken
+    const remoteCard = React.createElement('section', { className: 'dshDesktopRemoteConnectionCard' },
+      React.createElement('header', null, React.createElement('span', { className: 'dshDesktopRemoteCardEyebrow' }, t('lanOutgoing')), React.createElement('h3', null, t('lanRemoteTitle'))),
+      React.createElement('div', { className: 'dshDesktopRemoteConnectionTabs', role: 'tablist', 'aria-label': t('lanConnectionMethod') },
+        ...(['url', 'manual'] as const).map(mode => React.createElement('button', {
+          type: 'button', role: 'tab', key: mode, id: `${tabsId}-${mode}-tab`,
+          'aria-controls': `${tabsId}-${mode}-panel`, 'aria-selected': connectionMode === mode,
+          tabIndex: connectionMode === mode ? 0 : -1, disabled: busy,
+          onClick: () => { setConnectionMode(mode); setRemoteFeedback({}) },
+          onKeyDown: (event: KeyboardEvent) => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+            event.preventDefault()
+            const next = event.key === 'Home' ? 'url' : event.key === 'End' ? 'manual' : mode === 'url' ? 'manual' : 'url'
+            setConnectionMode(next); setRemoteFeedback({})
+            document.getElementById(`${tabsId}-${next}-tab`)?.focus()
+          },
+        }, t(mode === 'url' ? 'lanConnectionUrl' : 'lanManualTab')))),
+      connectionMode === 'url'
+        ? React.createElement('div', { role: 'tabpanel', id: `${tabsId}-url-panel`, 'aria-labelledby': `${tabsId}-url-tab` },
+React.createElement('form', { onSubmit: (event: Event) => { event.preventDefault(); void importUrl() } },
+        field(t('lanConnectionUrl'), connectionUrl, value => { setConnectionUrl(value); setRemoteFeedback({}) }, 'password'),
         React.createElement('p', null, t('lanUrlHint')),
-        React.createElement('button', { type: 'submit', disabled: busy || !view.writable || !connectionUrl.trim() }, t(props.onConnect ? 'lanConnectUrl' : 'lanImportUrl'))),
-      React.createElement('ul', null, config.hosts.map(entry => React.createElement('li', { className: 'dshLanRow', key: entry.id },
-        React.createElement('span', null, React.createElement('strong', null, entry.name), ' · ', `${entry.host}:${entry.port}`),
-        deleting === entry.id ? React.createElement('div', { className: 'dshLanActions' },
-          React.createElement('span', null, t('lanDeleteConfirm', { name: entry.name })),
-          React.createElement('button', { type: 'button', disabled: busy || !view.writable, onClick: () => void save({ hosts: config.hosts.filter(item => item.id !== entry.id) }).then(ok => { if (ok) setDeleting(undefined) }) }, t('lanDeleteHost')),
-          React.createElement('button', { type: 'button', disabled: busy, onClick: () => setDeleting(undefined) }, t('lanCancel')))
-          : React.createElement('div', { className: 'dshLanActions' },
-            React.createElement('button', { type: 'button', disabled: busy || !view.writable, onClick: () => editHost(entry) }, t('lanEditHost')),
-            React.createElement('button', { type: 'button', disabled: busy || !view.writable, onClick: () => setDeleting(entry.id) }, t('lanDeleteHost')))))),
-      React.createElement('form', { onSubmit: (event: Event) => { event.preventDefault(); void submitHost() } },
-        React.createElement('strong', null, t(editing === undefined ? 'lanAddHost' : 'lanEditHost')),
-        field(t('lanHostName'), name, setName),
-        React.createElement('div', { className: 'dshLanFields' }, field(t('lanHostAddress'), host, setHost), field(t('lanPort'), port, setPort, 'number')),
-        field(t('lanOptionalToken'), token, setToken, 'password'),
-        React.createElement('div', { className: 'dshLanActions' },
-          React.createElement('button', { type: 'submit', disabled: busy || !view.writable || host.trim() === '' }, t(busy ? 'saving' : 'save')),
-          props.onConnect === undefined ? null : React.createElement('button', { type: 'button', disabled: busy || !view.writable || host.trim() === '', onClick: () => void submitHost(true) }, t('lanConnect')),
-          editing === undefined ? null : React.createElement('button', { type: 'button', disabled: busy, onClick: () => editHost() }, t('lanCancel')))),
-      React.createElement('details', null, React.createElement('summary', null, t('lanListener')),
-        React.createElement('div', { className: 'dshLanListener' },
-          React.createElement('p', null, t('lanListenHint')),
-          React.createElement('p', { role: 'status' }, t(view.listener === undefined ? 'lanListenerUnknown' : view.listener.listening ? 'lanListenerRunning' : 'lanListenerStopped'),
-            view.listener?.listening && view.listener.address ? ` ${view.listener.address}:${view.listener.port}` : ''),
-          view.error ? React.createElement('p', { className: 'dshRemoteError', role: 'alert' }, t('lanApplyFailed')) : null,
-          React.createElement('label', null, t('lanListener'), React.createElement('input', { type: 'checkbox', role: 'switch', 'aria-checked': config.enabled, checked: config.enabled, disabled: busy || !view.writable, onChange: (event: Event) => update({ enabled: (event.target as HTMLInputElement).checked }) })),
-          React.createElement('div', { className: 'dshLanFields' },
-            React.createElement('label', null, React.createElement('span', null, t('lanBindAddress')),
-              React.createElement('select', { value: config.bindAddress, disabled: busy || !view.writable,
-                onChange: (event: Event) => update({ bindAddress: (event.target as HTMLSelectElement).value }) },
-              ...bindOptions.map((item, index) => React.createElement('option', { key: `${index}:${item.address}`, value: item.address, disabled: item.disabled }, item.label)))),
-            field(t('lanPort'), String(config.port), value => update({ port: Number(value) }), 'number')),
-          React.createElement('p', null, t('lanAddressSelectionHint')),
-          field(t('lanAccessToken'), config.accessToken, value => update({ accessToken: value }), listenerTokenVisible ? 'text' : 'password'),
-          React.createElement('div', { className: 'dshLanActions' },
-            React.createElement('button', { type: 'button', 'aria-pressed': listenerTokenVisible, onClick: () => setListenerTokenVisible(current => !current) }, t(listenerTokenVisible ? 'lanHideToken' : 'lanShowToken'))),
-          React.createElement('p', null, t('lanListenerTokenHint')),
-          React.createElement('div', { className: 'dshLanActions' },
-            React.createElement('button', { type: 'button', disabled: busy || !view.writable, onClick: () => void generateUrls() }, t('lanGenerateUrl')),
-            shareUrls.length ? React.createElement('button', { type: 'button', onClick: invalidateShare }, t('lanHideUrls')) : null),
-          ...shareUrls.map(url => React.createElement('label', { key: url.slice(0, url.indexOf('#')) },
-            React.createElement('span', null, t('lanConnectionUrl')),
-            React.createElement('input', { readOnly: true, value: url, autoComplete: 'off', spellCheck: false, onFocus: (event: Event) => (event.target as HTMLInputElement).select() }),
-            React.createElement('button', { type: 'button', onClick: () => {
-              if (!navigator.clipboard?.writeText) { setError(t('lanCopyUrlFailed')); return }
-              void navigator.clipboard.writeText(url).then(() => setCopied(true), () => setError(t('lanCopyUrlFailed')))
-            } }, t('lanCopyUrl')))),
-          copied ? React.createElement('p', { role: 'status' }, t('lanUrlCopied')) : null,
-          shareUrls.length ? React.createElement('p', null, t('lanShareUrlWarning')) : null,
-          React.createElement('button', { type: 'button', disabled: busy || !view.writable, onClick: () => {
-            if (!validPort(String(config.port))) { setError(t('lanInvalidPort')); return }
-            if (config.accessToken !== '' && config.accessToken.trim().length < 16) { setError(t('lanTokenTooShort')); return }
-            void save({ enabled: config.enabled, bindAddress: config.bindAddress.trim(), port: config.port, accessToken: config.accessToken })
-          } }, t('lanSaveListener')))),
-      !view.writable ? React.createElement('p', null, t('readOnly')) : null,
-      React.createElement('p', { className: error === undefined ? 'dshRemoteNotice' : 'dshRemoteError', role: error === undefined ? 'status' : 'alert', 'aria-live': 'polite' }, error ?? (notice ? t('lanSaved') : '')))
+        React.createElement('button', { className: 'dshDesktopRemotePrimary', type: 'submit', disabled: busy || !view.writable || !connectionUrl.trim() }, t(props.onConnect ? 'lanConnectUrl' : 'lanImportUrl'))))
+        : React.createElement('div', { role: 'tabpanel', id: `${tabsId}-manual-panel`, 'aria-labelledby': `${tabsId}-manual-tab` },
+        React.createElement('form', { onSubmit: (event: Event) => { event.preventDefault(); void submitHost() } },
+          field(t('lanHostName'), name, setName),
+          React.createElement('div', { className: 'dshDesktopRemoteFields' }, field(t('lanHostAddress'), host, setHost), field(t('lanPort'), port, setPort, 'number')),
+          field(t('lanOptionalToken'), token, setToken, 'password'),
+          React.createElement('div', { className: 'dshDesktopRemoteActions' },
+            React.createElement('button', { type: 'submit', disabled: busy || !view.writable || !host.trim() }, t('save')),
+            props.onConnect ? React.createElement('button', { type: 'button', disabled: busy || !view.writable || !host.trim(), onClick: () => void submitHost(true) }, t('lanConnect')) : null,
+            React.createElement('button', { type: 'button', disabled: busy, onClick: () => editHost() }, t('lanCancel'))))),
+      React.createElement('div', { className: 'dshDesktopRemoteSavedConnections' }, React.createElement('h4', null, t('lanSavedConnections')),
+        !view.config.hosts.length ? React.createElement('p', null, t('lanNoSavedConnections')) : React.createElement('ul', null, view.config.hosts.map(entry => React.createElement('li', { className: 'dshDesktopRemoteSavedHost', key: entry.id },
+          React.createElement('div', { className: 'dshDesktopRemoteSavedHostIdentity', title: `${entry.name} · ${entry.host}:${entry.port}` },
+            React.createElement('strong', null, entry.name === entry.host || entry.name === `${entry.host}:${entry.port}` ? `${entry.host}:${entry.port}` : entry.name),
+            entry.name === entry.host || entry.name === `${entry.host}:${entry.port}` ? null : React.createElement('span', null, `${entry.host}:${entry.port}`)),
+          deleting === entry.id ? React.createElement('div', { className: 'dshDesktopRemoteActions' },
+            React.createElement('span', null, t('lanDeleteConfirm', { name: entry.name })),
+            React.createElement('button', { type: 'button', disabled: busy || !view.writable, onClick: async () => { if (!begin()) return; try { if (await save({ hosts: view.config.hosts.filter(item => item.id !== entry.id) }, 'remote')) { setDeleting(undefined); if (editing?.id === entry.id) editHost() } } finally { finish() } } }, t('lanDeleteHost')),
+            React.createElement('button', { type: 'button', disabled: busy, onClick: () => setDeleting(undefined) }, t('lanCancel')))
+            : React.createElement('div', { className: 'dshDesktopRemoteActions' },
+              props.onConnect ? React.createElement('button', { className: 'dshDesktopRemotePrimary', type: 'button', disabled: busy, onClick: async () => { if (!begin()) return; try { await connect(entry.id) } finally { finish() } } }, t('lanConnectSaved')) : null,
+              React.createElement('button', { className: 'dshDesktopRemoteIconButton', type: 'button', title: t('lanEditHost'), 'aria-label': `${t('lanEditHost')} · ${entry.name}`, disabled: busy || !view.writable, onClick: () => editHost(entry) },
+                React.createElement('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+                  React.createElement('path', { d: 'm16 3 5 5L9 20l-6 1 1-6L16 3Z M14 5l5 5' }))),
+              React.createElement('button', { className: 'dshDesktopRemoteIconButton', type: 'button', title: t('lanDeleteHost'), 'aria-label': `${t('lanDeleteHost')} · ${entry.name}`, disabled: busy || !view.writable, onClick: () => setDeleting(entry.id) },
+                React.createElement('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+                  React.createElement('path', { d: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7' })))))))),
+ renderFeedback(remoteFeedback), internalBusy ? React.createElement('p', { role: 'status', 'aria-live': 'polite' }, t('working')) : null)
+    const shareUrls: Array<{ address: string; name?: string; url: string }> = []
+    // Only confirmed, committed listener state produces share links. Draft edits
+    // and clipboard actions never write or restart the listener.
+    if (listening && view.config.enabled && !view.error && !loadError && view.config.accessToken
+      && view.listener?.address === view.config.bindAddress && view.listener.port === view.config.port) {
+      const addresses = view.config.bindAddress === '0.0.0.0' || view.config.bindAddress === '::'
+        ? (view.interfaces ?? []).filter(item => !item.internal && item.family === 'IPv4' && !item.address.startsWith('127.'))
+        : [{ address: view.config.bindAddress, name: undefined }]
+      for (const item of addresses) {
+        if (shareUrls.some(entry => entry.address === item.address)) continue
+        try {
+          shareUrls.push({ ...item, url: formatLanConnectionUrl({ host: item.address, port: view.config.port, accessToken: view.config.accessToken }) })
+        } catch { /* Invalid/unavailable addresses and secrets are never shared. */ }
+      }
+    }
+    const localCard = React.createElement('section', { className: 'dshDesktopRemoteConnectionCard dshDesktopRemoteLocalListener' },
+      React.createElement('header', null,
+        React.createElement('h3', null, t('lanLocalTitle')),
+        props.localDeviceName ? React.createElement('strong', { className: 'dshDesktopRemoteHostIdentity' }, props.localDeviceName) : null),
+      React.createElement('label', { className: 'dshDesktopRemoteListenerSwitch' },
+        React.createElement('span', null, t('lanListener'),
+          React.createElement('small', { className: 'dshDesktopRemoteListenerState', role: 'status' },
+            t(view.listener === undefined ? 'lanListenerUnknown' : listening ? 'lanListenerRunning' : 'lanListenerStopped'))),
+        React.createElement('input', { type: 'checkbox', role: 'switch', checked: listening,
+          disabled: busy || !view.writable, onChange: (event: Event) => void saveListener(config, (event.target as HTMLInputElement).checked) })),
+      view.error ? React.createElement('p', { className: 'dshDesktopRemoteError', role: 'alert' }, t('lanApplyFailed')) : null,
+      shareUrls.length ? React.createElement('div', { className: 'dshDesktopRemoteShare' },
+        React.createElement('h4', null, t('lanShareThisDsh')),
+        ...shareUrls.map(entry => React.createElement('div', { className: 'dshDesktopRemoteShareEntry', key: entry.address },
+          React.createElement('label', null,
+            React.createElement('span', null, entry.name ? `${entry.name} · ${entry.address}` : t('lanConnectionUrl')),
+            React.createElement('input', { readOnly: true, value: entry.url, autoComplete: 'off', spellCheck: false,
+              onFocus: (event: Event) => (event.target as HTMLInputElement).select() })),
+          React.createElement('button', { type: 'button', disabled: busy, onClick: () => {
+            if (!navigator.clipboard?.writeText) { feedback('local', { error: t('lanCopyUrlFailed') }); return }
+            void navigator.clipboard.writeText(entry.url).then(
+              () => feedback('local', { notice: { key: 'lanUrlCopied' } }),
+              () => feedback('local', { error: t('lanCopyUrlFailed') }))
+          } }, t('lanCopyUrl')))),
+        React.createElement('p', null, t('lanShareUrlWarning')))
+        : listening && !view.error && !loadError ? React.createElement('p', null, t('lanNoShareAddress')) : null,
+      React.createElement('div', { className: 'dshDesktopRemoteListener', 'aria-busy': busy },
+        React.createElement('div', { className: 'dshDesktopRemoteFields dshDesktopRemoteListenerFields' },
+          React.createElement('label', null, React.createElement('span', null, t('lanBindAddress')), React.createElement('select', {
+            value: config.bindAddress, disabled: busy || !view.writable || listening,
+            onChange: (event: Event) => { update({ bindAddress: (event.target as HTMLSelectElement).value }) },
+          }, ...bindOptions.map((item, index) => React.createElement('option', { key: `${index}:${item.address}`, value: item.address, disabled: item.disabled }, item.label)))),
+          field(t('lanPort'), config.port, value => { update({ port: value }) }, 'number', listening)),
+        React.createElement('div', { className: 'dshDesktopRemoteTokenRow' },
+          field(t('lanAccessToken'), config.accessToken, value => { update({ accessToken: value }) }, listenerTokenVisible ? 'text' : 'password', listening),
+          React.createElement('button', { type: 'button', disabled: busy, 'aria-pressed': listenerTokenVisible,
+            onClick: () => setListenerTokenVisible(current => !current) }, t(listenerTokenVisible ? 'lanHideToken' : 'lanShowToken')),
+          React.createElement('button', { type: 'button', disabled: busy || !view.writable || listening, onClick: () => {
+            try {
+              const bytes = crypto.getRandomValues(new Uint8Array(32))
+              const randomToken = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('')
+              update({ accessToken: randomToken })
+            } catch { feedback('local', { error: t('lanRandomTokenFailed') }) }
+          } }, t('lanRandomToken'))),
+        internalBusy ? React.createElement('span', { role: 'status' }, t('working')) : localDirty ? React.createElement('span', null, t('unsaved')) : null),
+      renderFeedback(localFeedback), props.localFooter)
+    return React.createElement('div', { className: 'dshDesktopRemoteLanSettings' }, React.createElement('style', null, lanStyles),
+      React.createElement('div', { className: `dshDesktopRemoteConnectionGrid${!props.section || props.section === 'all' ? '' : ' isSingle'}` },
+        props.section !== 'local' ? remoteCard : null, props.section !== 'remote' ? localCard : null),
+      !view.writable ? React.createElement('p', null, t('readOnly')) : null)
   }
 }

@@ -1,4 +1,4 @@
-# Install and connect DSH Remote UI
+# Install and connect DSH Desktop Remote
 
 [简体中文](<installation.zh.md>) · [Documentation](<README.md>)
 
@@ -13,17 +13,25 @@
 
 On each computer, open **Plugin management → Install from GitHub**:
 
-- Installation source: `github:cjb1234567/dsh-remote-ui`.
-- If the form asks for a repository separately, enter `cjb1234567/dsh-remote-ui`.
-- Choose an available revision, such as `main`; use the same full commit ID when pinning a revision.
+- Installation source: `github:cjb1234567/dsh-desktop-remote`.
+- If the form asks for a repository separately, enter `cjb1234567/dsh-desktop-remote`.
+- For the v0.1.0 Beta, select tag **`v0.1.0`** once published; use the same tag or full commit ID on both computers.
 
 Restart the corresponding Harness instance after installation.
 
 For an existing CLI `web` profile:
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-remote-ui
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
+
+GitHub remains the primary installation source. After the npm release is available, an existing CLI `web` profile can alternatively install the exact v0.1.0 Beta:
+
+```sh
+dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+```
+
+Use the same version on both computers and restart Harness. Pinning `0.1.0` does not depend on the npm `latest` tag.
 
 Manage Desktop's reserved `desktop` profile through Desktop's plugin manager or official launcher, not an unrelated standalone CLI. Installation, settings and startup must use the same profile and `DSH_HOME`.
 
@@ -65,10 +73,10 @@ This is a plugin-import link, **not a remote website address**. Opening it in a 
 
 Select the same revision in both computers' plugin managers, restart the corresponding instances, then reconnect. Finish any remote operations that need continuity before upgrading.
 
-Before removal, exit remote mode and turn off local listening. Remove `dsh-remote-ui` through the same profile's plugin manager. For an existing CLI `web` profile:
+Before removal, exit remote mode and turn off local listening. Remove `dsh-desktop-remote` through the same profile's plugin manager. For an existing CLI `web` profile:
 
 ```sh
-dsh plugin --profile web remove -w dsh-remote-ui
+dsh plugin --profile web remove -w dsh-desktop-remote
 ```
 
 Removing the plugin does not necessarily erase all local settings, identity files or Host workspace data. Rotate a shared token on the Host first; deleting a client connection is not revocation.
@@ -83,4 +91,4 @@ Removing the plugin does not necessarily erase all local settings, identity file
 | Gateway conflict | Disable the other remote gateway plugin in that profile before enabling this one |
 | Connected but a feature is unavailable | Check both versions and Host carrier capabilities; native functionality remains subject to permissions and fixed allowlists |
 
-Report problems through [project Issues](<https://github.com/cjb1234567/dsh-remote-ui/issues>). Do not include tokens, private keys, complete connection URLs or unredacted configuration.
+Report problems through [project Issues](<https://github.com/cjb1234567/dsh-desktop-remote/issues>). Do not include tokens, private keys, complete connection URLs or unredacted configuration.

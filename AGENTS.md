@@ -1,5 +1,21 @@
 # Repository Guide for Agents
 
+## v0.1.0 测试版发布准备（2026-12-09）
+
+- 按用户要求重置当前产品版本为 `0.1.0`，GitHub 使用 `v0.1.0` prerelease，npm 仅发布 `packages/plugin` 为 `dsh-desktop-remote`（原拟名 `dsh-remote-ui` 在 npm 已被其他项目占用），使用 `beta` dist-tag；根包保持 private，服务 GitHub 安装。
+- 用户授权删除本仓库旧 GitHub Releases；不删除旧 Git tags、不撤回历史 npm 版本。仓库已核实为 PUBLIC，保留 MIT 许可与上游署名。
+- 本机共享包 build、Plugin check、生产 build 与 bundle 校验通过。Windows 串行 Plugin 测试为 254 通过 / 4 失败（258 项）；失败涉及 symlink 权限、打开目录 rename 与 esbuild 写入临时目录，未跳过测试，完整验收使用 Linux CI。
+- 发布状态必须通过 GitHub Release、tag 与 npm registry 的实际结果确认，不能把本文的发布准备视为已发布。未执行本轮真实跨电脑或 GUI 人工验收。
+
+## 当前最高优先命名与产品边界：DSH Desktop Remote（2026-12-09）
+
+- 当前项目、插件与包名统一为 `dsh-desktop-remote`，用户可见产品名为 **DSH Desktop Remote**，GitHub 仓库及安装源为 `cjb1234567/dsh-desktop-remote` / `github:cjb1234567/dsh-desktop-remote`。
+- 核心能力是进入远程 Host **完整原生 DSH UI 与工作环境**，复用官方 Typert Remote carrier、原生工作区、会话、工具与权限。LAN 是连接方式，不是产品定位；不得描述为其他 Agent 的接入层或另造聊天客户端。
+- 此次更名不提供兼容：不得保留旧包名别名、旧配置 namespace/路由兼容、旧入口重定向或迁移脚本。用户须通过官方管理移除旧安装，显式安装并配置新插件。
+- 上游作者、MIT 许可与外部上游包名／网址（例如 `liguobao/ds-harness-remote`）保持原样；不得把外部依赖误改成本仓库的新名。
+- 下方旧命名、旧入口与历史验收仅为追溯，不覆盖本节。历史 CHANGELOG / archive 不重写版本史，旧名不构成兼容承诺。当前安装指导优先使用 GitHub 源，不声称新 npm 包、tag 或 Release 已发布。
+- 保持 LAN listener + token + Noise、原生 Harness 权限、受限文件／终端与 loopback 边界；不扩大权限，不恢复任何外部 Agent 接入。
+
 ## 当前最高优先边界：仅原生 Harness（2026-12-08）
 
 用户明确要求彻底删除 CodeX / ACP 以及全部外部 Agent 接入。本插件只连接原生 Harness，使用官方 Typert Remote carrier。不得保留或恢复外部后端的配置、开关、命令探测、工作区发现、RPC/capability、会话投影、进程启动或迁移/降级入口。保留 LAN listener + token + Noise、原生 Harness 权限、受限文件/终端与 loopback 边界，不扩大权限。

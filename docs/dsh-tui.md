@@ -1,12 +1,12 @@
-# DSH Remote UI 与终端 profile
+# DSH Desktop Remote 与终端 profile
 
-DSH Remote UI 的主要电脑入口是原生 DSH UI。Host 的原生 Harness 工作区、会话与工具也可以由具有兼容服务的终端 profile 承载，但不能将“存在终端命令”当作完整远程环境已就绪。
+DSH Desktop Remote 的主要电脑入口是原生 DSH UI。Host 的原生 Harness 工作区、会话与工具也可以由具有兼容服务的终端 profile 承载，但不能将“存在终端命令”当作完整远程环境已就绪。
 
 ## 安装与前提
 
-在实际运行的 profile 中，通过官方 DSH 插件管理安装 `github:cjb1234567/dsh-remote-ui`。终端 profile 须提供官方 `typertGateway`，并提供可用于远程业务的 stream carrier；仅能加载插件或查询状态不足以远程进入工作区。兼容条件见[兼容说明](<compatibility.zh.md>)。
+在实际运行的 profile 中，通过官方 DSH 插件管理安装 `github:cjb1234567/dsh-desktop-remote`。终端 profile 须提供官方 `typertGateway`，并提供可用于远程业务的 stream carrier；仅能加载插件或查询状态不足以远程进入工作区。兼容条件见[兼容说明](<compatibility.zh.md>)。
 
-主机进程须持续运行，LAN listener 须显式启用并允许可信网络访问。另一台电脑通过 DSH Remote UI 的本地面板保存 Host IP、端口及 token，完成 Noise 握手后进入原生工作区。配置见[插件集成](<plugin-integration.md>)。
+主机进程须持续运行，LAN listener 须显式启用并允许可信网络访问。另一台电脑通过 DSH Desktop Remote 的本地面板保存 Host IP、端口及 token，完成 Noise 握手后进入原生工作区。配置见[插件集成](<plugin-integration.md>)。
 
 ## 当前终端命令边界
 

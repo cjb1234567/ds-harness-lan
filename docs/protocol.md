@@ -1,6 +1,6 @@
-# DSH Remote UI 协议与安全边界
+# DSH Desktop Remote 协议与安全边界
 
-本文描述当前仓库 `dsh-remote-ui` 插件的实际 LAN 连接和业务 wire，不是外部协调站点、移动端或其他 Agent 的产品设计。产品目标是在本机 DSH 中进入远程 Host 的完整原生 DSH UI 与工作环境；业务由 Host 的官方 Typert Remote carrier 和原生服务执行，不建立另一套会话数据库或通用 Agent 接口。
+本文描述当前仓库 `dsh-desktop-remote` 插件的实际 LAN 连接和业务 wire，不是外部协调站点、移动端或其他 Agent 的产品设计。产品目标是在本机 DSH 中进入远程 Host 的完整原生 DSH UI 与工作环境；业务由 Host 的官方 Typert Remote carrier 和原生服务执行，不建立另一套会话数据库或通用 Agent 接口。
 
 当前插件入口强制不启用 Server：即使底层配置类型和共享包还存在账号、Relay、WebRTC 或历史 ApiProxy 类型，它们也不代表当前插件公开这些连接方式。LAN 失败不会回退公共站点。独立服务的范围见[服务边界](<server.md>)。
 
@@ -222,7 +222,7 @@ Noise transport 单消息 ceiling 为 65,535 bytes（包含认证 tag）。超�
 
 关键附加边界：
 
-- `settings/update|replace|mutate` 禁止修改 `dsh-remote-ui` 及其他受保护 Remote namespace。Host 访问设置只能本地改。
+- `settings/update|replace|mutate` 禁止修改 `dsh-desktop-remote` 及其他受保护 Remote namespace。Host 访问设置只能本地改。
 - `commands/execute` 只接受严格 `{args:{agentId,line,images? | submittedAttachments?}}`；agentId 最长 128，line 最长 2048，附件只能是空数组且不能同时提供两个字段。按 Host Session 代际选择字段，命令解析、Agent scope 和执行由 Host 官方注册表负责。
 - 插件启停只接受官方 `{args:{id,enabled}}` 或 `{args:{name,enabled}}`；Host 重新查询实际 inventory，拒绝未知、只读、Remote 自身及包含 Remote 的 bundle。不能以 stream 调用，不能安装、移除或调用其他管理方法。
 - `directoryPicker/list` 可降级为 Host 本地受限单层目录元数据枚举，不读取文件正文；`session/canOpenWorkspacePath` 返回能力布尔值不等于准许 native open。
@@ -402,7 +402,7 @@ approval-answer stop-member-work
 
 ## 10. 本机控制面、错误与安全不变量
 
-本机控制路由是[官方 Connection 鉴权下的](<../packages/plugin/src/control-route.ts>) `/dsh-remote-ui/<endpoint>`，**不是 LAN listener 路由**。POST 使用 `application/json` 和官方 `{type:"client-request",rpcId,method,payload}`，method 必须与 endpoint 一致，响应回显 rpcId。`GET /dsh-remote-ui/status.events` 在可用时推送本机状态；旧 carrier 使用 unary status fallback。不能向 LAN IP 的根路径浏览来取得原生 UI。
+本机控制路由是[官方 Connection 鉴权下的](<../packages/plugin/src/control-route.ts>) `/dsh-desktop-remote/<endpoint>`，**不是 LAN listener 路由**。POST 使用 `application/json` 和官方 `{type:"client-request",rpcId,method,payload}`，method 必须与 endpoint 一致，响应回显 rpcId。`GET /dsh-desktop-remote/status.events` 在可用时推送本机状态；旧 carrier 使用 unary status fallback。不能向 LAN IP 的根路径浏览来取得原生 UI。
 
 控制面提供 `lan.settings.get/set` 等本地配置/连接入口；账号、server 配置和注册端点当前拒绝，环境变量不会重新启用 Server。
 

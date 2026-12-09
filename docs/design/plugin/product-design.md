@@ -1,4 +1,4 @@
-# DSH Remote UI 插件产品设计
+# DSH Desktop Remote 插件产品设计
 
 ## 定位与组成
 
@@ -14,7 +14,7 @@
 
 ## 用户路径
 
-1. 两台电脑在各自实际运行的 profile 中，通过官方插件管理安装 `github:cjb1234567/dsh-remote-ui`。
+1. 两台电脑在各自实际运行的 profile 中，通过官方插件管理安装 `github:cjb1234567/dsh-desktop-remote`。
 2. Host 本地保存 LAN 配置并启用 listener。默认 listener 关闭，启用后的默认地址为 `0.0.0.0:59290`。
 3. 安全交付 Host 连接 URL 或 IP/端口/token；本机面板导入或手动保存。
 4. 连接时校验 token、Noise identity 与加密 capability，确认官方 carrier 可用。

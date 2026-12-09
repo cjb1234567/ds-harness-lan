@@ -35,22 +35,21 @@ declare module '@deepseek-ai/cordis' {
     'loader/volatile-update'(paths: readonly (readonly string[])[]): void
   }
   interface Context {
-    dshLan: HostPluginRuntime
-    dshLanClient: ClientModeRuntime
+    dshDesktopRemote: HostPluginRuntime
+    dshDesktopRemoteClient: ClientModeRuntime
     typertGateway: TypertGatewayLike
   }
 }
 
-export const name = 'ds-harness-lan'
+export const name = 'dsh-desktop-remote'
 export { Config }
 
 // Settings-registry generation (≤0.1.6). The branded `SettingsNamespace` type
 // was removed with the registry in rc.1, so the literals stay plain strings.
-const pluginSettingsNamespace = 'ds-harness-lan'
-const legacySettingsNamespace = 'dsh-remote'
+const pluginSettingsNamespace = 'dsh-desktop-remote'
 
 /** Fallback entry id when the Loader cannot locate this plugin's entry. */
-const DEFAULT_ENTRY_ID = 'ds-harness-lan'
+const DEFAULT_ENTRY_ID = 'dsh-desktop-remote'
 /** Root include entry id prefixing every profile row's Loader path id. */
 const INCLUDE_ENTRY_PREFIX = 'include:'
 
@@ -139,7 +138,7 @@ export function apply(ctx: Context, entry: EntryConfig | ConfigShape | undefined
           undefined,
         )
         return control.register(connection, webServer)
-      }, 'dsh-lan pending control')
+      }, 'dsh-desktop-remote pending control')
     }
     const startActiveRuntime = async (activeContext: Context): Promise<void> => {
       await disposePendingControl?.()
@@ -283,11 +282,11 @@ async function activate(
       }
       runtime = fresh.runtime
       clientRuntime = fresh.clientRuntime
-      ctx.dshLan = runtime
+      ctx.dshDesktopRemote = runtime
       if (clientRuntime !== undefined) {
-        if (clientServiceProvided) ctx.dshLanClient = clientRuntime
+        if (clientServiceProvided) ctx.dshDesktopRemoteClient = clientRuntime
         else {
-          ctx.provide('dshLanClient', clientRuntime)
+          ctx.provide('dshDesktopRemoteClient', clientRuntime)
           clientServiceProvided = true
         }
       }
@@ -323,10 +322,10 @@ async function activate(
   controlRuntime.setExternalSettingsScheduler(scheduleExternalSettings)
   ctx.effect(() => ownerContext.on('loader/volatile-update', () => {
     if (controlRuntime.acceptsExternalSettingsUpdate()) scheduleExternalSettings()
-  }), 'dsh-lan volatile settings observer')
+  }), 'dsh-desktop-remote volatile settings observer')
 
-  ctx.provide('dshLan', runtime)
-  if (clientRuntime !== undefined) ctx.provide('dshLanClient', clientRuntime)
+  ctx.provide('dshDesktopRemote', runtime)
+  if (clientRuntime !== undefined) ctx.provide('dshDesktopRemoteClient', clientRuntime)
   let tuiTarget: TuiRemoteTarget = { runtime, config }
   if (tuiBinding !== undefined) tuiBinding.target = tuiTarget
   await ctx.effect(async () => {
@@ -360,7 +359,7 @@ async function activate(
       await clientRuntime?.close()
       await runtime.close()
     }
-  }, 'dsh-lan lifecycle')
+  }, 'dsh-desktop-remote lifecycle')
 }
 
 /**
@@ -439,44 +438,6 @@ async function createSettingsBinding(
 function isLegacySettingsProvider(value: unknown): value is LegacySettingsProviderLike {
   return typeof value === 'object' && value !== null
     && typeof (value as { register?: unknown }).register === 'function'
-}
-
-/**
- * Preserve existing installs after the package/settings namespace rename. The
- * old section remains untouched as a rollback source; only its raw user layer
- * is copied, once, when the current namespace has no user layer of its own.
- * Only reachable on the ≤0.1.6 registry generation.
- */
-export async function migrateLegacySettings(
-  settings: LegacySettingsProviderLike,
-  currentScope: LegacySettingsScopeLike,
-  hmr?: HmrContextLike,
-): Promise<'migrated' | 'skipped' | 'failed'> {
-  if (typeof settings.describe !== 'function') return 'skipped'
-  try {
-    let descriptors = settings.describe()
-    const current = descriptors.find(descriptor => descriptor.ns === pluginSettingsNamespace)
-    if (isPlainRecord(current?.user)) return 'skipped'
-
-    let legacy = descriptors.find(descriptor => descriptor.ns === legacySettingsNamespace)
-    if (legacy === undefined) {
-      settings.register(legacySettingsNamespace, Config, {
-        applies: 'restart',
-        validate: value => { resolveConfig(value) },
-      })
-      descriptors = settings.describe()
-      legacy = descriptors.find(descriptor => descriptor.ns === legacySettingsNamespace)
-    }
-    if (!isPlainRecord(legacy?.user) || Object.keys(legacy.user).length === 0) return 'skipped'
-    await runHmrSafe<void>(async () => { await currentScope.replace(legacy!.user as Config) }, hmr)
-    return 'migrated'
-  } catch {
-    return 'failed'
-  }
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export type { ResolvedConfig } from './config.js'

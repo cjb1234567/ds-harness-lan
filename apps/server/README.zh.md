@@ -2,7 +2,7 @@
 
 [English](<README.md>) · **中文**
 
-独立的单账号中继组件，环境变量配置账号密码，Web 提供首页、登录和设备状态页。**DSH Remote UI 的局域网直连不使用此服务。** 部署它不会为当前插件启用账号登录、发现或中继回退；插件配置请参阅[安装指南](<../../docs/installation.zh.md>)。
+独立的单账号中继组件，环境变量配置账号密码，Web 提供首页、登录和设备状态页。**DSH Desktop Remote 的局域网直连不使用此服务。** 部署它不会为当前插件启用账号登录、发现或中继回退；插件配置请参阅[安装指南](<../../docs/installation.zh.md>)。
 
 ## 自部署页面
 
@@ -55,7 +55,7 @@ cd apps/server
 node --env-file=.env dist/main.js
 ```
 
-打开 <http://localhost:8080> 登录并查看设备状态。测试兼容账号客户端时，建议账号使用邮箱格式。DSH Remote UI 自身使用 LAN 地址和令牌连接，不使用此账号。
+打开 <http://localhost:8080> 登录并查看设备状态。测试兼容账号客户端时，建议账号使用邮箱格式。DSH Desktop Remote 自身使用 LAN 地址和令牌连接，不使用此账号。
 
 | 环境变量 | 用途 / 默认值 |
 | --- | --- |

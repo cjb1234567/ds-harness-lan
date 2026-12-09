@@ -28,7 +28,7 @@ function deferred<T>() {
 }
 
 async function setup() {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-lan-runtime-'))
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-desktop-remote-runtime-'))
   cleanups.push(() => rm(directory, { recursive: true, force: true }))
   const hostStore = new IdentityStore({ directory: join(directory, 'host') })
   const clientStore = new IdentityStore({ directory: join(directory, 'client') })

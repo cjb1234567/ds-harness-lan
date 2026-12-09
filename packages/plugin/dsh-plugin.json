@@ -1,8 +1,8 @@
 {
   "$schema": "https://dsh.community/schemas/dsh-plugin-0.15.json",
-  "id": "community.ds-harness-lan",
-  "name": "ds-harness-lan",
-  "version": "0.5.23-lan.3",
+  "id": "community.dsh-desktop-remote",
+  "name": "dsh-desktop-remote",
+  "version": "0.1.0",
   "manifestVersion": "0.15",
   "facets": {
     "host": {
@@ -21,21 +21,21 @@
   "contributes": {
     "commands": [
       {
-        "id": "ds-harness.lan",
-        "title": "Manage DSH LAN Host and direct connection status"
+        "id": "dsh-desktop-remote",
+        "title": "Manage dsh-desktop-remote Host and remote environment connections"
       }
     ]
   },
   "permissions": [
     {
       "name": "commands.invoke",
-      "scope": "ds-harness.lan",
+      "scope": "dsh-desktop-remote",
       "reason": "manage LAN Host and direct IP-and-port connection status from dsh-TUI"
     }
   ],
   "subscriptions": [],
   "license": "MIT",
   "source": {
-    "repository": "https://github.com/cjb1234567/ds-harness-lan"
+    "repository": "https://github.com/cjb1234567/dsh-desktop-remote"
   }
 }

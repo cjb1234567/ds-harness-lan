@@ -1,7 +1,7 @@
 {
-  "name": "ds-harness-lan",
-  "version": "0.5.23-lan.3",
-  "description": "Harness-only LAN remote access: direct IP-and-port connections with shared-token authentication and Noise encryption.",
+  "name": "dsh-desktop-remote",
+  "version": "0.1.0",
+  "description": "Enter the complete native remote DeepSeek Harness UI and workspace environment over an encrypted direct LAN connection.",
   "keywords": [
     "deepseek",
     "deepseek-harness",
@@ -12,19 +12,27 @@
     "lan",
     "direct-connection"
   ],
-  "homepage": "https://github.com/cjb1234567/ds-harness-lan#readme",
+  "homepage": "https://github.com/cjb1234567/dsh-desktop-remote#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cjb1234567/ds-harness-lan.git"
+    "url": "git+https://github.com/cjb1234567/dsh-desktop-remote.git"
   },
   "bugs": {
-    "url": "https://github.com/cjb1234567/ds-harness-lan/issues"
+    "url": "https://github.com/cjb1234567/dsh-desktop-remote/issues"
   },
   "author": "liguobao <lgb835485368@gmail.com>",
   "license": "MIT",
-  "private": true,
+  "private": false,
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "tag": "beta"
+  },
   "type": "module",
   "main": "./dist/index.js",
+  "bin": {
+    "dsh-desktop-remote": "./bin/dsh-desktop-remote.js"
+  },
   "types": "./public.d.ts",
   "exports": {
     ".": {
@@ -40,6 +48,8 @@
   },
   "files": [
     "dist",
+    "bin",
+    "dsh-plugin.json",
     "cordis.patch.yml",
     "locale",
     "public.d.ts",

@@ -200,7 +200,7 @@ const configSchema = z.object({
 export function resolveConfig(input: ConfigInput = {}, env: NodeJS.ProcessEnv = process.env): ResolvedConfig {
   const parsed = configSchema.parse(input)
   const reconnect = typeof parsed.reconnect === 'object' ? parsed.reconnect : {}
-  const configuredServerUrl = parsed.serverUrl ?? env.DSH_REMOTE_SERVER
+  const configuredServerUrl = parsed.serverUrl ?? env.DSH_DESKTOP_REMOTE_SERVER
   const serverUrl = configuredServerUrl === undefined ? undefined : normalizeServerUrl(configuredServerUrl)
   const initialDelayMs = reconnect.initialDelayMs ?? 1_000
   const maxDelayMs = reconnect.maxDelayMs ?? 30_000
@@ -211,15 +211,15 @@ export function resolveConfig(input: ConfigInput = {}, env: NodeJS.ProcessEnv = 
     enabled: parsed.enabled ?? true,
     role: parsed.role ?? 'host',
     ...(serverUrl === undefined ? {} : { serverUrl }),
-    deviceName: parsed.deviceName ?? env.DSH_REMOTE_DEVICE_NAME ?? hostname(),
+    deviceName: parsed.deviceName ?? env.DSH_DESKTOP_REMOTE_DEVICE_NAME ?? hostname(),
     hostControl: { enabled: parsed.hostControl?.enabled ?? true },
-    terminal: { enabled: parsed.terminal?.enabled ?? (env.DSH_REMOTE_TERMINAL_ENABLED === undefined || env.DSH_REMOTE_TERMINAL_ENABLED === 'true') },
+    terminal: { enabled: parsed.terminal?.enabled ?? (env.DSH_DESKTOP_REMOTE_TERMINAL_ENABLED === undefined || env.DSH_DESKTOP_REMOTE_TERMINAL_ENABLED === 'true') },
     remoteTools: { enabled: parsed.remoteTools?.enabled ?? true },
     loopback: { ports: [...new Set(parsed.loopback?.ports ?? [])] },
     lan: {
       enabled: parsed.lan?.enabled ?? false,
       bindAddress: parsed.lan?.bindAddress ?? '0.0.0.0',
-      port: parsed.lan?.port ?? 59090,
+      port: parsed.lan?.port ?? 59290,
       accessToken: parsed.lan?.accessToken ?? '',
       connectTimeoutMs: parsed.lan?.connectTimeoutMs ?? 10_000,
       handshakeTimeoutMs: parsed.lan?.handshakeTimeoutMs ?? 10_000,

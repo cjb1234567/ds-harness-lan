@@ -1,4 +1,4 @@
-# DSH Remote UI
+# DSH Desktop Remote
 
 [English](<#english>) · [简体中文](<#简体中文>)
 
@@ -8,12 +8,20 @@ Open another computer's native DeepSeek Harness interface and working environmen
 
 ### Install and connect
 
-1. Install `github:cjb1234567/dsh-remote-ui` through **Plugin management → Install from GitHub** on both computers. Use the same revision and restart Harness.
+1. Install `github:cjb1234567/dsh-desktop-remote` through **Plugin management → Install from GitHub** on both computers. For the v0.1.0 Beta, select tag **`v0.1.0`** once published and restart Harness. GitHub is the primary installation source.
 2. Open **Remote DSH** in the sidebar. The connection panel separates **remote connections** from **this computer's listener**.
 3. On the Host, keep listening off while choosing a trusted IPv4 interface, an available port and a private token. Opening the panel generates and saves a random token if none exists; it does not start listening.
 4. Switch listening on to validate, save and start. Active listener parameters are read-only. The default port is `59290`; the listener is off by default.
 5. Copy a connection URL from the running Host's local card. On the other computer, paste it into **Connection URL** and connect. In the plugin settings page, save the URL first, then select the saved connection. Manual IP, port and token entry is also available.
 6. Choose a native Harness workspace. Use the remote header to identify the active Host and exit remote mode when finished.
+
+After the npm release is available, you can alternatively install the exact v0.1.0 Beta in an existing CLI `web` profile:
+
+```sh
+dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+```
+
+Install the same version on both computers and restart Harness. The exact version does not depend on npm's `latest` tag. Manage Desktop's reserved `desktop` profile with Desktop's own plugin manager or official launcher.
 
 The connection URL has the form `http://192.168.1.10:59290/#token=ENCODED_SECRET`. It imports plugin connection settings; **it is not a remote website** and does not install a system URL handler. URLs use saved settings, not a network reachability test. When listening on all IPv4 interfaces, choose the displayed URL reachable from the other computer, not `0.0.0.0`. If clipboard access fails, select the URL and copy manually.
 
@@ -52,7 +60,7 @@ The complete connection URL is a credential even though the token is in its frag
 
 Native Harness workspace/session authority, endpoint allowlists and permissions remain in force. This plugin is not remote desktop or unrestricted filesystem/tool RPC. Available UI features depend on the Host's capabilities. Run only one remote gateway plugin in a profile to avoid gateway ownership conflicts.
 
-[Installation](<../../docs/installation.md>) · [Compatibility](<../../docs/compatibility.md>) · [Protocol](<../../docs/protocol.md>) · [Privacy](<../../docs/PRIVACY.md>)
+[Installation](<https://github.com/cjb1234567/dsh-desktop-remote/blob/v0.1.0/docs/installation.md>) · [Compatibility](<https://github.com/cjb1234567/dsh-desktop-remote/blob/v0.1.0/docs/compatibility.md>) · [Protocol](<https://github.com/cjb1234567/dsh-desktop-remote/blob/v0.1.0/docs/protocol.md>) · [Privacy](<https://github.com/cjb1234567/dsh-desktop-remote/blob/v0.1.0/docs/PRIVACY.md>)
 
 ## 简体中文
 
@@ -60,12 +68,20 @@ Native Harness workspace/session authority, endpoint allowlists and permissions 
 
 ### 安装与连接
 
-1. 在两台电脑的 **插件管理 → 从 GitHub 安装** 中安装 `github:cjb1234567/dsh-remote-ui`，选择相同修订后重启 Harness。
+1. 在两台电脑的 **插件管理 → 从 GitHub 安装** 中安装 `github:cjb1234567/dsh-desktop-remote`。安装 v0.1.0 测试版时，待发布后选择 tag **`v0.1.0`** 并重启 Harness。GitHub 是主要安装入口。
 2. 点击侧栏 **Remote DSH**，连接面板分别展示远程连接与本机监听设置。
 3. Host 在监听关闭时选择可信 IPv4 网卡、可用端口和私有令牌。首次打开面板且没有令牌时自动生成并保存随机令牌，不会自动启动监听。
 4. 打开监听开关，统一校验、保存并启动；运行中的参数只读。默认端口 `59290`，监听默认关闭。
 5. 从运行中的本机卡片复制连接 URL，在另一台电脑的 **连接 URL** 中粘贴并连接。插件设置页先保存链接，再选择保存的连接；也可手动填写 IP、端口和令牌。
 6. 选择原生 Harness 工作区进入远程界面；通过远程标题栏确认当前 Host，完成后退出远程模式。
+
+npm 发布可用后，也可在已有 CLI 的 `web` profile 中精确安装 v0.1.0 测试版：
+
+```sh
+dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+```
+
+两端安装相同版本后重启 Harness。精确版本不依赖 npm 的 `latest` 标签；Desktop 的保留 `desktop` profile 使用自带插件管理或官方 launcher。
 
 连接格式为 `http://192.168.1.10:59290/#token=编码后的令牌`，用于导入插件设置，**不是可直接浏览的网站**，也不安装系统 URL 协议处理程序。链接来自已保存配置，不代表网络连通性检查。监听所有 IPv4 网卡时，选择另一台电脑实际可达网卡的链接，不使用 `0.0.0.0`。无法自动复制时，可选中链接手动复制。
 
@@ -86,8 +102,8 @@ Native Harness workspace/session authority, endpoint allowlists and permissions 
 
 原生 Harness 工作区、会话归属、固定端点白名单和权限仍然生效；本插件不提供远程桌面或无限制文件系统、工具 RPC。可用界面能力取决于 Host。每个 profile 仅运行一个远程网关插件，避免网关归属冲突。
 
-[安装指南](<../../docs/installation.zh.md>) · [兼容性](<../../docs/compatibility.zh.md>) · [协议](<../../docs/protocol.md>) · [隐私说明](<../../docs/PRIVACY.md>)
+[安装指南](<https://github.com/cjb1234567/dsh-desktop-remote/blob/v0.1.0/docs/installation.zh.md>) · [兼容性](<https://github.com/cjb1234567/dsh-desktop-remote/blob/v0.1.0/docs/compatibility.zh.md>) · [协议](<https://github.com/cjb1234567/dsh-desktop-remote/blob/v0.1.0/docs/protocol.md>) · [隐私说明](<https://github.com/cjb1234567/dsh-desktop-remote/blob/v0.1.0/docs/PRIVACY.md>)
 
 ## Acknowledgements / 致谢
 
-Thanks to [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) and its contributors for the foundation. 感谢原项目及贡献者提供的基础。保留作者署名与 [MIT license](<LICENSE>)。DSH Remote UI is an independent community project, not an official DeepSeek product.
+Thanks to [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) and its contributors for the foundation. 感谢原项目及贡献者提供的基础。保留作者署名与 [MIT license](<https://github.com/cjb1234567/dsh-desktop-remote/blob/v0.1.0/packages/plugin/LICENSE>)。DSH Desktop Remote is an independent community project, not an official DeepSeek product.

@@ -1,6 +1,6 @@
-# DSH Remote UI 网络连接
+# DSH Desktop Remote 网络连接
 
-DSH Remote UI 让另一台电脑进入 Host 的完整原生 DSH UI 与工作环境。连接由两台电脑各自运行的插件建立，业务仍由 Host 上的原生 Harness 执行；LAN 是连接方式，不是一套独立聊天客户端。
+DSH Desktop Remote 让另一台电脑进入 Host 的完整原生 DSH UI 与工作环境。连接由两台电脑各自运行的插件建立，业务仍由 Host 上的原生 Harness 执行；LAN 是连接方式，不是一套独立聊天客户端。
 
 ## 连接拓扑
 
@@ -12,7 +12,7 @@ Host 显式启用 LAN listener 后接受入站连接。默认监听地址为 `0.
 
 ## 配置与连接
 
-1. 在 Host 的 DSH Remote UI 本地面板保存监听 IP、端口和共享 token，并启用 listener。
+1. 在 Host 的 DSH Desktop Remote 本地面板保存监听 IP、端口和共享 token，并启用 listener。
 2. 在另一台电脑安装插件，打开 Remote 入口，导入 Host 生成的连接 URL，或填写 IP、端口和 token。
 3. 保存地址后连接，选择 Host 上的原生 Harness 工作区，再进入会话。
 

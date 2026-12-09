@@ -117,7 +117,7 @@ function nodeBinaryCandidates(): string[] {
     if (value === undefined || value.trim() === '') return
     if (!candidates.includes(value)) candidates.push(value)
   }
-  add(process.env.DSH_REMOTE_NODE)
+  add(process.env.DSH_DESKTOP_REMOTE_NODE)
   add(process.env.NODE)
   add(process.execPath)
   for (const part of (process.env.PATH ?? '').split(delimiter)) add(join(part, process.platform === 'win32' ? 'node.exe' : 'node'))
@@ -145,7 +145,7 @@ function nvmNodeCandidates(): string[] {
 
 export function isUsableExternalNode(candidate: string, requireFrom: string): boolean {
   if (!isExecutableFile(candidate)) return false
-  const env: NodeJS.ProcessEnv = { ...process.env, DSH_REMOTE_RTC_HELPER_REQUIRE_FROM: requireFrom }
+  const env: NodeJS.ProcessEnv = { ...process.env, DSH_DESKTOP_REMOTE_RTC_HELPER_REQUIRE_FROM: requireFrom }
   // A candidate can be the Desktop's Electron executable or a launcher for it.
   // Probe in Node mode so it cannot open a second Desktop and leave its Host
   // writing into the probe's closed stdout pipe. Electron is still rejected below.
@@ -155,7 +155,7 @@ export function isUsableExternalNode(candidate: string, requireFrom: string): bo
     '--eval',
     [
       "import { createRequire } from 'node:module';",
-      "const require = createRequire(process.env.DSH_REMOTE_RTC_HELPER_REQUIRE_FROM);",
+      "const require = createRequire(process.env.DSH_DESKTOP_REMOTE_RTC_HELPER_REQUIRE_FROM);",
       "if (process.versions.electron) throw new Error('electron-node');",
       "const wrtc = require('@roamhq/wrtc');",
       "const RTCPeerConnection = wrtc.RTCPeerConnection ?? wrtc.default?.RTCPeerConnection;",
@@ -209,7 +209,7 @@ class ExternalNativePeerConnection implements RtcPeerConnection {
   ) {
     this.child = spawn(this.nodeBinary, ['--input-type=module', '--eval', HELPER_SOURCE], {
       cwd: dirname(this.requireFrom),
-      env: { ...process.env, DSH_REMOTE_RTC_HELPER_REQUIRE_FROM: this.requireFrom },
+      env: { ...process.env, DSH_DESKTOP_REMOTE_RTC_HELPER_REQUIRE_FROM: this.requireFrom },
       stdio: ['pipe', 'pipe', 'pipe'],
     }) as ChildProcessWithoutNullStreams
     this.child.stdout.setEncoding('utf8')
@@ -432,7 +432,7 @@ const HELPER_SOURCE = String.raw`
 import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline'
 
-const require = createRequire(process.env.DSH_REMOTE_RTC_HELPER_REQUIRE_FROM || (process.cwd() + '/package.json'))
+const require = createRequire(process.env.DSH_DESKTOP_REMOTE_RTC_HELPER_REQUIRE_FROM || (process.cwd() + '/package.json'))
 const wrtc = require('@roamhq/wrtc')
 const RTCPeerConnection = wrtc.RTCPeerConnection ?? wrtc.default?.RTCPeerConnection
 if (typeof RTCPeerConnection !== 'function') throw new Error('missing RTCPeerConnection')

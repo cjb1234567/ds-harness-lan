@@ -2,7 +2,7 @@
 
 **English** · [中文](<README.zh.md>)
 
-A standalone single-account relay component with credentials configured through environment variables. Its Web UI includes a landing page, sign-in, and device status page. **DSH Remote UI's direct LAN connection does not use this service.** Deploying it does not enable account login, discovery or relay fallback in the current plugin. For plugin setup, see the [installation guide](<../../docs/installation.md>).
+A standalone single-account relay component with credentials configured through environment variables. Its Web UI includes a landing page, sign-in, and device status page. **DSH Desktop Remote's direct LAN connection does not use this service.** Deploying it does not enable account login, discovery or relay fallback in the current plugin. For plugin setup, see the [installation guide](<../../docs/installation.md>).
 
 ## Self-hosted Web flow
 
@@ -55,7 +55,7 @@ cd apps/server
 node --env-file=.env dist/main.js
 ```
 
-Open <http://localhost:8080> to sign in and inspect device status. Use an email address as the account name when testing compatible account clients. DSH Remote UI itself connects by LAN address and token, not this account.
+Open <http://localhost:8080> to sign in and inspect device status. Use an email address as the account name when testing compatible account clients. DSH Desktop Remote itself connects by LAN address and token, not this account.
 
 | Variable | Purpose / default |
 | --- | --- |

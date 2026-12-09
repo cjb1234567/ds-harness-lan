@@ -79068,7 +79068,7 @@ function workspaceRecordId(value) {
 }
 
 // src/control-route.ts
-var CONTROL_RPC_PREFIX = "/dsh-lan";
+var CONTROL_RPC_PREFIX = "/dsh-desktop-remote";
 var STATUS_STREAM_ENDPOINT = "status.events";
 var STATUS_STREAM_PATH = `${CONTROL_RPC_PREFIX}/${STATUS_STREAM_ENDPOINT}`;
 var ENDPOINT_SEGMENT_PATTERN = /^[A-Za-z0-9_$.-]+$/;
@@ -79873,7 +79873,7 @@ async function downloadRemoteFile(gateway, sessionId, path, signal, assertCurren
   };
   const before = identity.parse(await call("stat"));
   await mkdir2(downloads, { recursive: true });
-  const directory = await mkdtemp(join3(downloads, "dsh-remote-"));
+  const directory = await mkdtemp(join3(downloads, "dsh-desktop-remote-"));
   const name2 = (path.split(/[\\/]/).at(-1) ?? "").replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 120);
   const localPath = join3(directory, !name2 || name2 === "." || name2 === ".." ? "download" : name2);
   try {
@@ -80527,7 +80527,7 @@ var configSchema = external_exports.object({
 function resolveConfig(input3 = {}, env = process.env) {
   const parsed = configSchema.parse(input3);
   const reconnect = typeof parsed.reconnect === "object" ? parsed.reconnect : {};
-  const configuredServerUrl = parsed.serverUrl ?? env.DSH_REMOTE_SERVER;
+  const configuredServerUrl = parsed.serverUrl ?? env.DSH_DESKTOP_REMOTE_SERVER;
   const serverUrl = configuredServerUrl === void 0 ? void 0 : normalizeServerUrl(configuredServerUrl);
   const initialDelayMs = reconnect.initialDelayMs ?? 1e3;
   const maxDelayMs = reconnect.maxDelayMs ?? 3e4;
@@ -80538,15 +80538,15 @@ function resolveConfig(input3 = {}, env = process.env) {
     enabled: parsed.enabled ?? true,
     role: parsed.role ?? "host",
     ...serverUrl === void 0 ? {} : { serverUrl },
-    deviceName: parsed.deviceName ?? env.DSH_REMOTE_DEVICE_NAME ?? hostname3(),
+    deviceName: parsed.deviceName ?? env.DSH_DESKTOP_REMOTE_DEVICE_NAME ?? hostname3(),
     hostControl: { enabled: parsed.hostControl?.enabled ?? true },
-    terminal: { enabled: parsed.terminal?.enabled ?? (env.DSH_REMOTE_TERMINAL_ENABLED === void 0 || env.DSH_REMOTE_TERMINAL_ENABLED === "true") },
+    terminal: { enabled: parsed.terminal?.enabled ?? (env.DSH_DESKTOP_REMOTE_TERMINAL_ENABLED === void 0 || env.DSH_DESKTOP_REMOTE_TERMINAL_ENABLED === "true") },
     remoteTools: { enabled: parsed.remoteTools?.enabled ?? true },
     loopback: { ports: [...new Set(parsed.loopback?.ports ?? [])] },
     lan: {
       enabled: parsed.lan?.enabled ?? false,
       bindAddress: parsed.lan?.bindAddress ?? "0.0.0.0",
-      port: parsed.lan?.port ?? 59090,
+      port: parsed.lan?.port ?? 59290,
       accessToken: parsed.lan?.accessToken ?? "",
       connectTimeoutMs: parsed.lan?.connectTimeoutMs ?? 1e4,
       handshakeTimeoutMs: parsed.lan?.handshakeTimeoutMs ?? 1e4,
@@ -80598,7 +80598,7 @@ function normalizeServerUrl(value) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = "0.5.23";
+var PLUGIN_VERSION = "0.1.0";
 
 // src/server-api.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
@@ -81613,7 +81613,7 @@ function nodeBinaryCandidates() {
     if (value === void 0 || value.trim() === "") return;
     if (!candidates.includes(value)) candidates.push(value);
   };
-  add3(process.env.DSH_REMOTE_NODE);
+  add3(process.env.DSH_DESKTOP_REMOTE_NODE);
   add3(process.env.NODE);
   add3(process.execPath);
   for (const part of (process.env.PATH ?? "").split(delimiter)) add3(join5(part, process.platform === "win32" ? "node.exe" : "node"));
@@ -81637,14 +81637,14 @@ function nvmNodeCandidates() {
 }
 function isUsableExternalNode(candidate, requireFrom) {
   if (!isExecutableFile(candidate)) return false;
-  const env = { ...process.env, DSH_REMOTE_RTC_HELPER_REQUIRE_FROM: requireFrom };
+  const env = { ...process.env, DSH_DESKTOP_REMOTE_RTC_HELPER_REQUIRE_FROM: requireFrom };
   env.ELECTRON_RUN_AS_NODE = "1";
   const probe = spawnSync(candidate, [
     "--input-type=module",
     "--eval",
     [
       "import { createRequire } from 'node:module';",
-      "const require = createRequire(process.env.DSH_REMOTE_RTC_HELPER_REQUIRE_FROM);",
+      "const require = createRequire(process.env.DSH_DESKTOP_REMOTE_RTC_HELPER_REQUIRE_FROM);",
       "if (process.versions.electron) throw new Error('electron-node');",
       "const wrtc = require('@roamhq/wrtc');",
       "const RTCPeerConnection = wrtc.RTCPeerConnection ?? wrtc.default?.RTCPeerConnection;",
@@ -81675,7 +81675,7 @@ var ExternalNativePeerConnection = class {
     this.requireFrom = requireFrom;
     this.child = spawn(this.nodeBinary, ["--input-type=module", "--eval", HELPER_SOURCE], {
       cwd: dirname4(this.requireFrom),
-      env: { ...process.env, DSH_REMOTE_RTC_HELPER_REQUIRE_FROM: this.requireFrom },
+      env: { ...process.env, DSH_DESKTOP_REMOTE_RTC_HELPER_REQUIRE_FROM: this.requireFrom },
       stdio: ["pipe", "pipe", "pipe"]
     });
     this.child.stdout.setEncoding("utf8");
@@ -81888,7 +81888,7 @@ var HELPER_SOURCE = String.raw`
 import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline'
 
-const require = createRequire(process.env.DSH_REMOTE_RTC_HELPER_REQUIRE_FROM || (process.cwd() + '/package.json'))
+const require = createRequire(process.env.DSH_DESKTOP_REMOTE_RTC_HELPER_REQUIRE_FROM || (process.cwd() + '/package.json'))
 const wrtc = require('@roamhq/wrtc')
 const RTCPeerConnection = wrtc.RTCPeerConnection ?? wrtc.default?.RTCPeerConnection
 if (typeof RTCPeerConnection !== 'function') throw new Error('missing RTCPeerConnection')
@@ -83827,7 +83827,7 @@ var SafeLogger = class {
   write(level, message, fields) {
     if (levels.indexOf(level) < levels.indexOf(this.threshold)) return;
     const safeFields = fields === void 0 ? "" : ` ${JSON.stringify(redact(fields))}`;
-    this.sink[level](`[dsh-remote] ${message}${safeFields}`);
+    this.sink[level](`[dsh-desktop-remote] ${message}${safeFields}`);
   }
 };
 function redact(value, key = "") {
@@ -86187,7 +86187,7 @@ var HarnessRemoteBridge = class {
     if (TERMINAL_STREAMS.has(params.endpoint)) throw new RpcError("METHOD_NOT_ALLOWED", "Use a stream for this terminal endpoint.");
     if (["settings/update", "settings/replace", "settings/mutate"].includes(params.endpoint)) {
       const args = requestArgs(params.payload);
-      if (["ds-harness-lan", "dsh-lan", "ds-harness-remote", "dsh-remote"].includes(String(args.ns))) {
+      if (["dsh-desktop-remote", "ds-harness-remote", "dsh-remote"].includes(String(args.ns))) {
         throw new RpcError("PERMISSION_DENIED", "Remote access settings can only be changed locally on the Host.");
       }
     }
@@ -86401,8 +86401,8 @@ var HarnessRemoteBridge = class {
     if (!result.ok || !Array.isArray(result.value)) throw new RpcError("PERMISSION_DENIED", "Cannot verify the Host plugin inventory.");
     const row = result.value.find((value) => isRecord8(value) && value[plugin ? "entryId" : "name"] === args[key]);
     if (!isRecord8(row) || row.readOnlyReason !== void 0) throw new RpcError("PERMISSION_DENIED", "The Host plugin cannot be changed remotely.");
-    const remoteModule = (value) => typeof value === "string" && /^(?:ds-harness-lan|dsh-lan|ds-harness-remote|dsh-remote)(?:\/|$)/.test(value);
-    if (remoteModule(plugin ? row.moduleName : row.name) || !plugin && (!Array.isArray(row.rows) || row.rows.some((value) => !isRecord8(value) || remoteModule(value.moduleName)) || Array.isArray(row.overrides) && row.overrides.some((value) => remoteModule(value) || value === "ds-harness-remote-tui" || value === "ds-harness-lan-tui"))) {
+    const remoteModule = (value) => typeof value === "string" && /^(?:dsh-desktop-remote|dsh-desktop-remote|ds-harness-remote|dsh-remote)(?:\/|$)/.test(value);
+    if (remoteModule(plugin ? row.moduleName : row.name) || !plugin && (!Array.isArray(row.rows) || row.rows.some((value) => !isRecord8(value) || remoteModule(value.moduleName)) || Array.isArray(row.overrides) && row.overrides.some((value) => remoteModule(value) || value === "ds-harness-remote-tui" || value === "dsh-desktop-remote-tui"))) {
       throw new RpcError("PERMISSION_DENIED", "The Remote plugin can only be enabled or disabled locally on the Host.");
     }
   }
@@ -86685,7 +86685,7 @@ function filterSessionListProjections(resultOrEndpoint, maybeResult) {
 }
 function filterRemotePluginInventory(endpoint, result) {
   if (!result.ok) return result;
-  const isRemote = (value) => typeof value === "string" && /^(?:ds-harness-lan|dsh-lan|ds-harness-remote|dsh-remote)(?:\/|$)/.test(value);
+  const isRemote = (value) => typeof value === "string" && /^(?:dsh-desktop-remote|dsh-desktop-remote|ds-harness-remote|dsh-remote)(?:\/|$)/.test(value);
   const filterEntries = (entries) => entries.filter((entry) => !isRecord8(entry) || !isRemote(entry.moduleName));
   if (endpoint === "pluginManager/listPlugins" && Array.isArray(result.value)) {
     return { ...result, value: filterEntries(result.value) };
@@ -87285,7 +87285,7 @@ ${helpText()}`);
 }
 async function register(args, runtime) {
   if (args.length !== 1 || args[0] === void 0 || args[0].trim() === "") {
-    throw new CliUsageError("Usage: ds-harness-remote register <server-token>");
+    throw new CliUsageError("Usage: dsh-desktop-remote register <server-token>");
   }
   const context = await hostContext(runtime);
   await context.api.authorizeHostWithCode(context.identity, args[0]);
@@ -87293,20 +87293,20 @@ async function register(args, runtime) {
   return 0;
 }
 async function login(args, runtime) {
-  if (args.length > 1) throw new CliUsageError("Usage: ds-harness-remote login [provider|list]");
+  if (args.length > 1) throw new CliUsageError("Usage: dsh-desktop-remote login [provider|list]");
   const context = await hostContext(runtime);
   const providers = (await context.api.oauthProviders()).filter((item) => item.qrStartUrl != null);
   if (args[0] === "list") {
-    write(runtime.stdout, providers.length === 0 ? "No QR sign-in providers are available.\n" : providers.map((item) => `${item.displayName}: ds-harness-remote login ${item.id}
+    write(runtime.stdout, providers.length === 0 ? "No QR sign-in providers are available.\n" : providers.map((item) => `${item.displayName}: dsh-desktop-remote login ${item.id}
 `).join(""));
     return 0;
   }
   const selected = args[0] === void 0 ? providers.find((item) => item.id === "zhihu") ?? providers[0] : providers.find((item) => item.id === args[0]);
-  if (selected === void 0) throw new CliUsageError('OAuth provider unavailable. Run "ds-harness-remote login list" to see available providers.');
+  if (selected === void 0) throw new CliUsageError('OAuth provider unavailable. Run "dsh-desktop-remote login list" to see available providers.');
   const provider = selected.id;
   const session2 = await context.api.startOAuthQrLogin(provider);
   const qr = await runtime.renderQr(session2.scanUrl);
-  write(runtime.stdout, `Using ${selected.displayName} QR login. Run "ds-harness-remote login list" for available providers.
+  write(runtime.stdout, `Using ${selected.displayName} QR login. Run "dsh-desktop-remote login list" for available providers.
 `);
   write(runtime.stdout, "Scan this QR code to authorize this Host:\n\n");
   write(runtime.stdout, `${qr.trimEnd()}
@@ -87341,7 +87341,7 @@ Waiting for authorization...
   return 1;
 }
 async function status(args, runtime) {
-  if (args.length !== 0) throw new CliUsageError("Usage: ds-harness-remote status");
+  if (args.length !== 0) throw new CliUsageError("Usage: dsh-desktop-remote status");
   const serverUrl = selectedServer();
   const root = new IdentityStore({ env: runtime.env }).directory;
   const directory = serverStorageDirectory(root, serverUrl, "host");
@@ -87354,12 +87354,12 @@ async function status(args, runtime) {
     lines.push("Device: not initialized", "Authorization: logged out", "Credential: unavailable");
     write(runtime.stdout, `${lines.join("\n")}
 
-Run "ds-harness-remote login" or use "/remote login" in dsh-TUI.
+Run "dsh-desktop-remote login" or use "/remote login" in dsh-TUI.
 `);
     return 0;
   }
   const identities = runtime.createIdentityStore({ directory, env: runtime.env });
-  const deviceName = runtime.env.DSH_REMOTE_DEVICE_NAME ?? hostname5();
+  const deviceName = runtime.env.DSH_DESKTOP_REMOTE_DEVICE_NAME ?? hostname5();
   const identity3 = await identities.loadOrCreate(deviceName);
   const store = new ServerCredentialStore(directory);
   const stored = await store.load(serverUrl, identity3.deviceId);
@@ -87368,7 +87368,7 @@ Run "ds-harness-remote login" or use "/remote login" in dsh-TUI.
     lines.push("Authorization: logged out", "Credential: unavailable");
     write(runtime.stdout, `${lines.join("\n")}
 
-Run "ds-harness-remote login" or use "/remote login" in dsh-TUI.
+Run "dsh-desktop-remote login" or use "/remote login" in dsh-TUI.
 `);
     return 0;
   }
@@ -87391,7 +87391,7 @@ Run "ds-harness-remote login" or use "/remote login" in dsh-TUI.
   }
 }
 async function logout(args, runtime) {
-  if (args.length !== 0) throw new CliUsageError("Usage: ds-harness-remote logout");
+  if (args.length !== 0) throw new CliUsageError("Usage: dsh-desktop-remote logout");
   const serverUrl = selectedServer();
   const root = new IdentityStore({ env: runtime.env }).directory;
   const directory = serverStorageDirectory(root, serverUrl, "host");
@@ -87400,7 +87400,7 @@ async function logout(args, runtime) {
     write(runtime.stdout, "This Host is already logged out.\n");
     return 0;
   }
-  const deviceName = runtime.env.DSH_REMOTE_DEVICE_NAME ?? hostname5();
+  const deviceName = runtime.env.DSH_DESKTOP_REMOTE_DEVICE_NAME ?? hostname5();
   const identities = runtime.createIdentityStore({ directory, env: runtime.env });
   const identity3 = await identities.loadOrCreate(deviceName);
   const api = runtime.createHostApi(serverUrl, new ServerCredentialStore(directory));
@@ -87422,7 +87422,7 @@ async function hostContext(runtime) {
   const serverUrl = selectedServer();
   const root = new IdentityStore({ env: runtime.env }).directory;
   const directory = serverStorageDirectory(root, serverUrl, "host");
-  const deviceName = runtime.env.DSH_REMOTE_DEVICE_NAME ?? hostname5();
+  const deviceName = runtime.env.DSH_DESKTOP_REMOTE_DEVICE_NAME ?? hostname5();
   const identities = runtime.createIdentityStore({ directory, env: runtime.env });
   const identity3 = await identities.loadOrCreate(deviceName);
   const api = runtime.createHostApi(serverUrl, new ServerCredentialStore(directory));
@@ -87500,10 +87500,10 @@ function cliErrorMessage(error62) {
 function helpText() {
   return [
     "Usage:",
-    "  ds-harness-remote login [provider|list]",
-    "  ds-harness-remote register <server-token>",
-    "  ds-harness-remote status",
-    "  ds-harness-remote logout",
+    "  dsh-desktop-remote login [provider|list]",
+    "  dsh-desktop-remote register <server-token>",
+    "  dsh-desktop-remote status",
+    "  dsh-desktop-remote logout",
     "",
     "Inside dsh-TUI, use /remote login, /remote status, or /remote logout.",
     "login uses an available QR provider (preferring Zhihu). Use login list to see available providers.",
@@ -87576,7 +87576,7 @@ function installTuiRemoteCommand(ctx, resolveTarget) {
           if (scenes === void 0) {
             return {
               kind: "error",
-              text: `The Remote login screen is unavailable. Run "ds-harness-remote login ${provider}" outside dsh-TUI, then restart it.`
+              text: `The Remote login screen is unavailable. Run "dsh-desktop-remote login ${provider}" outside dsh-TUI, then restart it.`
             };
           }
           login2.start(provider);
@@ -87634,7 +87634,7 @@ function installTuiRemoteCommand(ctx, resolveTarget) {
       disposeScene();
       disposeStatusScene();
     };
-  }, "ds-harness-remote: dsh-tui /remote command");
+  }, "dsh-desktop-remote: dsh-tui /remote command");
 }
 function registerRemoteCommand(ctx, commands, pluginHost, definition) {
   if (pluginHost === void 0) return commands.register(definition);
@@ -87693,7 +87693,7 @@ function remoteCommandChildren(canonicalPath, providers) {
 }
 function remoteStatusLines(target3) {
   if (target3 === void 0) {
-    return ["Remote Host is disabled or still starting. Check the ds-harness-remote settings and retry."];
+    return ["Remote Host is disabled or still starting. Check the dsh-desktop-remote settings and retry."];
   }
   const { runtime, config: config2 } = target3;
   const status2 = runtime.hostStatus();
@@ -87729,7 +87729,7 @@ function remoteCommandUsage() {
 function remoteNotReady() {
   return {
     kind: "error",
-    text: "Remote Host is disabled or still starting. Check the ds-harness-remote settings and retry."
+    text: "Remote Host is disabled or still starting. Check the dsh-desktop-remote settings and retry."
   };
 }
 var RemoteLoginController = class {
@@ -87922,7 +87922,7 @@ function wait(milliseconds) {
 }
 
 // src/hmr-safe-settings.ts
-var PUMP_KEY = Symbol.for("ds-harness-lan.hmr-safe-settings-pump");
+var PUMP_KEY = Symbol.for("dsh-desktop-remote.hmr-safe-settings-pump");
 function createPump() {
   const queue = [];
   let wake;
@@ -87969,7 +87969,7 @@ var REMOTE_FILE_SAVE_AS_MAX_BYTES = 100 * 1024 * 1024;
 var REMOTE_FILE_FAST_SAVE_AS_MAX_BYTES = 1024 * 1024 * 1024;
 function createRemoteFileContentProvider(call, options = {}) {
   return {
-    id: "dsh-remote-files",
+    id: "dsh-desktop-remote-files",
     priority: 1e4,
     supports: () => true,
     saveAsAllowed: () => ({
@@ -88038,10 +88038,9 @@ function decodeBase64(value) {
 }
 
 // src/index.ts
-var name = "ds-harness-lan";
-var pluginSettingsNamespace = "ds-harness-lan";
-var legacySettingsNamespace = "dsh-remote";
-var DEFAULT_ENTRY_ID = "ds-harness-lan";
+var name = "dsh-desktop-remote";
+var pluginSettingsNamespace = "dsh-desktop-remote";
+var DEFAULT_ENTRY_ID = "dsh-desktop-remote";
 var INCLUDE_ENTRY_PREFIX = "include:";
 function apply(ctx, entry = void 0) {
   const readConfig = () => readEntryConfig(entry);
@@ -88070,7 +88069,7 @@ function apply(ctx, entry = void 0) {
           void 0
         );
         return control.register(connection, webServer);
-      }, "dsh-lan pending control");
+      }, "dsh-desktop-remote pending control");
     };
     const startActiveRuntime = async (activeContext) => {
       await disposePendingControl?.();
@@ -88192,11 +88191,11 @@ async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx
       }
       runtime = fresh.runtime;
       clientRuntime = fresh.clientRuntime;
-      ctx.dshLan = runtime;
+      ctx.dshDesktopRemote = runtime;
       if (clientRuntime !== void 0) {
-        if (clientServiceProvided) ctx.dshLanClient = clientRuntime;
+        if (clientServiceProvided) ctx.dshDesktopRemoteClient = clientRuntime;
         else {
-          ctx.provide("dshLanClient", clientRuntime);
+          ctx.provide("dshDesktopRemoteClient", clientRuntime);
           clientServiceProvided = true;
         }
       }
@@ -88231,9 +88230,9 @@ async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx
   controlRuntime.setExternalSettingsScheduler(scheduleExternalSettings);
   ctx.effect(() => ownerContext.on("loader/volatile-update", () => {
     if (controlRuntime.acceptsExternalSettingsUpdate()) scheduleExternalSettings();
-  }), "dsh-lan volatile settings observer");
-  ctx.provide("dshLan", runtime);
-  if (clientRuntime !== void 0) ctx.provide("dshLanClient", clientRuntime);
+  }), "dsh-desktop-remote volatile settings observer");
+  ctx.provide("dshDesktopRemote", runtime);
+  if (clientRuntime !== void 0) ctx.provide("dshDesktopRemoteClient", clientRuntime);
   let tuiTarget = { runtime, config: config2 };
   if (tuiBinding !== void 0) tuiBinding.target = tuiTarget;
   await ctx.effect(async () => {
@@ -88267,7 +88266,7 @@ async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx
       await clientRuntime?.close();
       await runtime.close();
     };
-  }, "dsh-lan lifecycle");
+  }, "dsh-desktop-remote lifecycle");
 }
 function readEntryConfig(entry) {
   if (entry === void 0) return {};
@@ -88315,35 +88314,6 @@ async function createSettingsBinding(ctx, settings, readConfig, entryId) {
 function isLegacySettingsProvider(value) {
   return typeof value === "object" && value !== null && typeof value.register === "function";
 }
-async function migrateLegacySettings(settings, currentScope, hmr) {
-  if (typeof settings.describe !== "function") return "skipped";
-  try {
-    let descriptors = settings.describe();
-    const current = descriptors.find((descriptor) => descriptor.ns === pluginSettingsNamespace);
-    if (isPlainRecord(current?.user)) return "skipped";
-    let legacy = descriptors.find((descriptor) => descriptor.ns === legacySettingsNamespace);
-    if (legacy === void 0) {
-      settings.register(legacySettingsNamespace, Config, {
-        applies: "restart",
-        validate: (value) => {
-          resolveConfig(value);
-        }
-      });
-      descriptors = settings.describe();
-      legacy = descriptors.find((descriptor) => descriptor.ns === legacySettingsNamespace);
-    }
-    if (!isPlainRecord(legacy?.user) || Object.keys(legacy.user).length === 0) return "skipped";
-    await runHmrSafe(async () => {
-      await currentScope.replace(legacy.user);
-    }, hmr);
-    return "migrated";
-  } catch {
-    return "failed";
-  }
-}
-function isPlainRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 export {
   ClientModeError,
   ClientModeRuntime,
@@ -88372,7 +88342,6 @@ export {
   apply,
   createRemoteFileContentProvider,
   fingerprint,
-  migrateLegacySettings,
   name,
   resolveConfig,
   runCli,

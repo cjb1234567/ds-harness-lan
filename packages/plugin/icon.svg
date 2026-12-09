@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
-  <title id="title">DSH LAN</title>
+  <title id="title">dsh-desktop-remote</title>
   <desc id="desc">Three connected network nodes, original community LAN fork artwork</desc>
   <rect x="4" y="4" width="120" height="120" rx="28" fill="#123047"/>
   <path d="M64 46v20M30 84V66h68v18" fill="none" stroke="#71ead1" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>

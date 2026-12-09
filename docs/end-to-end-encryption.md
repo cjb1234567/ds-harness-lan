@@ -1,6 +1,6 @@
-# DSH Remote UI 端到端加密
+# DSH Desktop Remote 端到端加密
 
-DSH Remote UI 在本机插件与 Host 插件之间建立 Noise 安全通道。Host 解密后，通过官方 Typert Remote carrier 访问原生 Harness；会话、Agent、工具和工作目录保留在 Host。
+DSH Desktop Remote 在本机插件与 Host 插件之间建立 Noise 安全通道。Host 解密后，通过官方 Typert Remote carrier 访问原生 Harness；会话、Agent、工具和工作目录保留在 Host。
 
 ## 保护范围
 

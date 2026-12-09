@@ -1,6 +1,6 @@
-# DSH Remote UI 文档
+# DSH Desktop Remote 文档
 
-DSH Remote UI 在已有 DeepSeek Harness 中提供远程工作环境入口。通过可信局域网连接另一台电脑，选择 Host 工作区后进入原生 DSH UI；会话、项目、工具执行与权限由 Host 管理。
+DSH Desktop Remote 在已有 DeepSeek Harness 中提供远程工作环境入口。通过可信局域网连接另一台电脑，选择 Host 工作区后进入原生 DSH UI；会话、项目、工具执行与权限由 Host 管理。
 
 ## 开始使用
 

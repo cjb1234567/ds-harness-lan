@@ -23,7 +23,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 async function setup(bindAddress = '127.0.0.1') {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-lan-test-'))
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-desktop-remote-test-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   const hostStore = new IdentityStore({ directory: join(dir, 'host') })
   const clientStore = new IdentityStore({ directory: join(dir, 'client') })

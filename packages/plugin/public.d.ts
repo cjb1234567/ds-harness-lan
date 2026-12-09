@@ -27,7 +27,7 @@ export interface Config {
   }
 }
 
-export declare const name: 'ds-harness-lan'
+export declare const name: 'dsh-desktop-remote'
 export declare const Config: unknown
 export declare function apply(ctx: Context, config?: Config | Volatile<Config>): void
 export declare function runCli(args?: readonly string[]): Promise<number>

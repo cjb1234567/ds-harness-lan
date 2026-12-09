@@ -30,6 +30,12 @@ describe('HarnessRemoteBridge', () => {
 
   it('rejects plugin-management bypasses before native mutation', async () => {
     await runScenarios([
+      { name: 'npm Remote UI entry', endpoint: 'pluginManager/setPluginEnabled', args: { id: 'remote-ui', enabled: false }, rows: [{ entryId: 'remote-ui', moduleName: 'dsh-desktop-remote' }] },
+      { name: 'npm Remote UI bundle', endpoint: 'pluginManager/setBundleEnabled', args: { name: 'dsh-desktop-remote', enabled: false }, rows: [{ name: 'dsh-desktop-remote', rows: [] }] },
+      { name: 'bundle contains npm Remote UI', endpoint: 'pluginManager/setBundleEnabled', args: { name: 'bundle', enabled: true }, rows: [{ name: 'bundle', rows: [{ moduleName: 'dsh-desktop-remote/client' }] }] },
+      { name: 'Remote UI entry', endpoint: 'pluginManager/setPluginEnabled', args: { id: 'remote-ui', enabled: false }, rows: [{ entryId: 'remote-ui', moduleName: 'dsh-desktop-remote' }] },
+      { name: 'Remote UI bundle', endpoint: 'pluginManager/setBundleEnabled', args: { name: 'dsh-desktop-remote', enabled: false }, rows: [{ name: 'dsh-desktop-remote', rows: [] }] },
+      { name: 'bundle contains Remote UI', endpoint: 'pluginManager/setBundleEnabled', args: { name: 'bundle', enabled: true }, rows: [{ name: 'bundle', rows: [{ moduleName: 'dsh-desktop-remote/client' }] }] },
       { name: 'Remote entry', endpoint: 'pluginManager/setPluginEnabled', args: { id: 'remote', enabled: false }, rows: [{ entryId: 'remote', moduleName: 'ds-harness-remote' }] },
       { name: 'Remote bundle', endpoint: 'pluginManager/setBundleEnabled', args: { name: 'ds-harness-remote', enabled: false }, rows: [{ name: 'ds-harness-remote', rows: [] }] },
       { name: 'bundle contains Remote', endpoint: 'pluginManager/setBundleEnabled', args: { name: 'bundle', enabled: true }, rows: [{ name: 'bundle', rows: [{ moduleName: 'ds-harness-remote/client' }] }] },

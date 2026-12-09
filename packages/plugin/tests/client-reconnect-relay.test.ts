@@ -32,7 +32,7 @@ class Carrier extends BaseTransport {
 }
 
 it('stops LAN recovery on identity-pin failure without replaying work', async () => {
-  directory = await mkdtemp(join(tmpdir(), 'dsh-lan-reconnect-'))
+  directory = await mkdtemp(join(tmpdir(), 'dsh-desktop-remote-reconnect-'))
   const identities = new IdentityStore({ directory })
   const local = vi.fn(async () => undefined)
   const gateway = {

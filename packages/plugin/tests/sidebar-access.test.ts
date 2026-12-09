@@ -36,7 +36,9 @@ describe('native sidebar access boundaries', () => {
       await expect(bridge.call({ endpoint, payload: { args: {} } })).rejects.toMatchObject({ code: 'METHOD_NOT_ALLOWED' })
     }
     for (const endpoint of ['settings/update', 'settings/replace', 'settings/mutate']) {
-      await expect(bridge.call({ endpoint, payload: { args: { ns: 'ds-harness-remote', patch: { terminal: { enabled: true } } } } })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+      for (const ns of ['dsh-desktop-remote', 'ds-harness-remote', 'dsh-remote']) {
+        await expect(bridge.call({ endpoint, payload: { args: { ns, patch: { terminal: { enabled: true } } } } })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+      }
     }
   })
   it('keeps terminals device-owned through reconnect, scopes input attachments and filters list', async () => {

@@ -1,10 +1,10 @@
-# DSH Remote UI compatibility
+# DSH Desktop Remote compatibility
 
-DSH Remote UI enters a remote computer's complete native DSH UI and working environment through the official Typert Remote carrier. Sessions, tools, permissions and files remain owned by the Host. LAN is the connection method, not a separate Agent backend.
+DSH Desktop Remote enters a remote computer's complete native DSH UI and working environment through the official Typert Remote carrier. Sessions, tools, permissions and files remain owned by the Host. LAN is the connection method, not a separate Agent backend.
 
 ## Runtime requirements
 
-- Install `github:cjb1234567/dsh-remote-ui` through official DSH plugin management on both computers, in the profiles actually running.
+- Install `github:cjb1234567/dsh-desktop-remote` through official DSH plugin management on both computers, in the profiles actually running.
 - The Host must provide the official `typertGateway` and a supported Remote carrier. The local computer must provide the native connection and UI modules required by the plugin.
 - The development dependencies use Harness `0.2.1-rc.1` and Cordis `4.0.5`. Declared Harness peer ranges include `>=0.2.0-rc.1 <0.3.0-0`, with explicit `0.2.1` and `0.2.2` prerelease ranges. A matching package range is **not** proof that every runtime in it has been tested.
 - Authenticated `harness.transport.describe` must advertise a supported native Remote format. Missing discovery, conflicting formats or no supported carrier are rejected before entering a workspace.

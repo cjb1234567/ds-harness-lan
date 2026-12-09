@@ -1,15 +1,15 @@
-name: LAN Plugin GitHub Release
+name: Remote UI Plugin GitHub Release
 
 on:
   push:
     tags:
-      - "v*-lan.*"
+      - "v*"
 
 permissions:
   contents: read
 
 concurrency:
-  group: lan-release-${{ github.ref }}
+  group: remote-ui-release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -17,8 +17,8 @@ env:
 
 jobs:
   release:
-    name: Verify and create LAN GitHub prerelease
-    if: github.repository == 'cjb1234567/ds-harness-lan'
+    name: Verify and create Remote UI GitHub prerelease
+    if: github.repository == 'cjb1234567/dsh-desktop-remote'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -38,7 +38,7 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Validate LAN version and repository
+      - name: Validate Remote UI version and repository
         run: |
           node --input-type=module <<'NODE'
           import { readFile } from 'node:fs/promises'
@@ -47,22 +47,22 @@ jobs:
           const root = await readJson('package.json')
           const plugin = await readJson('packages/plugin/package.json')
           const manifests = await Promise.all(['dsh-plugin.json', 'packages/plugin/dsh-plugin.json'].map(readJson))
-          const expectedRepository = 'https://github.com/cjb1234567/ds-harness-lan'
+          const expectedRepository = 'https://github.com/cjb1234567/dsh-desktop-remote'
           const versions = new Set([root.version, plugin.version, ...manifests.map((manifest) => manifest.version)])
-          if (versions.size !== 1 || !/^\d+\.\d+\.\d+-lan\.\d+$/.test(plugin.version)) {
-            throw new Error(`LAN versions do not match or are invalid: ${[...versions].join(', ')}`)
+          if (versions.size !== 1 || !/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/.test(plugin.version)) {
+            throw new Error(`Remote UI versions do not match or are invalid: ${[...versions].join(', ')}`)
           }
           if (process.env.GITHUB_REF_NAME !== `v${plugin.version}`) {
             throw new Error(`Expected tag v${plugin.version}, received ${process.env.GITHUB_REF_NAME}`)
           }
-          for (const pkg of [root, plugin]) {
-            if (pkg.name !== 'ds-harness-lan' || pkg.repository?.url !== `git+${expectedRepository}.git`) {
-              throw new Error('LAN package name or repository does not match this release.')
+          for (const [pkg, name] of [[root, 'dsh-desktop-remote'], [plugin, 'dsh-desktop-remote']]) {
+            if (pkg.name !== name || pkg.repository?.url !== `git+${expectedRepository}.git`) {
+              throw new Error('Remote UI package name or repository does not match this release.')
             }
           }
-          for (const manifest of manifests) {
-            if (manifest.id !== 'community.ds-harness-lan' || manifest.name !== 'ds-harness-lan' || manifest.source?.repository !== expectedRepository) {
-              throw new Error('LAN plugin manifest identity or source does not match this release.')
+          for (const [index, manifest] of manifests.entries()) {
+            if (manifest.id !== 'community.dsh-desktop-remote' || manifest.name !== [root, plugin][index].name || manifest.source?.repository !== expectedRepository) {
+              throw new Error('Remote UI plugin manifest identity or source does not match this release.')
             }
           }
           NODE
@@ -71,16 +71,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build shared packages
-        run: pnpm --filter './packages/**' --filter '!ds-harness-lan' -r build
+        run: pnpm --filter './packages/**' --filter '!dsh-desktop-remote' -r build
 
-      - name: Check LAN plugin types
-        run: pnpm --filter ds-harness-lan check
+      - name: Check Remote UI plugin types
+        run: pnpm --filter dsh-desktop-remote check
 
-      - name: Run LAN plugin tests
-        run: pnpm --filter ds-harness-lan test
+      - name: Run Remote UI plugin tests
+        run: pnpm --filter dsh-desktop-remote test
 
-      - name: Build LAN plugin
-        run: NODE_ENV=production pnpm --filter ds-harness-lan build
+      - name: Build Remote UI plugin
+        run: NODE_ENV=production pnpm --filter dsh-desktop-remote build
 
       - name: Verify committed GitHub plugin bundles
         run: |
@@ -91,7 +91,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: DSH LAN ${{ github.ref_name }}
+          name: dsh-desktop-remote ${{ github.ref_name }}
           prerelease: true
           body_path: .github/release-notes.md
           generate_release_notes: false

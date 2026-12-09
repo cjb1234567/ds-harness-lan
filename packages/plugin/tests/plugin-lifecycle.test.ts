@@ -20,7 +20,7 @@ afterEach(async () => {
 
 describe('Cordis plugin lifecycle', () => {
   it('applies owner-targeted volatile edits outside HMR, suppresses self writes, and closes root-disabled listeners', async () => {
-    const dshHome = await mkdtemp(join(tmpdir(), 'dsh-lan-volatile-'))
+    const dshHome = await mkdtemp(join(tmpdir(), 'dsh-desktop-remote-volatile-'))
     directories.push(dshHome)
     vi.stubEnv('DSH_HOME', dshHome)
     const reservation = createServer()
@@ -52,16 +52,16 @@ describe('Cordis plugin lifecycle', () => {
     owner = await ctx.plugin(remotePlugin, config)
     const call = (endpoint: string, payload: unknown = {}) => handler(endpoint, payload, new AbortController().signal)
     try {
-      await vi.waitFor(() => expect(ctx.dshLan.hostStatus().online).toBe(false))
-      const firstHost = ctx.dshLan
+      await vi.waitFor(() => expect(ctx.dshDesktopRemote.hostStatus().online).toBe(false))
+      const firstHost = ctx.dshDesktopRemote
       hmr.run(true, () => { config = { ...config, lan: { ...config.lan, enabled: true } }; emit() })
-      await vi.waitFor(() => expect(ctx.dshLan.hostStatus().online).toBe(true))
-      expect(ctx.dshLan).not.toBe(firstHost)
+      await vi.waitFor(() => expect(ctx.dshDesktopRemote.hostStatus().online).toBe(true))
+      expect(ctx.dshDesktopRemote).not.toBe(firstHost)
       expect(replace).not.toHaveBeenCalled()
       await expect(call('lan.settings.get')).resolves.toMatchObject({ ok: true, value: {
         listener: { configured: true, listening: true, address: '127.0.0.1', port },
       } })
-      const liveHost = ctx.dshLan
+      const liveHost = ctx.dshDesktopRemote
       const close = vi.spyOn(liveHost, 'close')
       // This write emits the exact same Loader notification. The observer must
       // not duplicate replacement, await itself, or retain the HMR transaction.
@@ -71,7 +71,7 @@ describe('Cordis plugin lifecycle', () => {
       hmr.run(true, () => { config = { ...config, enabled: false, lan: { ...config.lan, enabled: true } }; emit() })
       await vi.waitFor(async () => expect(await call('lan.settings.get')).toMatchObject({ ok: true, value: { config: { enabled: true }, listener: { configured: false, listening: false } } }))
       hmr.run(true, () => { config = { ...config, enabled: true, terminal: { enabled: false } }; emit() })
-      await vi.waitFor(() => expect(ctx.dshLan.hostStatus().online).toBe(true))
+      await vi.waitFor(() => expect(ctx.dshDesktopRemote.hostStatus().online).toBe(true))
       // Real network endpoint, not just optimistic configuration flags.
       const response = await fetch(`http://127.0.0.1:${port}/lan/v1/host`)
       expect(response.status).toBe(401)
@@ -113,12 +113,12 @@ describe('Cordis plugin lifecycle', () => {
     const fiber = await ctx.plugin(remotePlugin, config)
     const call = (endpoint: string, payload: unknown = {}) => handler(endpoint, payload, new AbortController().signal)
     try {
-      await vi.waitFor(() => { expect(ctx.dshLanClient.status().mode).toBe('local') })
-      const host = ctx.dshLan, client = ctx.dshLanClient
+      await vi.waitFor(() => { expect(ctx.dshDesktopRemoteClient.status().mode).toBe('local') })
+      const host = ctx.dshDesktopRemote, client = ctx.dshDesktopRemoteClient
       await expect(call('settings.server.set', { serverUrl: 'https://new.example.com/' })).resolves.toMatchObject({ ok: false })
       await expect(call('client.account.providers')).resolves.toMatchObject({ ok: false })
-      expect(ctx.dshLan).toBe(host)
-      expect(ctx.dshLanClient).toBe(client)
+      expect(ctx.dshDesktopRemote).toBe(host)
+      expect(ctx.dshDesktopRemoteClient).toBe(client)
       expect(requests).toEqual([])
       expect(oldRequestSignal).toBeUndefined()
     } finally {
@@ -128,7 +128,7 @@ describe('Cordis plugin lifecycle', () => {
   })
 
   it('registers and removes LAN tools live without replacing the runtime', async () => {
-    const dshHome = await mkdtemp(join(tmpdir(), 'dsh-lan-tools-'))
+    const dshHome = await mkdtemp(join(tmpdir(), 'dsh-desktop-remote-tools-'))
     directories.push(dshHome)
     vi.stubEnv('DSH_HOME', dshHome)
     let config: Config = { ...disabledAgentDomains, remoteTools: { enabled: false } }
@@ -149,15 +149,15 @@ describe('Cordis plugin lifecycle', () => {
     } } } as never)
     const fiber = await ctx.plugin(remotePlugin, config)
     try {
-      await vi.waitFor(() => expect(ctx.dshLanClient.status().mode).toBe('local'))
-      const client = ctx.dshLanClient
+      await vi.waitFor(() => expect(ctx.dshDesktopRemoteClient.status().mode).toBe('local'))
+      const client = ctx.dshDesktopRemoteClient
       expect(registered.size).toBe(0)
       for (const enabled of [true, false, true]) {
         await expect(handler('settings.development.set', { remoteToolsEnabled: enabled }, new AbortController().signal))
           .resolves.toMatchObject({ ok: true })
         expect(registered.size).toBe(enabled ? 11 : 0)
         expect([...registered.keys()].every(name => name.startsWith('lan_'))).toBe(true)
-        expect(ctx.dshLanClient).toBe(client)
+        expect(ctx.dshDesktopRemoteClient).toBe(client)
       }
     } finally { await fiber.dispose(); await ctx.fiber.dispose() }
     expect(registered.size).toBe(0)
@@ -181,7 +181,7 @@ describe('Cordis plugin lifecycle', () => {
             .map(child => (child as unknown as { _error?: { code?: string } })._error)
           expect(errors.some(error => error?.code === 'LAN_GATEWAY_CONFLICT')).toBe(true)
         })
-        expect(ctx.get('dshLan', false)).toBeUndefined()
+        expect(ctx.get('dshDesktopRemote', false)).toBeUndefined()
         expect(ctx.get(service, false)).toBe(upstream)
         expect(gateway.invoke).toBe(invoke)
         expect(upstream.close).not.toHaveBeenCalled()
@@ -196,7 +196,7 @@ describe('Cordis plugin lifecycle', () => {
 
     expect(fiber.state).toBe(2)
     expect(fiber.inject).toEqual({})
-    expect(ctx.get('dshLan')).toBeUndefined()
+    expect(ctx.get('dshDesktopRemote')).toBeUndefined()
 
     await fiber.dispose()
     await ctx.fiber.dispose()
@@ -213,7 +213,7 @@ describe('Cordis plugin lifecycle', () => {
     ctx.provide('typertGateway', typertGateway())
     ctx.provide('connection', connection(() => {
       try {
-        ctx.dshLan.currentIdentity()
+        ctx.dshDesktopRemote.currentIdentity()
         identityReadyWhenControlRegistered = true
       } catch {
         identityReadyWhenControlRegistered = false
@@ -222,8 +222,8 @@ describe('Cordis plugin lifecycle', () => {
     const fiber = await ctx.plugin(remotePlugin, { ...disabledAgentDomains, deviceName: 'Cordis test host' })
 
     await vi.waitFor(() => {
-      expect(ctx.dshLan.currentIdentity()).toMatchObject({ name: 'Cordis test host' })
-      expect(ctx.dshLan.diagnostics()).toMatchObject({
+      expect(ctx.dshDesktopRemote.currentIdentity()).toMatchObject({ name: 'Cordis test host' })
+      expect(ctx.dshDesktopRemote.diagnostics()).toMatchObject({
         loaded: true,
         capabilities: expect.arrayContaining(['harness.remote.v1', 'harness.remote.transfer.v1']),
       })
@@ -231,7 +231,7 @@ describe('Cordis plugin lifecycle', () => {
     expect(identityReadyWhenControlRegistered).toBe(false)
 
     await fiber.dispose()
-    expect(ctx.get('dshLan')).toBeUndefined()
+    expect(ctx.get('dshDesktopRemote')).toBeUndefined()
     await ctx.fiber.dispose()
   })
 
@@ -246,17 +246,17 @@ describe('Cordis plugin lifecycle', () => {
     ctx.provide('typertGateway', typertGateway())
     const fiber = await ctx.plugin(remotePlugin, { ...disabledAgentDomains, deviceName: 'Cordis delayed connection host' })
 
-    expect(ctx.get('dshLan')).toBeUndefined()
+    expect(ctx.get('dshDesktopRemote')).toBeUndefined()
     ctx.provide('connection', { rpc: { handle } } as never)
     await vi.waitFor(() => {
-      expect(ctx.dshLan.currentIdentity()).toMatchObject({ name: 'Cordis delayed connection host' })
+      expect(ctx.dshDesktopRemote.currentIdentity()).toMatchObject({ name: 'Cordis delayed connection host' })
     })
-    expect(handle).toHaveBeenCalledWith('/dsh-lan', expect.any(Function), {
+    expect(handle).toHaveBeenCalledWith('/dsh-desktop-remote', expect.any(Function), {
       authority: 'loopback',
     })
 
     await fiber.dispose()
-    expect(ctx.get('dshLan')).toBeUndefined()
+    expect(ctx.get('dshDesktopRemote')).toBeUndefined()
     await ctx.fiber.dispose()
   })
 
@@ -291,15 +291,15 @@ describe('Cordis plugin lifecycle', () => {
 
     try {
       await vi.waitFor(() => {
-        expect(ctx.dshLan.currentIdentity()).toMatchObject({ name: 'Cordis alpha host' })
-        expect(ctx.dshLan.diagnostics()).toMatchObject({ loaded: true, serverConfigured: false })
+        expect(ctx.dshDesktopRemote.currentIdentity()).toMatchObject({ name: 'Cordis alpha host' })
+        expect(ctx.dshDesktopRemote.diagnostics()).toMatchObject({ loaded: true, serverConfigured: false })
         expect(fetchMock).not.toHaveBeenCalled()
       })
-      expect(ctx.get('dshLanClient')).toBeUndefined()
+      expect(ctx.get('dshDesktopRemoteClient')).toBeUndefined()
 
       await fiber.dispose()
       expect(requestSignal).toBeUndefined()
-      expect(ctx.get('dshLan')).toBeUndefined()
+      expect(ctx.get('dshDesktopRemote')).toBeUndefined()
     } finally {
       await fiber.dispose()
       await ctx.fiber.dispose()
@@ -330,9 +330,9 @@ describe('Cordis plugin lifecycle', () => {
     } as never)
     const fiber = await ctx.plugin(remotePlugin, { ...disabledAgentDomains, deviceName: 'Cordis delayed rc.2 host' })
 
-    expect(ctx.get('dshLan')).toBeUndefined()
+    expect(ctx.get('dshDesktopRemote')).toBeUndefined()
     expect(handlers).toHaveLength(1)
-    expect(handlers[0]?.channel).toBe('/dsh-lan')
+    expect(handlers[0]?.channel).toBe('/dsh-desktop-remote')
     await expect(handlers[0]?.handler('status', {}, new AbortController().signal)).resolves.toMatchObject({
       ok: true,
       value: {
@@ -343,11 +343,11 @@ describe('Cordis plugin lifecycle', () => {
     })
     ctx.provide('apiProxy', {} as never)
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(ctx.get('dshLan')).toBeUndefined()
+    expect(ctx.get('dshDesktopRemote')).toBeUndefined()
     expect(handlers[0]?.disposed).toBe(false)
 
     await fiber.dispose()
-    expect(ctx.get('dshLan')).toBeUndefined()
+    expect(ctx.get('dshDesktopRemote')).toBeUndefined()
     await ctx.fiber.dispose()
   })
 })
@@ -358,7 +358,7 @@ function settings(value: Record<string, unknown>) {
     // These tests exercise Harness registration/disposal, not installed Agent
     // CLIs. Keep optional processes out of the fixture (including the bundled
     // CodeX fallback, which is discoverable even with an isolated PATH).
-    describe: () => [{ ns: 'ds-harness-lan', value: {
+    describe: () => [{ ns: 'dsh-desktop-remote', value: {
       ...disabledAgentDomains,
       ...value,
     } }],

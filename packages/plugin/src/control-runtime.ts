@@ -124,7 +124,7 @@ export class PluginControlRuntime {
   }
 
   private currentConfig(): ResolvedConfig {
-    // Legacy account configuration and DSH_REMOTE_SERVER never enable a Server.
+    // Account configuration and DSH_DESKTOP_REMOTE_SERVER never enable a Server.
     return { ...resolveConfig(this.settings?.get() ?? this.config), serverUrl: undefined }
   }
 

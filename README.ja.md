@@ -1,12 +1,12 @@
-# DSH Remote UI
+# DSH Desktop Remote
 
 [English](<README.md>) · [中文](<README.zh.md>) · [ドキュメント](<docs/README.md>)
 
 **手元の Harness から、リモート PC の完全なネイティブ DeepSeek Harness UI と作業環境にアクセスできます。**
 
-DSH Remote UI（`dsh-remote-ui`）は、信頼できる LAN と公式 Typert Remote carrier を使って 2 台の PC を接続します。Host とワークスペースを選択すると、ネイティブ DSH UI で作業を続けられます。ワークスペース、セッション、ツール、モデル設定と実行環境は Host 側に保持されます。
+DSH Desktop Remote（`dsh-desktop-remote`）は、信頼できる LAN と公式 Typert Remote carrier を使って 2 台の PC を接続します。Host とワークスペースを選択すると、ネイティブ DSH UI で作業を続けられます。ワークスペース、セッション、ツール、モデル設定と実行環境は Host 側に保持されます。
 
-リポジトリ：[cjb1234567/dsh-remote-ui](<https://github.com/cjb1234567/dsh-remote-ui>) · インストール元：`github:cjb1234567/dsh-remote-ui`
+リポジトリ：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · インストール元：`github:cjb1234567/dsh-desktop-remote`
 
 ## 主な機能
 
@@ -25,16 +25,24 @@ DSH Remote UI（`dsh-remote-ui`）は、信頼できる LAN と公式 Typert Rem
 **両方の PC** に対応する DeepSeek Harness がインストールされている必要があります。同じプラグインのリビジョンを両方にインストールしてください。
 
 1. **プラグイン管理 → GitHub からインストール**を開きます。
-2. **`github:cjb1234567/dsh-remote-ui`** を入力します（リポジトリ欄には **`cjb1234567/dsh-remote-ui`**）。
-3. 利用可能なリビジョンを選択してインストールし、Harness を再起動します。再現可能なインストールには完全な commit ID を指定してください。
+2. **`github:cjb1234567/dsh-desktop-remote`** を入力します（リポジトリ欄には **`cjb1234567/dsh-desktop-remote`**）。
+3. v0.1.0 Beta は、公開後に tag **`v0.1.0`** を選択してインストールし、Harness を再起動してください。両方の PC で同じ tag または完全な commit ID を使用します。
 
 既存の CLI の `web` profile では、次のコマンドを使えます。
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-remote-ui
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
 
-Desktop 専用の `desktop` profile には、Desktop 自身のプラグイン管理または公式 launcher を使用してください。DSH Remote UI は Harness 内で動作し、単独のアプリではありません。詳細は[インストールガイド](<docs/installation.md>)と [Host の互換性](<docs/compatibility.md>)を参照してください。
+主なインストール元は GitHub です。npm での公開後は、既存の CLI の `web` profile に v0.1.0 Beta をバージョン指定でインストールすることもできます。
+
+```sh
+dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+```
+
+両方の PC に同じバージョンをインストールし、Harness を再起動してください。バージョン指定により npm の `latest` tag に依存しません。
+
+Desktop 専用の `desktop` profile には、Desktop 自身のプラグイン管理または公式 launcher を使用してください。DSH Desktop Remote は Harness 内で動作し、単独のアプリではありません。詳細は[インストールガイド](<docs/installation.md>)と [Host の互換性](<docs/compatibility.md>)を参照してください。
 
 ## 2 台の PC を接続する
 
@@ -71,4 +79,4 @@ Desktop 専用の `desktop` profile には、Desktop 自身のプラグイン管
 
 原プロジェクト [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) に感謝します。原作者 **liguobao** と **DSH Remote contributors** の表記を保持します。[MIT ライセンス](<packages/plugin/LICENSE>)で提供されます。
 
-DSH Remote UI は DeepSeek の公式製品ではありません。DeepSeek および関連する名称・商標は、それぞれの権利者に帰属します。
+DSH Desktop Remote は DeepSeek の公式製品ではありません。DeepSeek および関連する名称・商標は、それぞれの権利者に帰属します。

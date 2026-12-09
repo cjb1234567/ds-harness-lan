@@ -3,10 +3,10 @@ set +x
 set +a
 set -euo pipefail
 # Keep the one-use code out of every install/download subprocess environment.
-registration_token=${DSH_REMOTE_REGISTRATION_TOKEN-}
+registration_token=${DSH_DESKTOP_REMOTE_REGISTRATION_TOKEN-}
 export -n registration_token
-explicit_token=${DSH_REMOTE_REGISTRATION_TOKEN+x}
-unset DSH_REMOTE_REGISTRATION_TOKEN
+explicit_token=${DSH_DESKTOP_REMOTE_REGISTRATION_TOKEN+x}
+unset DSH_DESKTOP_REMOTE_REGISTRATION_TOKEN
 say() { printf '[dsh-plugin] %s\n' "$*"; }
 fail() { say "$*" >&2; exit 1; }
 if (( $# )); then
@@ -26,17 +26,17 @@ os=$(uname -s)
 if [[ "$os" = Linux ]]; then
   [[ $EUID = 0 ]] || fail 'Linux installation requires root (including with autostart disabled).'
 fi
-DSH_INSTALL_ROOT=${DSH_INSTALL_ROOT:-/opt/dsh-remote}
+DSH_INSTALL_ROOT=${DSH_INSTALL_ROOT:-/opt/dsh-desktop-remote}
 DSH_SYSTEMD_DIR=${DSH_SYSTEMD_DIR:-/etc/systemd/system}
 [[ "$DSH_INSTALL_ROOT" = /* && "$DSH_SYSTEMD_DIR" = /* ]] || fail 'Installation and systemd directories must be absolute.'
 autostart=0
 if [[ "$os" = Linux ]]; then
-  autostart=${DSH_REMOTE_AUTOSTART:-1}
-  [[ "$autostart" = 0 || "$autostart" = 1 ]] || fail 'DSH_REMOTE_AUTOSTART must be 0 or 1.'
+  autostart=${DSH_DESKTOP_REMOTE_AUTOSTART:-1}
+  [[ "$autostart" = 0 || "$autostart" = 1 ]] || fail 'DSH_DESKTOP_REMOTE_AUTOSTART must be 0 or 1.'
   [[ "${DSH_SERVICE_USER:-root}" = root ]] || fail 'Only DSH_SERVICE_USER=root is supported; nonroot ownership must be configured manually.'
   if [[ "$autostart" = 1 ]]; then
-    command -v systemctl >/dev/null || fail 'systemctl is required; containers may set DSH_REMOTE_AUTOSTART=0.'
-    systemctl show-environment >/dev/null 2>&1 || fail 'A running systemd system manager is required; containers may set DSH_REMOTE_AUTOSTART=0.'
+    command -v systemctl >/dev/null || fail 'systemctl is required; containers may set DSH_DESKTOP_REMOTE_AUTOSTART=0.'
+    systemctl show-environment >/dev/null 2>&1 || fail 'A running systemd system manager is required; containers may set DSH_DESKTOP_REMOTE_AUTOSTART=0.'
     say 'WARNING: the managed service runs as root. Remote Host tools and terminals have root privileges. Web binds only to 127.0.0.1.'
   fi
 fi
@@ -78,10 +78,10 @@ elif [[ "$os" = Linux ]]; then
   PATH="$runtime/node/bin:$PATH" "$runtime/node/bin/npm" install --prefix "$runtime/harness" --engine-strict "@deepseek-ai/dsh@$version" pnpm@9.15.4
   DSH_COMMAND=$DSH_INSTALL_ROOT/bin/dsh
   [[ ! -e "$DSH_COMMAND" && ! -L "$DSH_COMMAND" ]] || fail 'Refusing to replace an existing runtime wrapper.'
-  { printf '#!/usr/bin/env bash\n# dsh-remote managed private runtime\n'; printf 'export PATH=%q:"$PATH"\n' "$runtime/node/bin:$runtime/harness/node_modules/.bin"; printf 'exec %q "$@"\n' "$runtime/harness/node_modules/.bin/dsh"; } > "$DSH_COMMAND"
+  { printf '#!/usr/bin/env bash\n# dsh-desktop-remote managed private runtime\n'; printf 'export PATH=%q:"$PATH"\n' "$runtime/node/bin:$runtime/harness/node_modules/.bin"; printf 'exec %q "$@"\n' "$runtime/harness/node_modules/.bin/dsh"; } > "$DSH_COMMAND"
   chmod 755 "$DSH_COMMAND"
 else
-  fail "No existing dsh command found. Install via Desktop Extensions / Plugin management (https://github.com/liguobao/ds-harness-remote), or enable Desktop's official dsh launcher."
+  fail "No existing dsh command found. Install via Desktop Extensions / Plugin management (https://github.com/cjb1234567/dsh-desktop-remote), or enable Desktop's official dsh launcher."
 fi
 # plugin exec changes cwd; service ExecStart must also use an absolute executable.
 if [[ "$DSH_COMMAND" != /* ]]; then DSH_COMMAND="$(pwd -P)/$DSH_COMMAND"; fi
@@ -93,7 +93,7 @@ if [[ -z "$DSH_PROFILE" ]]; then
   esac
 fi
 [[ "$DSH_PROFILE" =~ ^[A-Za-z0-9_-]+$ ]] || fail 'Invalid DSH_PROFILE.'
-REMOTE_VERSION=${REMOTE_VERSION:-latest}
+REMOTE_VERSION=${REMOTE_VERSION:-0.1.0}
 [[ "$REMOTE_VERSION" != -* && "$REMOTE_VERSION" != *[[:space:]]* ]] || fail 'Invalid REMOTE_VERSION.'
 # Optional companion: Intelligent UI renders natively in the Remote clients.
 INTELLIGENT_UI=${INTELLIGENT_UI:-0}
@@ -117,18 +117,18 @@ function abort(message) { const error = new Error(message); error.installerSafe 
   const home = fs.realpathSync(path.resolve(process.cwd(), '../..'));
   if (path.basename(process.cwd()) !== profile || path.basename(path.dirname(process.cwd())) !== 'profiles') abort('Unexpected profile working directory');
   process.env.DSH_HOME = home;
-  const unit = `dsh-remote-${profile}.service`;
+  const unit = `dsh-desktop-remote-${profile}.service`;
   const unitPath = path.join(systemdDir, unit);
-  const marker = `# dsh-remote managed home=${JSON.stringify(home)}`;
+  const marker = `# dsh-desktop-remote managed home=${JSON.stringify(home)}`;
   function checkOwner() {
     let st; try { st = fs.lstatSync(unitPath); } catch(e) { if(e.code !== 'ENOENT') throw e; }
-    if (st && (!st.isFile() || st.isSymbolicLink() || !fs.readFileSync(unitPath, 'utf8').split('\n').includes(marker))) abort('Refusing unmanaged, symlinked or other-home systemd unit; inspect it, stop/disable it and migrate manually, or set DSH_REMOTE_AUTOSTART=0');
+    if (st && (!st.isFile() || st.isSymbolicLink() || !fs.readFileSync(unitPath, 'utf8').split('\n').includes(marker))) abort('Refusing unmanaged, symlinked or other-home systemd unit; inspect it, stop/disable it and migrate manually, or set DSH_DESKTOP_REMOTE_AUTOSTART=0');
     const fragment = execFileSync('systemctl', ['show', unit, '--property=FragmentPath', '--value'], {encoding:'utf8'}).trim();
     if (fragment && (!st || fragment !== unitPath)) abort('Refusing another systemd unit with this name');
   }
   if (autostart === '1') checkOwner();
   if (mode === 'owner') return;
-  const pkgPath = req.resolve('ds-harness-remote/package.json');
+  const pkgPath = req.resolve('dsh-desktop-remote/package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const entry = pkg.exports?.['.']?.import || pkg.main;
   if (typeof entry !== 'string') abort('Remote package has no import entry');
@@ -160,12 +160,12 @@ function abort(message) { const error = new Error(message); error.installerSafe 
     return source.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\s+/g, part => /^\s/.test(part) ? '' : part);
   }
   const stock = "[...ctx.loader.entries()].some(entry => (entry.options.id === 'dsh-tui' || entry.options.name === '@deepseek-harness-tui/dsh-tui') && !entry.disabled )".replace(/\s/g,'');
-  const remotes = entries.filter(e => e.node.name === 'ds-harness-remote' && !e.off);
+  const remotes = entries.filter(e => e.node.name === 'dsh-desktop-remote' && !e.off);
   let candidates = remotes.filter(e => !e.uncertain);
   let complementaryPair = false;
   if (!candidates.length && remotes.length === 2) {
-    const ordinary = remotes.find(e => e.node.id === 'ds-harness-remote');
-    const tui = remotes.find(e => e.node.id === 'ds-harness-remote-tui');
+    const ordinary = remotes.find(e => e.node.id === 'dsh-desktop-remote');
+    const tui = remotes.find(e => e.node.id === 'dsh-desktop-remote-tui');
     if (ordinary && tui && !ordinary.ancestorUncertain && !tui.ancestorUncertain && ordinary.node.disabled instanceof Expression && tui.node.disabled instanceof Expression && normalizeExpression(ordinary.node.disabled.source) === stock && normalizeExpression(tui.node.disabled.source) === '!'+stock && JSON.stringify(ordinary.node.config) === JSON.stringify(tui.node.config)) { candidates = [ordinary]; complementaryPair = true; }
   }
   if (candidates.length !== 1 || (!complementaryPair && remotes.length !== 1)) abort('Remote configuration is missing, ambiguous or dynamically enabled');
@@ -206,8 +206,8 @@ function abort(message) { const error = new Error(message); error.installerSafe 
     if(typeof value !== 'string' || /[\x00-\x1f\x7f]/.test(value)) abort('Unsafe service value');
     return '"'+value.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/%/g,'%%').replace(/\$/g, exec ? '$$$$' : '$')+'"';
   }
-  const env = {HOME:process.env.HOME, DSH_HOME:home, PATH:process.env.PATH, DSH_REMOTE_SERVER:config.serverUrl, DSH_REMOTE_DEVICE_NAME:config.deviceName};
-  for (const key of ['DSH_REMOTE_TERMINAL_ENABLED', 'DSH_REMOTE_CURSOR_BINARY', 'DSH_REMOTE_ACP_BINARY']) {
+  const env = {HOME:process.env.HOME, DSH_HOME:home, PATH:process.env.PATH, DSH_DESKTOP_REMOTE_SERVER:config.serverUrl, DSH_DESKTOP_REMOTE_DEVICE_NAME:config.deviceName};
+  for (const key of ['DSH_DESKTOP_REMOTE_TERMINAL_ENABLED', 'DSH_DESKTOP_REMOTE_CURSOR_BINARY', 'DSH_DESKTOP_REMOTE_ACP_BINARY']) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
   }
   // WorkingDirectory is a single raw path, not an ExecStart-style quoted word.
@@ -242,8 +242,8 @@ NODE
 run_helper() { "$DSH_COMMAND" plugin --profile "$DSH_PROFILE" exec node -e "$helper" "$DSH_COMMAND" "$DSH_PROFILE" "$1" "$autostart" "$DSH_SYSTEMD_DIR"; }
 # Check service ownership before changing packages, then capabilities before redemption.
 if [[ "$autostart" = 1 ]]; then run_helper owner; fi
-say "Installing ds-harness-remote@${REMOTE_VERSION} into profile ${DSH_PROFILE} using ${DSH_COMMAND}"
-"$DSH_COMMAND" plugin --profile "$DSH_PROFILE" add -w "ds-harness-remote@${REMOTE_VERSION}"
+say "Installing dsh-desktop-remote@${REMOTE_VERSION} into profile ${DSH_PROFILE} using ${DSH_COMMAND}"
+"$DSH_COMMAND" plugin --profile "$DSH_PROFILE" add -w "dsh-desktop-remote@${REMOTE_VERSION}"
 if [[ "$INTELLIGENT_UI" = 1 ]]; then
   # Same profile as Remote, before any service restart picks up the new bundles.
   say "Installing deepseek-harness-intelligent-ui@${INTELLIGENT_UI_VERSION} into profile ${DSH_PROFILE}"

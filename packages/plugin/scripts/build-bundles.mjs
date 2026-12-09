@@ -70,8 +70,8 @@ await buildBundle({
 })
 
 for (const [moduleId, outfile] of [
-  ['ds-harness-lan', 'client.js'],
-  ['ds-harness-lan', 'client.github.js'],
+  ['dsh-desktop-remote', 'client.js'],
+  ['dsh-desktop-remote', 'client.github.js'],
 ]) {
   await buildBundle({
     entryPoints: [join(root, 'src/client.ts')],
@@ -80,7 +80,7 @@ for (const [moduleId, outfile] of [
     format: 'iife',
     minifySyntax: true,
     define: {
-      DSH_REMOTE_CLIENT_MODULE_ID: JSON.stringify(moduleId),
+      DSH_DESKTOP_REMOTE_CLIENT_MODULE_ID: JSON.stringify(moduleId),
     },
     outfile: join(root, 'dist', outfile),
   })

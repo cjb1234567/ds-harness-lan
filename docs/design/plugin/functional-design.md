@@ -1,4 +1,4 @@
-# DSH Remote UI 插件功能设计
+# DSH Desktop Remote 插件功能设计
 
 ## 1. 装配与数据流
 

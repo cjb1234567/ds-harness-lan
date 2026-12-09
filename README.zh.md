@@ -1,12 +1,12 @@
-# DSH Remote UI
+# DSH Desktop Remote
 
 [English](<README.md>) · [日本語](<README.ja.md>) · [文档](<docs/README.md>)
 
 **从自己的 Harness 中，进入远程电脑完整的原生 DeepSeek Harness UI 与工作环境。**
 
-DSH Remote UI（`dsh-remote-ui`）通过可信局域网和官方 Typert Remote carrier 连接两台电脑。选择 Host 与工作区，即可在原生 DSH 界面中继续工作。工作区、会话、工具、模型配置和执行环境都保留在 Host。
+DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typert Remote carrier 连接两台电脑。选择 Host 与工作区，即可在原生 DSH 界面中继续工作。工作区、会话、工具、模型配置和执行环境都保留在 Host。
 
-项目仓库：[cjb1234567/dsh-remote-ui](<https://github.com/cjb1234567/dsh-remote-ui>) · 安装源：`github:cjb1234567/dsh-remote-ui`
+项目仓库：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · 安装源：`github:cjb1234567/dsh-desktop-remote`
 
 ## 核心能力
 
@@ -25,16 +25,24 @@ DSH Remote UI（`dsh-remote-ui`）通过可信局域网和官方 Typert Remote c
 **两台电脑**均需已有兼容的 DeepSeek Harness。请在两端安装相同插件修订：
 
 1. 打开 **插件管理 → 从 GitHub 安装**。
-2. 输入 **`github:cjb1234567/dsh-remote-ui`**（仓库字段填写 **`cjb1234567/dsh-remote-ui`**）。
-3. 选择实际可用修订，安装后重启 Harness。如需可复现安装，请固定完整 commit ID。
+2. 输入 **`github:cjb1234567/dsh-desktop-remote`**（仓库字段填写 **`cjb1234567/dsh-desktop-remote`**）。
+3. 安装 v0.1.0 测试版时，待发布后选择 tag **`v0.1.0`**，安装并重启 Harness。两端使用相同 tag 或完整 commit ID。
 
 已有 CLI 的 `web` profile 可使用：
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-remote-ui
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
 
-Desktop 的保留 `desktop` profile 请使用其自带插件管理或官方 launcher。DSH Remote UI 在 Harness 内运行，不是独立应用。详细要求见[安装指南](<docs/installation.zh.md>)与 [Host 兼容性](<docs/compatibility.zh.md>)。
+GitHub 是主要安装入口。npm 发布可用后，也可在已有 CLI 的 `web` profile 中精确安装 v0.1.0 测试版：
+
+```sh
+dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+```
+
+两端安装相同版本后重启 Harness。精确版本不依赖 npm 的 `latest` 标签。
+
+Desktop 的保留 `desktop` profile 请使用其自带插件管理或官方 launcher。DSH Desktop Remote 在 Harness 内运行，不是独立应用。详细要求见[安装指南](<docs/installation.zh.md>)与 [Host 兼容性](<docs/compatibility.zh.md>)。
 
 ## 连接两台电脑
 
@@ -71,4 +79,4 @@ Desktop 的保留 `desktop` profile 请使用其自带插件管理或官方 laun
 
 感谢 [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) 原项目。保留原作者 **liguobao** 与 **DSH Remote contributors** 的署名，使用 [MIT 许可](<packages/plugin/LICENSE>)。
 
-DSH Remote UI 不是 DeepSeek 官方产品。DeepSeek 及相关名称与商标归各自权利人所有。
+DSH Desktop Remote 不是 DeepSeek 官方产品。DeepSeek 及相关名称与商标归各自权利人所有。

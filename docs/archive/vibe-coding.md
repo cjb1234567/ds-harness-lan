@@ -1,3 +1,5 @@
+> **Historical record / 历史记录：当前名称为 DSH Remote UI (`dsh-remote-ui`)，仓库为 `cjb1234567/dsh-remote-ui`。以下旧项目名、包名和版本记录仅用于追溯，不提供旧名兼容、别名或迁移。Historical names and versions below are not compatibility promises.**
+
 > **Current scope / 当前范围（2026-12-08）：本 LAN 插件仅接入原生 Harness；外部 Agent 接入均已移除。以下历史记录原样保留供追溯，不构成当前功能、配置、兼容或实现要求。Native Harness only; historical external-backend entries are not current support claims.**
 
 # DeepSeek Harness Remote — Full Vibecoding Development Prompt
