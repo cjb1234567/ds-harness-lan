@@ -143,7 +143,7 @@ export class HostPluginRuntime {
     this.harnessVersion = await this.readHarnessVersion()
     this.lanListener = new LanHostListener(this.config.lan, this.identities, this.connections, this.logger, {
       harnessVersion: this.harnessVersion,
-      clientVersion: '0.5.23-lan.1',
+      clientVersion: '0.5.23-lan.3',
     })
     await this.lanListener.start()
     if (this.serverApi !== undefined) {

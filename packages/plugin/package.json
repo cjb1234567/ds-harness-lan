@@ -1,6 +1,6 @@
 {
   "name": "ds-harness-lan",
-  "version": "0.5.23-lan.2",
+  "version": "0.5.23-lan.3",
   "description": "Harness-only LAN remote access: direct IP-and-port connections with shared-token authentication and Noise encryption.",
   "keywords": [
     "deepseek",

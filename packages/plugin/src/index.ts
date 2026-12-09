@@ -31,6 +31,9 @@ import {
 import { runHmrSafe, type HmrContextLike } from './hmr-safe-settings.js'
 
 declare module '@deepseek-ai/cordis' {
+  interface Events {
+    'loader/volatile-update'(paths: readonly (readonly string[])[]): void
+  }
   interface Context {
     dshLan: HostPluginRuntime
     dshLanClient: ClientModeRuntime
@@ -141,7 +144,7 @@ export function apply(ctx: Context, entry: EntryConfig | ConfigShape | undefined
     const startActiveRuntime = async (activeContext: Context): Promise<void> => {
       await disposePendingControl?.()
       disposePendingControl = undefined
-      await activate(activeContext, readConfig, entryId, tuiBinding)
+      await activate(activeContext, readConfig, entryId, tuiBinding, ctx)
     }
     if (
       tuiCommandsAvailable
@@ -164,6 +167,7 @@ async function activate(
   readConfig: () => ConfigInput,
   entryId: string,
   tuiBinding?: TuiRemoteBinding,
+  ownerContext: Context = ctx,
 ): Promise<void> {
   // Until both assemblies share an official gateway-ownership API, fail before
   // capturing or patching its dispatchers. Never stop the upstream plugin here.
@@ -183,13 +187,6 @@ async function activate(
   // QR-authorized Host is enabled against the hosted Server by default.
   const config: ResolvedConfig = { ...resolvedConfig, serverUrl: undefined }
   const defaultIdentityDirectory = new IdentityStore().directory
-  if (!config.enabled) {
-    if (connection !== undefined) {
-      const controlRuntime = new PluginControlRuntime(config, defaultIdentityDirectory, settingsBinding, undefined, undefined)
-      ctx.effect(() => controlRuntime.register(connection, webServer), 'dsh-lan disabled control')
-    }
-    return
-  }
   // Mirrors SafeLogger output to the process stdout/stderr as well as the DSH
   // logger: the web process stdout is captured by the Desktop shell into
   // desktop.log, so remote RPC/transport diagnostics stay greppable there.
@@ -223,6 +220,9 @@ async function activate(
     }
   }
   const createRuntimes = (config: ResolvedConfig) => {
+    // A root volatile disable must close the listener even if its saved LAN
+    // preference remains enabled for the next activation.
+    config = { ...config, lan: { ...config.lan, enabled: config.enabled && config.lan.enabled } }
     const hostIdentities = new IdentityStore({
       directory: config.serverUrl === undefined
         ? defaultIdentityDirectory
@@ -300,20 +300,37 @@ async function activate(
   }
 
   const remoteTools = installRemoteDiscoveryTools(ctx, () =>
-    closed || !resolveConfig(settingsBinding?.get() ?? readConfig()).remoteTools?.enabled
+    closed || !resolveConfig(settingsBinding?.get() ?? readConfig()).enabled || !resolveConfig(settingsBinding?.get() ?? readConfig()).remoteTools?.enabled
       ? undefined
-      : clientRuntime, config.remoteTools?.enabled ?? true)
-  const controlRuntime = connection === undefined
-    ? undefined
-    : new PluginControlRuntime(config, defaultIdentityDirectory, settingsBinding, clientRuntime, runtime, replaceServer,
-      enabled => remoteTools.setEnabled(enabled))
+      : clientRuntime, config.enabled && (config.remoteTools?.enabled ?? true))
+  const controlRuntime = new PluginControlRuntime(config, defaultIdentityDirectory, settingsBinding, clientRuntime, runtime, replaceServer,
+    enabled => remoteTools.setEnabled(enabled))
+  const hmr = ctx.get('hmr', false) as HmrContextLike | undefined
+  const scheduleExternalSettings = (): void => {
+    // Never await runtime replacement from Loader reconciliation: shutdown can
+    // depend on that very reconciliation finishing. The pump only launches the
+    // synchronization; holding it while waiting for the control queue would
+    // deadlock a queued custom save that itself needs the settings-write pump.
+    void runHmrSafe(async () => {
+      if (closed) return
+      void controlRuntime.synchronizeExternalSettings().catch(() => {
+        logger.warn('LAN settings synchronization failed', { code: 'LAN_CONFIG_APPLY_FAILED' })
+      })
+    }, hmr).catch(() => {
+      logger.warn('LAN settings synchronization could not be scheduled', { code: 'LAN_CONFIG_APPLY_FAILED' })
+    })
+  }
+  controlRuntime.setExternalSettingsScheduler(scheduleExternalSettings)
+  ctx.effect(() => ownerContext.on('loader/volatile-update', () => {
+    if (controlRuntime.acceptsExternalSettingsUpdate()) scheduleExternalSettings()
+  }), 'dsh-lan volatile settings observer')
 
   ctx.provide('dshLan', runtime)
   if (clientRuntime !== undefined) ctx.provide('dshLanClient', clientRuntime)
   let tuiTarget: TuiRemoteTarget = { runtime, config }
   if (tuiBinding !== undefined) tuiBinding.target = tuiTarget
   await ctx.effect(async () => {
-    const disposeControl = controlRuntime?.register(connection!, webServer)
+    const disposeControl = connection === undefined ? undefined : controlRuntime.register(connection, webServer)
     try {
       startup = (async () => {
         await runtime.start()

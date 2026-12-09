@@ -41,6 +41,10 @@
     lanDeleteConfirm: "Delete connection \u201C{name}\u201D?",
     lanCancel: "Cancel",
     lanSaved: "LAN settings saved",
+    lanApplyFailed: "The listener did not apply as requested. Check its running status and save again; a saved form alone does not confirm listening.",
+    lanListenerRunning: "Listener is running.",
+    lanListenerUnknown: "Listener status is unknown. Reopen this panel to refresh.",
+    lanListenerStopped: "Listener is not running. Form edits take effect after saving listener settings.",
     lanInvalidAddress: "Enter a host address without a URL scheme or path",
     lanInvalidPort: "Enter a port from 1 to 65535",
     lanHostName: "Connection name",
@@ -320,6 +324,10 @@
     lanDeleteConfirm: "\u5220\u9664\u8FDE\u63A5\u300C{name}\u300D\uFF1F",
     lanCancel: "\u53D6\u6D88",
     lanSaved: "\u5C40\u57DF\u7F51\u8BBE\u7F6E\u5DF2\u4FDD\u5B58",
+    lanApplyFailed: "\u76D1\u542C\u672A\u6309\u9884\u671F\u751F\u6548\u3002\u8BF7\u68C0\u67E5\u8FD0\u884C\u72B6\u6001\u540E\u91CD\u65B0\u4FDD\u5B58\uFF1B\u8868\u5355\u4FDD\u5B58\u4E0D\u4EE3\u8868\u7AEF\u53E3\u5DF2\u76D1\u542C\u3002",
+    lanListenerRunning: "\u76D1\u542C\u6B63\u5728\u8FD0\u884C\u3002",
+    lanListenerUnknown: "\u76D1\u542C\u72B6\u6001\u672A\u77E5\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u6B64\u9762\u677F\u5237\u65B0\u3002",
+    lanListenerStopped: "\u76D1\u542C\u672A\u8FD0\u884C\u3002\u4FEE\u6539\u8868\u5355\u540E\u987B\u4FDD\u5B58\u76D1\u542C\u8BBE\u7F6E\u624D\u4F1A\u751F\u6548\u3002",
     lanInvalidAddress: "\u8BF7\u8F93\u5165\u4E3B\u673A\u5730\u5740\uFF0C\u4E0D\u542B URL \u534F\u8BAE\u6216\u8DEF\u5F84",
     lanInvalidPort: "\u8BF7\u8F93\u5165 1 \u81F3 65535 \u7684\u7AEF\u53E3",
     lanHostName: "\u8FDE\u63A5\u540D\u79F0",
@@ -1073,8 +1081,25 @@
       let validPort = (value) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535, save = async (patch) => {
         setBusy(!0), setError(void 0), setNotice(!1), invalidateShare();
         try {
-          return await props.control("lan.settings.set", patch), setView(await props.control("lan.settings.get")), setNotice(!0), await props.onChanged?.(), !0;
+          await props.control("lan.settings.set", patch);
+          let saved = await props.control("lan.settings.get");
+          if (setView((previous) => !previous || patch.enabled !== void 0 ? saved : { ...saved, config: {
+            ...saved.config,
+            enabled: previous.config.enabled,
+            bindAddress: previous.config.bindAddress,
+            port: previous.config.port,
+            accessToken: previous.config.accessToken
+          } }), saved.error) throw new Error(t("lanApplyFailed"));
+          if (patch.enabled !== void 0 && (saved.config.enabled !== patch.enabled || saved.config.port !== patch.port || saved.config.bindAddress !== patch.bindAddress || saved.listener && saved.listener.listening !== patch.enabled))
+            throw new Error(t("lanApplyFailed"));
+          return setNotice(!0), await props.onChanged?.(), !0;
         } catch (reason) {
+          try {
+            let actual = await props.control("lan.settings.get");
+            setView((previous) => previous ? { ...actual, config: { ...previous.config, hosts: actual.config.hosts } } : actual);
+          } catch {
+            setView((previous) => previous && { ...previous, listener: void 0 });
+          }
           return setError(messageOf(reason)), !1;
         } finally {
           setBusy(!1);
@@ -1124,8 +1149,8 @@
           setBusy(!0), setError(void 0), invalidateShare();
           try {
             let saved = await props.control("lan.settings.get");
-            if (!saved.config.enabled || !saved.config.accessToken) {
-              setError(t("lanUrlNeedsListener"));
+            if (!saved.config.enabled || !saved.config.accessToken || saved.error || saved.listener?.listening === !1) {
+              setView((previous) => previous ? { ...saved, config: previous.config } : saved), setError(t("lanUrlNeedsListener"));
               return;
             }
             let addresses = saved.config.bindAddress === "0.0.0.0" || saved.config.bindAddress === "::" ? (saved.interfaces ?? []).filter((item) => !item.internal && item.family === "IPv4").map((item) => item.address) : [saved.config.bindAddress], urls = [...new Set(addresses)].map((host2) => formatLanConnectionUrl({ host: host2, port: saved.config.port, accessToken: saved.config.accessToken }));
@@ -1163,7 +1188,7 @@
         )
       );
       let config = view.config, update = (patch) => {
-        invalidateShare(), setView({ ...view, config: { ...config, ...patch } });
+        invalidateShare(), setNotice(!1), setView((previous) => previous && { ...previous, config: { ...previous.config, ...patch } });
       }, bindOptions = [
         { address: "0.0.0.0", label: t("lanAllIpv4") },
         ...(view.interfaces ?? []).filter((item) => item.family === "IPv4" && !item.internal && !item.address.startsWith("127.")).map((item) => ({ address: item.address, label: `${item.name} \xB7 ${item.address} \xB7 ${item.family}` }))
@@ -1226,6 +1251,13 @@
             "div",
             { className: "dshLanListener" },
             React.createElement("p", null, t("lanListenHint")),
+            React.createElement(
+              "p",
+              { role: "status" },
+              t(view.listener === void 0 ? "lanListenerUnknown" : view.listener.listening ? "lanListenerRunning" : "lanListenerStopped"),
+              view.listener?.listening && view.listener.address ? ` ${view.listener.address}:${view.listener.port}` : ""
+            ),
+            view.error ? React.createElement("p", { className: "dshRemoteError", role: "alert" }, t("lanApplyFailed")) : null,
             React.createElement("label", null, t("lanListener"), React.createElement("input", { type: "checkbox", role: "switch", "aria-checked": config.enabled, checked: config.enabled, disabled: busy || !view.writable, onChange: (event) => update({ enabled: event.target.checked }) })),
             React.createElement(
               "div",

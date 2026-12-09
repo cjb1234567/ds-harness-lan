@@ -52,6 +52,61 @@ export class PluginControlRuntime {
   // A non-rejecting tail keeps a failed save from poisoning later retries.
   private lanSettingsTail: Promise<void> = Promise.resolve()
   private lanConfigError?: 'LAN_CONFIG_APPLY_FAILED' | 'LAN_CONFIG_ROLLBACK_FAILED'
+  private settingsWrites = 0
+  private suppressedSettingsUpdate = false
+  private scheduleExternalSettings?: () => void
+
+  setExternalSettingsScheduler(schedule: () => void): void { this.scheduleExternalSettings = schedule }
+
+  /** Loader notifications fire synchronously inside replace; that write already owns application. */
+  acceptsExternalSettingsUpdate(): boolean {
+    if (this.settingsWrites === 0) return true
+    this.suppressedSettingsUpdate = true
+    return false
+  }
+
+  private async replaceSettings(section: Config): Promise<void> {
+    if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+    this.settingsWrites++
+    try { await this.settings.replace(section) }
+    finally {
+      this.settingsWrites--
+      if (this.settingsWrites === 0 && this.suppressedSettingsUpdate) {
+        this.suppressedSettingsUpdate = false
+        // Recheck after the owning control operation. Own notifications become
+        // no-ops by config equality; a concurrent external commit is not lost.
+        this.scheduleExternalSettings?.()
+      }
+    }
+  }
+
+  /** Called outside the Loader/HMR transaction; shares the LAN replacement queue. */
+  synchronizeExternalSettings(): Promise<void> {
+    const task = this.lanSettingsTail.then(async () => {
+      if (this.switchServer === undefined) return
+      const next = this.currentConfig()
+      if (this.lanConfigError === undefined && JSON.stringify(editableConfig(next)) === JSON.stringify(editableConfig(this.config))) return
+      try {
+        const runtimes = await this.switchServer(next)
+        this.client = runtimes.client
+        this.host = runtimes.host
+        this.config = next
+        await this.onRemoteToolsChanged?.(next.enabled && (next.remoteTools?.enabled ?? true))
+        this.lanConfigError = undefined
+      } catch {
+        // The official write is committed. Do not silently undo it or dispatch through
+        // authorities that replacement may already have closed; expose an apply error.
+        const client = this.client
+        const host = this.host as (HostAuthorizationControl & { close?: () => Promise<void> }) | undefined
+        this.client = undefined
+        this.host = undefined
+        await Promise.allSettled([client?.close(), host?.close?.()])
+        this.lanConfigError = 'LAN_CONFIG_APPLY_FAILED'
+      }
+    })
+    this.lanSettingsTail = task.then(() => undefined, () => undefined)
+    return task
+  }
 
   constructor(
     private config: ResolvedConfig,
@@ -119,7 +174,7 @@ export class PluginControlRuntime {
         const status = await this.client.setHostAuthorization(value.enabled)
         if (this.settings !== undefined) {
           const current = this.currentConfig()
-          await this.settings.replace(editableConfig({ ...current, hostControl: { enabled: value.enabled } }))
+          await this.replaceSettings(editableConfig({ ...current, hostControl: { enabled: value.enabled } }))
         }
         return ok(status)
       }
@@ -128,7 +183,13 @@ export class PluginControlRuntime {
         this.host.reconnectHost()
         return ok(this.hostOnlyStatus())
       }
-      if (this.client !== undefined) return this.client.handleControl(endpoint, payload, signal)
+      if (this.client !== undefined) {
+        const result = await this.client.handleControl(endpoint, payload, signal)
+        if (endpoint === 'status' && this.lanConfigError !== undefined && result.ok && typeof result.value === 'object' && result.value !== null) {
+          return ok({ ...result.value, error: this.lanConfigError })
+        }
+        return result
+      }
 
       if (endpoint === 'status') return ok(this.hostOnlyStatus())
       if (endpoint === 'devices') return ok([])
@@ -159,6 +220,12 @@ export class PluginControlRuntime {
     const current = this.currentConfig()
     return {
       config: current.lan,
+      listener: {
+        configured: this.host?.hostStatus().configured ?? false,
+        listening: this.host?.hostStatus().online ?? false,
+        address: this.config.lan.bindAddress,
+        port: this.config.lan.port,
+      },
       interfaces: Object.entries(networkInterfaces()).flatMap(([name, addresses]) =>
         (addresses ?? []).filter(address => isIP(address.address) !== 0).map(address => ({
           name, address: address.address, family: address.family, internal: address.internal,
@@ -197,7 +264,7 @@ export class PluginControlRuntime {
     const next = { ...resolveConfig({ ...editableConfig(current), lan }), serverUrl: undefined }
     let switchAttempted = false
     try {
-      await this.settings.replace(editableConfig(next))
+      await this.replaceSettings(editableConfig(next))
       switchAttempted = true
       const runtimes = await this.switchServer(next)
       this.client = runtimes.client
@@ -208,7 +275,7 @@ export class PluginControlRuntime {
     } catch {
       // Persistence may have partially committed even when replace rejects.
       try {
-        await this.settings.replace(editableConfig(current))
+        await this.replaceSettings(editableConfig(current))
         if (switchAttempted) {
           const restored = await this.switchServer(current)
           this.client = restored.client
@@ -267,7 +334,7 @@ export class PluginControlRuntime {
     if (value.role === 'client' && this.currentConfig().hostControl?.enabled !== false) {
       await this.client?.authorizeHostByDefault()
     }
-    await this.settings.replace(editableConfig(next))
+    await this.replaceSettings(editableConfig(next))
     return {
       status: 'authorized',
       role: value.role,
@@ -300,7 +367,7 @@ export class PluginControlRuntime {
     }
     const current = editableConfig(this.currentConfig())
     const next = resolveConfig({ ...current, serverUrl: value.serverUrl })
-    await this.settings.replace(editableConfig(next))
+    await this.replaceSettings(editableConfig(next))
     if (this.switchServer !== undefined) {
       if (next.serverUrl !== this.config.serverUrl) {
         const runtimes = await this.switchServer(next)
@@ -327,7 +394,7 @@ export class PluginControlRuntime {
       && await this.association(current.serverUrl, role) === undefined) {
       await this.authorizeOwnedRole(current.serverUrl, currentRole, role)
     }
-    await this.settings.replace({ ...current, role })
+    await this.replaceSettings({ ...current, role })
     return this.settingsView()
   }
 
@@ -344,7 +411,8 @@ export class PluginControlRuntime {
       remoteTools: { enabled: value.remoteToolsEnabled === undefined ? (current.remoteTools?.enabled ?? true) : value.remoteToolsEnabled },
       loopback: { ports: value.ports === undefined ? (current.loopback?.ports ?? []) : value.ports },
     })
-    await this.settings.replace(editableConfig(next))
+    await this.replaceSettings(editableConfig(next))
+    this.config = { ...next, serverUrl: undefined }
     if (value.remoteToolsEnabled !== undefined) await this.onRemoteToolsChanged?.(value.remoteToolsEnabled)
     if (value.terminalEnabled !== undefined) this.host?.setTerminalEnabled?.(value.terminalEnabled)
     if (value.ports !== undefined) this.host?.setLoopbackPorts?.(value.ports)

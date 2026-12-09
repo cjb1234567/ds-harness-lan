@@ -100,6 +100,8 @@ interface LanSettingsView {
   interfaces?: Array<{ name: string; address: string; family: string; internal: boolean }>
   config: { enabled: boolean; bindAddress: string; port: number; accessToken: string; hosts: LanHost[] }
   writable: boolean
+  error?: string
+  listener?: { configured: boolean; listening: boolean; address?: string; port?: number }
 }
 
 export function createLanSettingsPanel(React: ClientReact) {
@@ -135,11 +137,34 @@ export function createLanSettingsPanel(React: ClientReact) {
       setBusy(true); setError(undefined); setNotice(false); invalidateShare()
       try {
         await props.control('lan.settings.set', patch)
-        setView(await props.control<LanSettingsView>('lan.settings.get'))
+        const saved = await props.control<LanSettingsView>('lan.settings.get')
+        setView(previous => {
+          if (!previous || patch.enabled !== undefined) return saved
+          // Saving a peer must not silently discard unsaved listener fields.
+          return { ...saved, config: { ...saved.config, enabled: previous.config.enabled,
+            bindAddress: previous.config.bindAddress, port: previous.config.port,
+            accessToken: previous.config.accessToken } }
+        })
+        if (saved.error) throw new Error(t('lanApplyFailed'))
+        if (patch.enabled !== undefined && (saved.config.enabled !== patch.enabled
+          || saved.config.port !== patch.port || saved.config.bindAddress !== patch.bindAddress
+          || (saved.listener && saved.listener.listening !== patch.enabled))) {
+          throw new Error(t('lanApplyFailed'))
+        }
         setNotice(true)
         await props.onChanged?.()
         return true
-      } catch (reason) { setError(messageOf(reason)); return false }
+      } catch (reason) {
+        // A rejected apply may already have stopped the previous listener.
+        // Refresh runtime status without discarding the user's retry draft.
+        try {
+          const actual = await props.control<LanSettingsView>('lan.settings.get')
+          setView(previous => previous ? { ...actual, config: { ...previous.config, hosts: actual.config.hosts } } : actual)
+        } catch {
+          setView(previous => previous ? { ...previous, listener: undefined } : previous)
+        }
+        setError(messageOf(reason)); return false
+      }
       finally { setBusy(false) }
     }
     const editHost = (entry?: LanHost): void => {
@@ -177,7 +202,10 @@ export function createLanSettingsPanel(React: ClientReact) {
       try {
         // Always fetch the committed Host settings, never advertise an unsaved token/port.
         const saved = await props.control<LanSettingsView>('lan.settings.get')
-        if (!saved.config.enabled || !saved.config.accessToken) { setError(t('lanUrlNeedsListener')); return }
+        if (!saved.config.enabled || !saved.config.accessToken || saved.error || saved.listener?.listening === false) {
+          setView(previous => previous ? { ...saved, config: previous.config } : saved)
+          setError(t('lanUrlNeedsListener')); return
+        }
         const addresses = saved.config.bindAddress === '0.0.0.0' || saved.config.bindAddress === '::'
           ? (saved.interfaces ?? []).filter(item => !item.internal && item.family === 'IPv4').map(item => item.address)
           : [saved.config.bindAddress]
@@ -196,7 +224,10 @@ export function createLanSettingsPanel(React: ClientReact) {
       error === undefined ? React.createElement('span', { role: 'progressbar', 'aria-label': t('loadingSettings') }) : React.createElement('div', null,
         React.createElement('p', { role: 'alert' }, error), React.createElement('button', { type: 'button', onClick: () => void load() }, t('refreshRemoteShort'))))
     const config = view.config
-    const update = (patch: Partial<LanSettingsView['config']>): void => { invalidateShare(); setView({ ...view, config: { ...config, ...patch } }) }
+    const update = (patch: Partial<LanSettingsView['config']>): void => {
+      invalidateShare(); setNotice(false)
+      setView(previous => previous ? { ...previous, config: { ...previous.config, ...patch } } : previous)
+    }
     const bindOptions: { address: string; label: string; disabled?: boolean }[] = [
       { address: '0.0.0.0', label: t('lanAllIpv4') },
       ...(view.interfaces ?? [])
@@ -234,6 +265,9 @@ export function createLanSettingsPanel(React: ClientReact) {
       React.createElement('details', null, React.createElement('summary', null, t('lanListener')),
         React.createElement('div', { className: 'dshLanListener' },
           React.createElement('p', null, t('lanListenHint')),
+          React.createElement('p', { role: 'status' }, t(view.listener === undefined ? 'lanListenerUnknown' : view.listener.listening ? 'lanListenerRunning' : 'lanListenerStopped'),
+            view.listener?.listening && view.listener.address ? ` ${view.listener.address}:${view.listener.port}` : ''),
+          view.error ? React.createElement('p', { className: 'dshRemoteError', role: 'alert' }, t('lanApplyFailed')) : null,
           React.createElement('label', null, t('lanListener'), React.createElement('input', { type: 'checkbox', role: 'switch', 'aria-checked': config.enabled, checked: config.enabled, disabled: busy || !view.writable, onChange: (event: Event) => update({ enabled: (event.target as HTMLInputElement).checked }) })),
           React.createElement('div', { className: 'dshLanFields' },
             React.createElement('label', null, React.createElement('span', null, t('lanBindAddress')),

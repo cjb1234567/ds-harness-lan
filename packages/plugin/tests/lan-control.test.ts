@@ -27,6 +27,31 @@ function setup(switcher: (config: ResolvedConfig) => Promise<{ host: HostAuthori
 }
 
 describe('LAN control configuration state machine', () => {
+  it('reports failed external committed settings without undoing them and recovers on the next synchronization', async () => {
+    let fail = true
+    const switcher = vi.fn(async (_config: ResolvedConfig) => {
+      if (fail) throw new Error('private startup failure')
+      return { host: host(), client: undefined }
+    })
+    const test = setup(switcher)
+    // An official settings edit has already committed before its Loader event.
+    await test.settings.replace({ lan: { enabled: true, accessToken: 'external-listener-secret' } })
+    const runtime = new PluginControlRuntime(resolveConfig({}, {}), '/unused', test.settings, undefined, test.oldHost, switcher)
+    let handler!: (endpoint: string, payload: unknown, signal: AbortSignal) => Promise<ControlResult<unknown>>
+    runtime.register({ rpc: { handle: (_channel, next) => { handler = next; return async () => undefined } } })
+    await runtime.synchronizeExternalSettings()
+    const result = await handler('lan.settings.get', {}, new AbortController().signal)
+    expect(result).toMatchObject({ ok: true, value: { config: { enabled: true }, listener: { listening: false }, error: 'LAN_CONFIG_APPLY_FAILED' } })
+    expect(JSON.stringify(result)).not.toContain('private startup failure')
+    expect(test.oldHost.close).toHaveBeenCalledOnce()
+    expect(test.settings.replace).toHaveBeenCalledTimes(1)
+    expect(await handler('status', {}, new AbortController().signal)).toMatchObject({ ok: true, value: { error: 'LAN_CONFIG_APPLY_FAILED' } })
+    fail = false
+    await runtime.synchronizeExternalSettings()
+    expect(await handler('lan.settings.get', {}, new AbortController().signal)).not.toHaveProperty('value.error')
+    expect(switcher).toHaveBeenCalledTimes(2)
+  })
+
   it('reports short tokens without echoing credentials or persisting invalid settings', async () => {
     const switcher = vi.fn(async () => ({ host: host(), client: undefined }))
     const test = setup(switcher)

@@ -1,6 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createServer } from 'node:net'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as remotePlugin from '../src/index.js'
@@ -17,6 +19,65 @@ afterEach(async () => {
 })
 
 describe('Cordis plugin lifecycle', () => {
+  it('applies owner-targeted volatile edits outside HMR, suppresses self writes, and closes root-disabled listeners', async () => {
+    const dshHome = await mkdtemp(join(tmpdir(), 'dsh-lan-volatile-'))
+    directories.push(dshHome)
+    vi.stubEnv('DSH_HOME', dshHome)
+    const reservation = createServer()
+    await new Promise<void>(resolve => reservation.listen(0, '127.0.0.1', resolve))
+    const port = (reservation.address() as { port: number }).port
+    await new Promise<void>((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()))
+    let config: Config = { lan: { enabled: false, bindAddress: '127.0.0.1', port, accessToken: 'volatile-listener-test-secret' } }
+    const ctx = new Context()
+    const hmr = new AsyncLocalStorage<boolean>()
+    ctx.provide('hmr', { executing: hmr } as never)
+    let owner!: Awaited<ReturnType<typeof ctx.plugin>>
+    const emit = () => {
+      const target = Object.create(owner.ctx) as Context
+      ;(target as Context & { [Context.filter]: (candidate: Context) => boolean })[Context.filter] = candidate => candidate.fiber === owner
+      ctx.emit(target, 'loader/volatile-update', [[]])
+    }
+    const replace = vi.fn(async (value: Config) => {
+      expect(hmr.getStore()).toBeUndefined()
+      config = value
+      emit()
+    })
+    ctx.provide('settings', { register: () => ({ get: () => config, replace }) } as never)
+    ctx.provide('typertGateway', typertGateway())
+    let handler!: ControlRouteHandler
+    ctx.provide('connection', { rpc: { handle: (_channel: string, value: ControlRouteHandler) => {
+      handler = value
+      return async () => undefined
+    } } } as never)
+    owner = await ctx.plugin(remotePlugin, config)
+    const call = (endpoint: string, payload: unknown = {}) => handler(endpoint, payload, new AbortController().signal)
+    try {
+      await vi.waitFor(() => expect(ctx.dshLan.hostStatus().online).toBe(false))
+      const firstHost = ctx.dshLan
+      hmr.run(true, () => { config = { ...config, lan: { ...config.lan, enabled: true } }; emit() })
+      await vi.waitFor(() => expect(ctx.dshLan.hostStatus().online).toBe(true))
+      expect(ctx.dshLan).not.toBe(firstHost)
+      expect(replace).not.toHaveBeenCalled()
+      await expect(call('lan.settings.get')).resolves.toMatchObject({ ok: true, value: {
+        listener: { configured: true, listening: true, address: '127.0.0.1', port },
+      } })
+      const liveHost = ctx.dshLan
+      const close = vi.spyOn(liveHost, 'close')
+      // This write emits the exact same Loader notification. The observer must
+      // not duplicate replacement, await itself, or retain the HMR transaction.
+      await expect(hmr.run(true, () => call('lan.settings.set', { enabled: false }))).resolves.toMatchObject({ ok: true })
+      expect(close).toHaveBeenCalledTimes(1)
+      await expect(call('lan.settings.get')).resolves.toMatchObject({ ok: true, value: { listener: { listening: false } } })
+      hmr.run(true, () => { config = { ...config, enabled: false, lan: { ...config.lan, enabled: true } }; emit() })
+      await vi.waitFor(async () => expect(await call('lan.settings.get')).toMatchObject({ ok: true, value: { config: { enabled: true }, listener: { configured: false, listening: false } } }))
+      hmr.run(true, () => { config = { ...config, enabled: true, terminal: { enabled: false } }; emit() })
+      await vi.waitFor(() => expect(ctx.dshLan.hostStatus().online).toBe(true))
+      // Real network endpoint, not just optimistic configuration flags.
+      const response = await fetch(`http://127.0.0.1:${port}/lan/v1/host`)
+      expect(response.status).toBe(401)
+    } finally { await owner.dispose(); await ctx.fiber.dispose() }
+  })
+
   it('keeps LAN authority local and rejects public Server changes', async () => {
     const dshHome = await mkdtemp(join(tmpdir(), 'dsh-remote-server-switch-'))
     directories.push(dshHome)

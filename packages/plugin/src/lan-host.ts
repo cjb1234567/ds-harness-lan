@@ -92,7 +92,11 @@ export class LanHostListener {
     server.on('error', () => { this.error = 'LAN_LISTEN_FAILED'; this.logger.warn('LAN listener failed', { code: this.error }) })
     try {
       await new Promise<void>((resolve, reject) => {
-        const failed = () => { server.off('listening', ready); reject(new Error('LAN_LISTEN_FAILED')) }
+        const failed = (error: NodeJS.ErrnoException) => {
+          server.off('listening', ready)
+          const code = ['EADDRINUSE', 'EADDRNOTAVAIL', 'EACCES', 'EPERM'].includes(error.code ?? '') ? error.code : 'LAN_LISTEN_FAILED'
+          reject(Object.assign(new Error(`LAN_LISTEN_FAILED (${code})`), { code }))
+        }
         const ready = () => { server.off('error', failed); resolve() }
         server.once('error', failed)
         server.once('listening', ready)

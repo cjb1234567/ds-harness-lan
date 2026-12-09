@@ -83356,6 +83356,56 @@ var PluginControlRuntime = class {
   // A non-rejecting tail keeps a failed save from poisoning later retries.
   lanSettingsTail = Promise.resolve();
   lanConfigError;
+  settingsWrites = 0;
+  suppressedSettingsUpdate = false;
+  scheduleExternalSettings;
+  setExternalSettingsScheduler(schedule) {
+    this.scheduleExternalSettings = schedule;
+  }
+  /** Loader notifications fire synchronously inside replace; that write already owns application. */
+  acceptsExternalSettingsUpdate() {
+    if (this.settingsWrites === 0) return true;
+    this.suppressedSettingsUpdate = true;
+    return false;
+  }
+  async replaceSettings(section) {
+    if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+    this.settingsWrites++;
+    try {
+      await this.settings.replace(section);
+    } finally {
+      this.settingsWrites--;
+      if (this.settingsWrites === 0 && this.suppressedSettingsUpdate) {
+        this.suppressedSettingsUpdate = false;
+        this.scheduleExternalSettings?.();
+      }
+    }
+  }
+  /** Called outside the Loader/HMR transaction; shares the LAN replacement queue. */
+  synchronizeExternalSettings() {
+    const task = this.lanSettingsTail.then(async () => {
+      if (this.switchServer === void 0) return;
+      const next = this.currentConfig();
+      if (this.lanConfigError === void 0 && JSON.stringify(editableConfig(next)) === JSON.stringify(editableConfig(this.config))) return;
+      try {
+        const runtimes = await this.switchServer(next);
+        this.client = runtimes.client;
+        this.host = runtimes.host;
+        this.config = next;
+        await this.onRemoteToolsChanged?.(next.enabled && (next.remoteTools?.enabled ?? true));
+        this.lanConfigError = void 0;
+      } catch {
+        const client = this.client;
+        const host = this.host;
+        this.client = void 0;
+        this.host = void 0;
+        await Promise.allSettled([client?.close(), host?.close?.()]);
+        this.lanConfigError = "LAN_CONFIG_APPLY_FAILED";
+      }
+    });
+    this.lanSettingsTail = task.then(() => void 0, () => void 0);
+    return task;
+  }
   currentConfig() {
     return { ...resolveConfig(this.settings?.get() ?? this.config), serverUrl: void 0 };
   }
@@ -83399,7 +83449,7 @@ var PluginControlRuntime = class {
         const status2 = await this.client.setHostAuthorization(value.enabled);
         if (this.settings !== void 0) {
           const current = this.currentConfig();
-          await this.settings.replace(editableConfig({ ...current, hostControl: { enabled: value.enabled } }));
+          await this.replaceSettings(editableConfig({ ...current, hostControl: { enabled: value.enabled } }));
         }
         return ok2(status2);
       }
@@ -83408,7 +83458,13 @@ var PluginControlRuntime = class {
         this.host.reconnectHost();
         return ok2(this.hostOnlyStatus());
       }
-      if (this.client !== void 0) return this.client.handleControl(endpoint, payload, signal);
+      if (this.client !== void 0) {
+        const result = await this.client.handleControl(endpoint, payload, signal);
+        if (endpoint === "status" && this.lanConfigError !== void 0 && result.ok && typeof result.value === "object" && result.value !== null) {
+          return ok2({ ...result.value, error: this.lanConfigError });
+        }
+        return result;
+      }
       if (endpoint === "status") return ok2(this.hostOnlyStatus());
       if (endpoint === "devices") return ok2([]);
       if (endpoint === "host.account.login") {
@@ -83437,6 +83493,12 @@ var PluginControlRuntime = class {
     const current = this.currentConfig();
     return {
       config: current.lan,
+      listener: {
+        configured: this.host?.hostStatus().configured ?? false,
+        listening: this.host?.hostStatus().online ?? false,
+        address: this.config.lan.bindAddress,
+        port: this.config.lan.port
+      },
       interfaces: Object.entries(networkInterfaces3()).flatMap(([name2, addresses]) => (addresses ?? []).filter((address2) => isIP3(address2.address) !== 0).map((address2) => ({
         name: name2,
         address: address2.address,
@@ -83472,7 +83534,7 @@ var PluginControlRuntime = class {
     const next = { ...resolveConfig({ ...editableConfig(current), lan }), serverUrl: void 0 };
     let switchAttempted = false;
     try {
-      await this.settings.replace(editableConfig(next));
+      await this.replaceSettings(editableConfig(next));
       switchAttempted = true;
       const runtimes = await this.switchServer(next);
       this.client = runtimes.client;
@@ -83482,7 +83544,7 @@ var PluginControlRuntime = class {
       return this.lanSettingsView();
     } catch {
       try {
-        await this.settings.replace(editableConfig(current));
+        await this.replaceSettings(editableConfig(current));
         if (switchAttempted) {
           const restored = await this.switchServer(current);
           this.client = restored.client;
@@ -83535,7 +83597,7 @@ var PluginControlRuntime = class {
     if (value.role === "client" && this.currentConfig().hostControl?.enabled !== false) {
       await this.client?.authorizeHostByDefault();
     }
-    await this.settings.replace(editableConfig(next));
+    await this.replaceSettings(editableConfig(next));
     return {
       status: "authorized",
       role: value.role,
@@ -83566,7 +83628,7 @@ var PluginControlRuntime = class {
     }
     const current = editableConfig(this.currentConfig());
     const next = resolveConfig({ ...current, serverUrl: value.serverUrl });
-    await this.settings.replace(editableConfig(next));
+    await this.replaceSettings(editableConfig(next));
     if (this.switchServer !== void 0) {
       if (next.serverUrl !== this.config.serverUrl) {
         const runtimes = await this.switchServer(next);
@@ -83591,7 +83653,7 @@ var PluginControlRuntime = class {
     if (role !== currentRole && current.serverUrl !== void 0 && await this.association(current.serverUrl, role) === void 0) {
       await this.authorizeOwnedRole(current.serverUrl, currentRole, role);
     }
-    await this.settings.replace({ ...current, role });
+    await this.replaceSettings({ ...current, role });
     return this.settingsView();
   }
   async setDevelopment(payload) {
@@ -83608,7 +83670,8 @@ var PluginControlRuntime = class {
       remoteTools: { enabled: value.remoteToolsEnabled === void 0 ? current.remoteTools?.enabled ?? true : value.remoteToolsEnabled },
       loopback: { ports: value.ports === void 0 ? current.loopback?.ports ?? [] : value.ports }
     });
-    await this.settings.replace(editableConfig(next));
+    await this.replaceSettings(editableConfig(next));
+    this.config = { ...next, serverUrl: void 0 };
     if (value.remoteToolsEnabled !== void 0) await this.onRemoteToolsChanged?.(value.remoteToolsEnabled);
     if (value.terminalEnabled !== void 0) this.host?.setTerminalEnabled?.(value.terminalEnabled);
     if (value.ports !== void 0) this.host?.setLoopbackPorts?.(value.ports);
@@ -83867,9 +83930,10 @@ var LanHostListener = class {
     });
     try {
       await new Promise((resolve2, reject) => {
-        const failed = () => {
+        const failed = (error62) => {
           server.off("listening", ready);
-          reject(new Error("LAN_LISTEN_FAILED"));
+          const code = ["EADDRINUSE", "EADDRNOTAVAIL", "EACCES", "EPERM"].includes(error62.code ?? "") ? error62.code : "LAN_LISTEN_FAILED";
+          reject(Object.assign(new Error(`LAN_LISTEN_FAILED (${code})`), { code }));
         };
         const ready = () => {
           server.off("error", failed);
@@ -86730,7 +86794,7 @@ var HostPluginRuntime = class {
     this.harnessVersion = await this.readHarnessVersion();
     this.lanListener = new LanHostListener(this.config.lan, this.identities, this.connections, this.logger, {
       harnessVersion: this.harnessVersion,
-      clientVersion: "0.5.23-lan.1"
+      clientVersion: "0.5.23-lan.3"
     });
     await this.lanListener.start();
     if (this.serverApi !== void 0) {
@@ -88011,7 +88075,7 @@ function apply(ctx, entry = void 0) {
     const startActiveRuntime = async (activeContext) => {
       await disposePendingControl?.();
       disposePendingControl = void 0;
-      await activate(activeContext, readConfig, entryId, tuiBinding);
+      await activate(activeContext, readConfig, entryId, tuiBinding, ctx);
     };
     if (tuiCommandsAvailable || new TypertGatewaySwitch(gateway).supportsCarrier()) {
       return startActiveRuntime(runtimeContext);
@@ -88024,7 +88088,7 @@ function apply(ctx, entry = void 0) {
     ctx.inject(["settings", "connection", "typertGateway"], activateWhenCarrierReady);
   }
 }
-async function activate(ctx, readConfig, entryId, tuiBinding) {
+async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx) {
   if (ctx.get("dshRemoteClient", false) !== void 0 || ctx.get("dshRemote", false) !== void 0) {
     throw Object.assign(new Error("LAN cannot share the active Harness gateway with upstream Remote. Manually disable upstream Remote before enabling LAN; LAN will never disable it automatically."), {
       code: "LAN_GATEWAY_CONFLICT"
@@ -88037,13 +88101,6 @@ async function activate(ctx, readConfig, entryId, tuiBinding) {
   const resolvedConfig = resolveConfig(settingsBinding?.get() ?? readConfig());
   const config2 = { ...resolvedConfig, serverUrl: void 0 };
   const defaultIdentityDirectory = new IdentityStore().directory;
-  if (!config2.enabled) {
-    if (connection !== void 0) {
-      const controlRuntime2 = new PluginControlRuntime(config2, defaultIdentityDirectory, settingsBinding, void 0, void 0);
-      ctx.effect(() => controlRuntime2.register(connection, webServer), "dsh-lan disabled control");
-    }
-    return;
-  }
   const logger2 = new SafeLogger({
     debug: (message) => {
       ctx.logger.debug(message);
@@ -88079,6 +88136,7 @@ async function activate(ctx, readConfig, entryId, tuiBinding) {
     };
   }
   const createRuntimes = (config3) => {
+    config3 = { ...config3, lan: { ...config3.lan, enabled: config3.enabled && config3.lan.enabled } };
     const hostIdentities = new IdentityStore({
       directory: config3.serverUrl === void 0 ? defaultIdentityDirectory : serverStorageDirectory(defaultIdentityDirectory, config3.serverUrl, "host")
     });
@@ -88149,8 +88207,8 @@ async function activate(ctx, readConfig, entryId, tuiBinding) {
     replacement = operation();
     return replacement;
   };
-  const remoteTools = installRemoteDiscoveryTools(ctx, () => closed || !resolveConfig(settingsBinding?.get() ?? readConfig()).remoteTools?.enabled ? void 0 : clientRuntime, config2.remoteTools?.enabled ?? true);
-  const controlRuntime = connection === void 0 ? void 0 : new PluginControlRuntime(
+  const remoteTools = installRemoteDiscoveryTools(ctx, () => closed || !resolveConfig(settingsBinding?.get() ?? readConfig()).enabled || !resolveConfig(settingsBinding?.get() ?? readConfig()).remoteTools?.enabled ? void 0 : clientRuntime, config2.enabled && (config2.remoteTools?.enabled ?? true));
+  const controlRuntime = new PluginControlRuntime(
     config2,
     defaultIdentityDirectory,
     settingsBinding,
@@ -88159,12 +88217,27 @@ async function activate(ctx, readConfig, entryId, tuiBinding) {
     replaceServer,
     (enabled) => remoteTools.setEnabled(enabled)
   );
+  const hmr = ctx.get("hmr", false);
+  const scheduleExternalSettings = () => {
+    void runHmrSafe(async () => {
+      if (closed) return;
+      void controlRuntime.synchronizeExternalSettings().catch(() => {
+        logger2.warn("LAN settings synchronization failed", { code: "LAN_CONFIG_APPLY_FAILED" });
+      });
+    }, hmr).catch(() => {
+      logger2.warn("LAN settings synchronization could not be scheduled", { code: "LAN_CONFIG_APPLY_FAILED" });
+    });
+  };
+  controlRuntime.setExternalSettingsScheduler(scheduleExternalSettings);
+  ctx.effect(() => ownerContext.on("loader/volatile-update", () => {
+    if (controlRuntime.acceptsExternalSettingsUpdate()) scheduleExternalSettings();
+  }), "dsh-lan volatile settings observer");
   ctx.provide("dshLan", runtime);
   if (clientRuntime !== void 0) ctx.provide("dshLanClient", clientRuntime);
   let tuiTarget = { runtime, config: config2 };
   if (tuiBinding !== void 0) tuiBinding.target = tuiTarget;
   await ctx.effect(async () => {
-    const disposeControl = controlRuntime?.register(connection, webServer);
+    const disposeControl = connection === void 0 ? void 0 : controlRuntime.register(connection, webServer);
     try {
       startup = (async () => {
         await runtime.start();
