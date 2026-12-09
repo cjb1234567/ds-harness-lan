@@ -6,12 +6,18 @@
 
 - 两台电脑均已有可运行的 DeepSeek Harness；本插件不是独立应用。
 - Host 提供官方 Typert Remote carrier。具体版本范围见[兼容性说明](<compatibility.zh.md>)。
-- 两端可通过可信局域网互访，Host 选择的监听端口可用。
+- 通过用户自行选择和配置的可信网络访问 Host IP 与可用监听端口，例如同一局域网或自建可信 VPN／专网。插件不配置网络，也不保证兼容某个具体网络产品。
 - 两端安装相同插件修订；同一个 profile 不同时运行多个远程网关插件。
+
+## IP + 端口直连，网络通道由你选择
+
+插件直接连接你指定的 **Host IP + 端口**，不提供网络中继、账号登录认证、P2P 协商或自动打洞。请根据两台电脑及其网络环境自行选择网络通道，并先让 Host 地址在该可信网络内可达。
+
+减少中间服务意味着减少账号、协调和中继等依赖，不代表所有环境都能连通或长期稳定；路由、防火墙、网络隔离、休眠和链路质量仍需实际检查。**无需账号登录不等于没有认证**：共享 token、Noise IK 身份校验与业务加密、Host 权限和固定端点白名单仍然生效。不要公开暴露 listener；初始 descriptor/token 交换仍是明文 HTTP。
 
 ## 项目标识与旧安装
 
-产品名为 **DSH Desktop Remote**。GitHub 与 npm 分发均使用 `dsh-desktop-remote`，仓库为 `cjb1234567/dsh-desktop-remote`。计划中的 `0.1.0` 测试版对应 GitHub tag `v0.1.0` 和 npm 渠道 `beta`；安装前确认所选版本实际可用。
+产品名为 **DSH Desktop Remote**。GitHub 与 npm 分发均使用 `dsh-desktop-remote`，仓库为 `cjb1234567/dsh-desktop-remote`。**`0.1.0` 测试版已发布**：[GitHub 预发行版 `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) 与 [npm 包 `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>) 均已可用，npm 的 `beta` 标签指向 `0.1.0`。
 
 旧插件名称不作为兼容别名。更换前先退出远程模式、停止旧监听，并在原 profile 的插件管理中移除旧安装，再安装本插件。新安装须显式配置，不自动迁移旧设置或已保存连接；过程中不要公开连接令牌。
 
@@ -21,7 +27,7 @@
 
 - 安装源：`github:cjb1234567/dsh-desktop-remote`
 - 如果界面单独要求仓库名，填写 `cjb1234567/dsh-desktop-remote`。
-- 安装 v0.1.0 测试版时，待发布后选择 tag **`v0.1.0`**；两端使用相同 tag 或完整 commit ID。
+- 安装已发布的 v0.1.0 测试版时，选择 tag **`v0.1.0`**；两端使用相同 tag 或完整 commit ID。
 
 安装后重启对应 Harness 实例。
 
@@ -31,7 +37,7 @@
 dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
 
-GitHub 仍为主要安装入口。npm 发布可用后，已有 CLI 的 `web` profile 也可精确安装 v0.1.0 测试版：
+GitHub 仍为主要安装入口。已有 CLI 的 `web` profile 也可从 npm 精确安装已发布的 v0.1.0 测试版：
 
 ```sh
 dsh plugin --profile web add -w dsh-desktop-remote@0.1.0

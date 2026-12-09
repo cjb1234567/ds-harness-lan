@@ -6,12 +6,18 @@
 
 - A working DeepSeek Harness installation on both computers. This plugin is not a standalone application.
 - A Host with the official Typert Remote carrier. See [compatibility](<compatibility.md>).
-- Reachability over a trusted LAN and an available Host listening port.
+- A reachable Host IP and available listening port over a trusted network you choose and configure, such as the same LAN or your own trusted VPN/private network. The plugin does not configure that network or guarantee compatibility with a particular product.
 - The same plugin revision on both computers. Do not run multiple remote gateway plugins in one profile.
+
+## Direct connection, with your choice of network
+
+The plugin connects directly to the **Host IP + port** you specify. It does not provide network relays, account-based sign-in/authentication, P2P negotiation or automatic hole punching. Choose the network path according to the two computers and their network environment, then make the Host address reachable over that trusted path yourself.
+
+Fewer intermediary services means fewer account, coordination and relay dependencies—not a guarantee of connectivity or stability in every environment. Routing, firewalls, network isolation, sleep and link quality still matter. No account sign-in does **not** mean no authentication: shared tokens, Noise IK identity checks and business encryption, Host permissions and fixed endpoint allowlists remain in force. Keep the listener private; initial HTTP descriptor/token exchange is unencrypted.
 
 ## Project identity and earlier installations
 
-The product name is **DSH Desktop Remote**. Both GitHub and npm distributions use `dsh-desktop-remote`; the repository is `cjb1234567/dsh-desktop-remote`. The planned `0.1.0` beta uses GitHub tag `v0.1.0` and npm channel `beta`; check that the requested version is available before installing it.
+The product name is **DSH Desktop Remote**. Both GitHub and npm distributions use `dsh-desktop-remote`; the repository is `cjb1234567/dsh-desktop-remote`. The **`0.1.0` beta is published** as [GitHub prerelease `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) and [npm package `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>), with the npm `beta` tag pointing to `0.1.0`.
 
 Earlier plugin names are not compatibility aliases. Exit remote mode, stop the old listener, and remove the earlier plugin through the same profile's plugin manager before installing this package. Configure the new installation explicitly; settings and saved connections are not automatically migrated. Keep shared tokens private throughout the process.
 
@@ -21,7 +27,7 @@ On each computer, open **Plugin management → Install from GitHub**:
 
 - Installation source: `github:cjb1234567/dsh-desktop-remote`.
 - If the form asks for a repository separately, enter `cjb1234567/dsh-desktop-remote`.
-- For the v0.1.0 Beta, select tag **`v0.1.0`** once published; use the same tag or full commit ID on both computers.
+- For the published v0.1.0 Beta, select tag **`v0.1.0`**; use the same tag or full commit ID on both computers.
 
 Restart the corresponding Harness instance after installation.
 
@@ -31,7 +37,7 @@ For an existing CLI `web` profile:
 dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
 
-GitHub remains the primary installation source. After the npm release is available, an existing CLI `web` profile can alternatively install the exact v0.1.0 Beta:
+GitHub remains the primary installation source. An existing CLI `web` profile can alternatively install the published v0.1.0 Beta from npm with an exact version:
 
 ```sh
 dsh plugin --profile web add -w dsh-desktop-remote@0.1.0

@@ -6,11 +6,19 @@
 
 DSH Desktop Remote（`dsh-desktop-remote`）は、信頼できる LAN と公式 Typert Remote carrier を使って 2 台の PC を接続します。Host とワークスペースを選択すると、ネイティブ DSH UI で作業を続けられます。ワークスペース、セッション、ツール、モデル設定と実行環境は Host 側に保持されます。
 
+## IP とポートで直接接続
+
+プラグインは Host の **IP アドレスと待ち受けポート**へ直接接続します。中継サービスやアカウント登録・クラウドログインは不要で、P2P 探索、ホールパンチング、WebRTC の接続交渉も行いません。接続経路と外部依存を減らすことで、安定性に影響する箇所を把握しやすくします。
+
+**ネットワークは自分で選び、プラグインは両端を接続します。** 既存の信頼できる LAN、または別途設定した信頼できるプライベートネットワークや VPN で Host のアドレスに到達できるようにしてください。経路・ファイアウォール・基盤のネットワークサービスはプラグインの管理対象外です。接続の安定性は両端の PC とネットワークに依存し、任意の経路での接続を保証するものではありません。待ち受けポートを直接インターネットに公開しないでください。
+
+アカウントへのログインが不要でも、**無認証アクセスではありません**。共有 token の検証、Noise IK による ID 検証・業務通信の暗号化、Host 本来の権限を維持します。初回 HTTP 通信の注意点は[セキュリティ](<#セキュリティ>)を参照してください。
+
 リポジトリ：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · インストール元：`github:cjb1234567/dsh-desktop-remote`
 
 ## プロジェクト名とバージョン
 
-製品名は **DSH Desktop Remote**、リポジトリ名・プラグイン ID・npm パッケージ名はすべて **`dsh-desktop-remote`** です。対象の Beta は **`0.1.0`**（GitHub tag：`v0.1.0`、npm チャネル：`beta`）です。以下のバージョン指定の手順は、該当する tag または npm バージョンの公開後に使用してください。ソースのバージョン番号だけでは公開済みとは限りません。
+製品名は **DSH Desktop Remote**、リポジトリ名・プラグイン ID・npm パッケージ名はすべて **`dsh-desktop-remote`** です。公開済みの Beta は **`0.1.0`** です。[GitHub prerelease `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) と [npm `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>) を利用でき、npm の `beta` チャネルにも登録されています。
 
 旧プラグイン名はエイリアスとして提供しません。元の profile のプラグイン管理から旧版を削除し、`dsh-desktop-remote` を明示的にインストール・設定してください。旧設定の自動移行は行いません。過去の更新履歴には当時の名前とバージョンを保持します。
 
@@ -32,7 +40,7 @@ DSH Desktop Remote（`dsh-desktop-remote`）は、信頼できる LAN と公式 
 
 1. **プラグイン管理 → GitHub からインストール**を開きます。
 2. **`github:cjb1234567/dsh-desktop-remote`** を入力します（リポジトリ欄には **`cjb1234567/dsh-desktop-remote`**）。
-3. v0.1.0 Beta は、公開後に tag **`v0.1.0`** を選択してインストールし、Harness を再起動してください。両方の PC で同じ tag または完全な commit ID を使用します。
+3. v0.1.0 Beta は、tag **`v0.1.0`** を選択してインストールし、Harness を再起動してください。両方の PC で同じ tag または完全な commit ID を使用します。
 
 既存の CLI の `web` profile では、次のコマンドを使えます。
 
@@ -40,7 +48,7 @@ DSH Desktop Remote（`dsh-desktop-remote`）は、信頼できる LAN と公式 
 dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
 
-主なインストール元は GitHub です。npm での公開後は、既存の CLI の `web` profile に v0.1.0 Beta をバージョン指定でインストールすることもできます。
+主なインストール元は GitHub です。既存の CLI の `web` profile に v0.1.0 Beta をバージョン指定でインストールすることもできます。
 
 ```sh
 dsh plugin --profile web add -w dsh-desktop-remote@0.1.0

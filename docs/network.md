@@ -1,6 +1,13 @@
 # DSH Desktop Remote 网络连接
 
-DSH Desktop Remote 让另一台电脑进入 Host 的完整原生 DSH UI 与工作环境。连接由两台电脑各自运行的插件建立，业务仍由 Host 上的原生 Harness 执行；LAN 是连接方式，不是一套独立聊天客户端。
+DSH Desktop Remote 让另一台电脑进入 Host 的完整原生 DSH UI 与工作环境。插件采用 **IP + 端口直连**：由客户端连接用户明确指定的 Host 地址，业务仍由 Host 上的原生 Harness 执行，不提供另一套聊天客户端。
+
+## 直连与网络选择
+
+- 插件不提供或依赖网络中继、账号登录认证、P2P 协商或自动打洞；不需要协调服务器，也不替用户配置网络通道。
+- 用户按两台电脑和网络环境自行建立可信、可达的网络，例如同一局域网，或自行配置的可信 VPN／专网，然后填写该网络内可达的 Host IP 与端口。这些只是外部网络可达性示例，不代表插件集成或保证兼容某个 VPN、专网产品。
+- 直连减少账号、协调和中继等中间依赖，但不保证所有网络环境都能连接或持续稳定；路由、网卡、防火墙、网络隔离、休眠及链路质量仍由实际环境决定。
+- **不需要账号登录不等于没有认证。** 连接仍使用共享 token、Noise IK 身份校验与业务加密，并保留 Host 原生权限、工作区归属和固定端点白名单。listener 默认关闭，不应公开暴露。
 
 ## 连接拓扑
 
@@ -8,7 +15,7 @@ DSH Desktop Remote 让另一台电脑进入 Host 的完整原生 DSH UI 与工�
 本机 DSH UI → 本机插件 → HTTP / WebSocket + Noise → Host 插件 → 官方 Typert Remote → Host Harness
 ```
 
-Host 显式启用 LAN listener 后接受入站连接。默认监听地址为 `0.0.0.0`、端口为 `59290`；listener 默认关闭。请按实际网卡、操作系统防火墙和可信网络限制可达范围，不要将端口映射到公网。当前电脑入口不依赖账号登录或公共协调服务，也不自动尝试公网中继。
+Host 显式启用 LAN listener 后接受入站连接。默认监听地址为 `0.0.0.0`、端口为 `59290`；listener 默认关闭。请按用户所选可信网络的实际网卡、路由和操作系统防火墙限制可达范围，优先绑定具体可信接口，不要通过公网端口映射或公共隧道暴露 listener。
 
 ## 配置与连接
 
@@ -29,7 +36,7 @@ Host 显式启用 LAN listener 后接受入站连接。默认监听地址为 `0.
 | 安全握手 | 校验目标设备、固定的 peer identity，完成 Noise IK |
 | 业务 | 加密 RPC、事件、stream 和受限 transfer，通过官方 Harness 固定 allowlist |
 
-这条直接 LAN 路径使用 HTTP/WS，不是 WebRTC；不需要 ICE、STUN 或 TURN。listener 拒绝带浏览器 Origin 的请求，并检查请求 authority 与实际目标 socket，因此不能把浏览器直接当作 LAN transport 客户端。
+这条 IP + 端口直连路径使用 HTTP/WS，不是 WebRTC，也不进行 P2P 连接协商；不需要 ICE、STUN 或 TURN。listener 拒绝带浏览器 Origin 的请求，并检查请求 authority 与实际目标 socket，因此不能把浏览器直接当作 LAN transport 客户端。
 
 **HTTP/WS 初始请求中的 token 和 Host 信息没有 TLS 保护。** Noise 保护握手完成后的业务内容，不能使首次交换变成安全的带外配对。只在可信网络使用，并通过可信渠道交付 token；完整威胁边界见[端到端加密](<end-to-end-encryption.md>)。
 

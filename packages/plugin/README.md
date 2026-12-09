@@ -6,16 +6,22 @@
 
 Open another computer's native DeepSeek Harness interface and working environment from your existing Harness installation. Select a Host and workspace, then use native sessions, models, tools and approvals. Execution and project data remain on the Host; the interface uses the official Typert Remote carrier.
 
+### Direct IP-and-port connections
+
+Connect to a Host's IP address and listening port without a relay service, account login or P2P/WebRTC negotiation. The plugin keeps the connection path simple; you choose and configure the trusted network that makes the address reachable, such as an existing LAN or a separately managed private network/VPN. It does not set up routes, traverse NAT or select a network channel for you. Fewer intermediaries reduce external dependencies; actual stability still depends on the computers and network. Never expose the listener directly to the public Internet.
+
+Account-free does not mean authentication-free: shared-token checks, Noise IK and native Host permissions still apply. Initial HTTP contact is not encrypted by Noise.
+
 ### Install and connect
 
-1. Install `github:cjb1234567/dsh-desktop-remote` through **Plugin management → Install from GitHub** on both computers. For the v0.1.0 Beta, select tag **`v0.1.0`** once published and restart Harness. GitHub is the primary installation source.
+1. Install `github:cjb1234567/dsh-desktop-remote` through **Plugin management → Install from GitHub** on both computers. For the v0.1.0 Beta, select tag **`v0.1.0`** and restart Harness. GitHub is the primary installation source.
 2. Open **Remote DSH** in the sidebar. The connection panel separates **remote connections** from **this computer's listener**.
 3. On the Host, keep listening off while choosing a trusted IPv4 interface, an available port and a private token. Opening the panel generates and saves a random token if none exists; it does not start listening.
 4. Switch listening on to validate, save and start. Active listener parameters are read-only. The default port is `59290`; the listener is off by default.
 5. Copy a connection URL from the running Host's local card. On the other computer, paste it into **Connection URL** and connect. In the plugin settings page, save the URL first, then select the saved connection. Manual IP, port and token entry is also available.
 6. Choose a native Harness workspace. Use the remote header to identify the active Host and exit remote mode when finished.
 
-After the npm release is available, you can alternatively install the exact v0.1.0 Beta in an existing CLI `web` profile:
+You can alternatively install the exact v0.1.0 Beta in an existing CLI `web` profile:
 
 ```sh
 dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
@@ -66,16 +72,22 @@ Native Harness workspace/session authority, endpoint allowlists and permissions 
 
 在已有 Harness 中进入另一台电脑的原生 DeepSeek Harness 界面与工作环境。选定 Host 和工作区后，继续使用原生会话、模型、工具和审批；任务执行与项目数据仍在 Host，通过官方 Typert Remote carrier 连接。
 
+### IP + 端口直连
+
+直接连接 Host 的 IP 地址与监听端口，不经过中继服务，不需要账号登录，也不进行 P2P/WebRTC 协商。插件保持连接路径简单；你可以按电脑和网络环境选择并配置可信通道，例如已有局域网或自行管理的专网/VPN，让 Host 地址可达。插件不代为设置路由、穿透 NAT 或选择网络通道。减少中间环节意味着更少外部依赖，实际稳定性仍取决于两端电脑和网络；不要将监听端口直接暴露到公网。
+
+无需账号登录不等于无需认证：共享 token 校验、Noise IK 与 Host 原生权限仍然生效，初始 HTTP 交换不受 Noise 加密保护。
+
 ### 安装与连接
 
-1. 在两台电脑的 **插件管理 → 从 GitHub 安装** 中安装 `github:cjb1234567/dsh-desktop-remote`。安装 v0.1.0 测试版时，待发布后选择 tag **`v0.1.0`** 并重启 Harness。GitHub 是主要安装入口。
+1. 在两台电脑的 **插件管理 → 从 GitHub 安装** 中安装 `github:cjb1234567/dsh-desktop-remote`。安装 v0.1.0 测试版时，选择 tag **`v0.1.0`** 并重启 Harness。GitHub 是主要安装入口。
 2. 点击侧栏 **Remote DSH**，连接面板分别展示远程连接与本机监听设置。
 3. Host 在监听关闭时选择可信 IPv4 网卡、可用端口和私有令牌。首次打开面板且没有令牌时自动生成并保存随机令牌，不会自动启动监听。
 4. 打开监听开关，统一校验、保存并启动；运行中的参数只读。默认端口 `59290`，监听默认关闭。
 5. 从运行中的本机卡片复制连接 URL，在另一台电脑的 **连接 URL** 中粘贴并连接。插件设置页先保存链接，再选择保存的连接；也可手动填写 IP、端口和令牌。
 6. 选择原生 Harness 工作区进入远程界面；通过远程标题栏确认当前 Host，完成后退出远程模式。
 
-npm 发布可用后，也可在已有 CLI 的 `web` profile 中精确安装 v0.1.0 测试版：
+也可在已有 CLI 的 `web` profile 中精确安装 v0.1.0 测试版：
 
 ```sh
 dsh plugin --profile web add -w dsh-desktop-remote@0.1.0

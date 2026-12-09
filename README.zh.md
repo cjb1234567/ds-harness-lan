@@ -6,11 +6,19 @@
 
 DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typert Remote carrier 连接两台电脑。选择 Host 与工作区，即可在原生 DSH 界面中继续工作。工作区、会话、工具、模型配置和执行环境都保留在 Host。
 
+## IP + 端口，直接连接
+
+插件直接连接 Host 的 **IP 地址和监听端口**，不经过中继服务，不需要注册账号或登录云端，也不使用 P2P 发现、打洞或 WebRTC 协商。连接路径更直接，中间服务依赖更少，也更便于定位影响稳定性的环节。
+
+**网络由你选择，插件负责连接两端。** 可以使用已有的可信局域网，也可以按电脑和网络环境，自行配置可信的专网或 VPN，让 Host 地址可达。路由、防火墙及底层网络服务在插件之外管理；插件不替你选择通道，也不保证这些通道的连通性。实际稳定性取决于两端电脑与所用网络，不要将监听端口直接暴露到公网。
+
+不需要账号登录，**不等于没有连接认证**：共享 token 校验、Noise IK 身份校验与业务加密，以及 Host 原生权限仍然保留。首次 HTTP 交换的风险见[安全说明](<#安全>)。
+
 项目仓库：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · 安装源：`github:cjb1234567/dsh-desktop-remote`
 
 ## 项目名称与版本
 
-产品名统一为 **DSH Desktop Remote**，仓库名、插件标识与 npm 包名均为 **`dsh-desktop-remote`**。目标测试版为 **`0.1.0`**（GitHub tag：`v0.1.0`，npm 渠道：`beta`）。下方版本安装说明仅在对应 tag 或 npm 版本发布可用后适用；源码版本号不代表已经发布。
+产品名统一为 **DSH Desktop Remote**，仓库名、插件标识与 npm 包名均为 **`dsh-desktop-remote`**。已发布测试版 **`0.1.0`**：[GitHub 预发布版 `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) 与 [npm `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>)，npm 可通过 `beta` 渠道安装。
 
 旧插件名称不作为别名保留：请通过原 profile 的插件管理移除旧安装，再显式安装和配置 `dsh-desktop-remote`；不自动迁移旧设置。历史更新记录保留当时的名称与版本。
 
@@ -32,7 +40,7 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typer
 
 1. 打开 **插件管理 → 从 GitHub 安装**。
 2. 输入 **`github:cjb1234567/dsh-desktop-remote`**（仓库字段填写 **`cjb1234567/dsh-desktop-remote`**）。
-3. 安装 v0.1.0 测试版时，待发布后选择 tag **`v0.1.0`**，安装并重启 Harness。两端使用相同 tag 或完整 commit ID。
+3. 安装 v0.1.0 测试版时，选择 tag **`v0.1.0`**，安装并重启 Harness。两端使用相同 tag 或完整 commit ID。
 
 已有 CLI 的 `web` profile 可使用：
 
@@ -40,7 +48,7 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typer
 dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
 
-GitHub 是主要安装入口。npm 发布可用后，也可在已有 CLI 的 `web` profile 中精确安装 v0.1.0 测试版：
+GitHub 是主要安装入口。也可在已有 CLI 的 `web` profile 中精确安装 v0.1.0 测试版：
 
 ```sh
 dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
