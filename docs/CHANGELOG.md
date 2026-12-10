@@ -16,6 +16,28 @@
 - Fix CodeX history failing with “The CodeX call parameters are invalid” when Harness requests up to 500 messages but the Host policy caps a page at 200. The client now pages at the Host limit and keeps loading older records through `hasMore`.
 - Preserve safe domain error codes for ACP history failures so the UI can name the failing OpenCode path (for example `OPENCODE_HISTORY_*`).
 
+## 0.2.0 — 2026-12-10
+
+> 正式版：npm `latest` 指向本版本；`beta` 保留测试版本。Stable release; npm `latest` now points here.
+
+### 中文
+
+- 远程工作区新增 Host 上的 CodeX 与 ACP Agent（Cursor、Claude、Antigravity、Pi、OpenCode）工作区：可浏览会话、继续对话、处理审批，并使用其支持的文件与终端。
+- 插件设置新增「更多 Coding Agent」，可逐后端检测可用性并启用/停用；缺失的后端不影响 Harness、LAN 或其他后端。
+- 修复打开 CodeX 会话时，Harness 请求 500 条历史被 Host 的 200 条上限拒绝，导致「The CodeX call parameters are invalid」；客户端按 Host 上限分页并继续加载更早记录。
+- OpenCode 历史读取改为串行排队，避免摘要与分页同时打开时返回 `OPENCODE_HISTORY_BUSY`；放宽历史回放超时与原始更新上限，适配冷启动和较长会话。
+- ACP 历史失败时保留安全错误码，便于定位具体后端问题。
+- Android 客户端同步支持上述 Agent 工作区与会话。
+
+### English
+
+- Remote workspaces now include CodeX and ACP agent workspaces on the Host (Cursor, Claude, Antigravity, Pi and OpenCode): browse sessions, continue conversations, handle approvals, and use supported files/terminals.
+- Plugin settings gain More Coding Agents with per-backend availability checks and enable/disable controls; missing backends do not block Harness, LAN or other backends.
+- Fix CodeX history failing with “The CodeX call parameters are invalid” when Harness requests 500 messages but the Host caps a page at 200; the client now pages at the Host limit and loads older records through `hasMore`.
+- Serialize OpenCode history reads so opening the summary and first page together no longer returns `OPENCODE_HISTORY_BUSY`; raise the history replay timeout and raw update limits for cold starts and longer sessions.
+- Preserve safe ACP error codes on history failures.
+- The Android client supports the same agent workspaces and sessions.
+
 ## 未发布 — Unreleased
 
 ## 0.2.0-beta.2 — 2026-12-10

@@ -91824,7 +91824,7 @@ function normalizeServerUrl(value) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = "0.2.0-beta.3";
+var PLUGIN_VERSION = "0.2.0";
 
 // src/server-api.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
@@ -99874,6 +99874,9 @@ function unavailable() {
 
 // src/acp/adapters/opencode-process.ts
 var ACP_REQUEST_TIMEOUT_MS2 = 6e4;
+var ACP_HISTORY_LOAD_TIMEOUT_MS = 12e4;
+var ACP_HISTORY_MAX_RAW_BYTES = 64 * 1024 * 1024;
+var ACP_HISTORY_MAX_RAW_UPDATES = 5e4;
 var ACP_PROMPT_TIMEOUT_MS3 = 10 * 6e4;
 var ACP_START_TIMEOUT_MS3 = 2e4;
 var MAX_ACP_LINE_BYTES2 = 288 * 1024 * 1024;
@@ -99904,6 +99907,7 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
   failureNotified = false;
   startPromise;
   historyBusy = false;
+  historyQueue = Promise.resolve();
   historyStop;
   startupAbort = new AbortController();
   nativeApi;
@@ -99945,47 +99949,57 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
    */
   async history(sessionId, cwd2) {
     if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "The OpenCode domain is closed.");
-    if (this.historyBusy) throw new OpencodeAcpError("OPENCODE_HISTORY_BUSY", "An OpenCode history read is already in progress.");
-    this.historyBusy = true;
-    const client = new _OpencodeAcpClient(this.binary, this.logger, this.spawnAcp, { ...this.options, historyReader: true });
-    let stopping;
-    const stop = () => stopping ??= client.close();
-    this.historyStop = stop;
-    const updates = [];
-    let bytes = 0;
-    let count = 0;
-    let overflow = false;
-    const unsubscribe = client.onInbound((message) => {
-      if (message.kind === "request") {
-        void client.respondError(message.id, -32601, "History reader does not support requests.").catch(() => void 0);
-        return;
-      }
-      if (message.method !== "session/update" || message.params?.sessionId !== sessionId || overflow) return;
-      count++;
-      bytes += Buffer7.byteLength(JSON.stringify(message));
-      if (bytes > 8 * 1024 * 1024 || count > 1e4) {
-        overflow = true;
-        void stop().catch(() => void 0);
-      } else updates.push(message);
+    const previous = this.historyQueue;
+    let release;
+    this.historyQueue = new Promise((resolve6) => {
+      release = resolve6;
     });
+    await previous;
     try {
-      await client.start();
-      if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "OpenCode ACP was closed.");
-      await client.call("session/load", { sessionId, cwd: cwd2, mcpServers: [] });
-      if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "OpenCode ACP was closed.");
-      if (overflow) throw new OpencodeAcpError("OPENCODE_HISTORY_TOO_LARGE", "OpenCode history exceeds the transfer limit.");
-      return acpHistoryEvents(updates, sessionId, "opencode");
-    } catch (error62) {
-      if (overflow) throw new OpencodeAcpError("OPENCODE_HISTORY_TOO_LARGE", "OpenCode history exceeds the transfer limit.");
-      throw error62;
-    } finally {
-      unsubscribe();
+      if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "The OpenCode domain is closed.");
+      this.historyBusy = true;
+      const client = new _OpencodeAcpClient(this.binary, this.logger, this.spawnAcp, { ...this.options, historyReader: true });
+      let stopping;
+      const stop = () => stopping ??= client.close();
+      this.historyStop = stop;
+      const updates = [];
+      let bytes = 0;
+      let count = 0;
+      let overflow = false;
+      const unsubscribe = client.onInbound((message) => {
+        if (message.kind === "request") {
+          void client.respondError(message.id, -32601, "History reader does not support requests.").catch(() => void 0);
+          return;
+        }
+        if (message.method !== "session/update" || message.params?.sessionId !== sessionId || overflow) return;
+        count++;
+        bytes += Buffer7.byteLength(JSON.stringify(message));
+        if (bytes > (this.options.historyMaxBytes ?? ACP_HISTORY_MAX_RAW_BYTES) || count > (this.options.historyMaxUpdates ?? ACP_HISTORY_MAX_RAW_UPDATES)) {
+          overflow = true;
+          void stop().catch(() => void 0);
+        } else updates.push(message);
+      });
       try {
-        await stop();
+        await client.start();
+        if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "OpenCode ACP was closed.");
+        await client.call("session/load", { sessionId, cwd: cwd2, mcpServers: [] }, ACP_HISTORY_LOAD_TIMEOUT_MS);
+        if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "OpenCode ACP was closed.");
+        if (overflow) throw new OpencodeAcpError("OPENCODE_HISTORY_TOO_LARGE", "OpenCode history exceeds the transfer limit.");
+        return acpHistoryEvents(updates, sessionId, "opencode");
+      } catch (error62) {
+        if (overflow) throw new OpencodeAcpError("OPENCODE_HISTORY_TOO_LARGE", "OpenCode history exceeds the transfer limit.");
+        throw error62;
       } finally {
-        this.historyStop = void 0;
-        this.historyBusy = false;
+        unsubscribe();
+        try {
+          await stop();
+        } finally {
+          this.historyStop = void 0;
+          this.historyBusy = false;
+        }
       }
+    } finally {
+      release();
     }
   }
   models = /* @__PURE__ */ new Map();

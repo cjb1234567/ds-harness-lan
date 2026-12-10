@@ -79,7 +79,7 @@ describe('OpencodeAcpClient', () => {
           }
         }
       })
-      const client = new OpencodeAcpClient('opencode', logger(), () => fake.child)
+      const client = new OpencodeAcpClient('opencode', logger(), () => fake.child, { historyMaxBytes: 1024 })
       const pending = client.history('saved', '/tmp').then(result => ({ result, error: undefined }), error => ({ result: undefined, error }))
       try {
         if (scenario.startsWith('close')) {

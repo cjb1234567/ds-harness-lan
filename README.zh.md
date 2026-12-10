@@ -22,9 +22,9 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typer
 
 旧插件名称不作为别名保留：请通过原 profile 的插件管理移除旧安装，再显式安装和配置 `dsh-desktop-remote`；不自动迁移旧设置。历史更新记录保留当时的名称与版本。
 
-## 测试版渠道
+## 发布渠道
 
-`0.2.0-beta.2` 加固 LAN 通道：共享 token 在 Noise 握手内证明，连接 URL 可携带 Host 身份指纹，导入的 URL 可作为首次配对锚点。仍发布在 npm 的 **`beta`** dist-tag 上；**`latest`** 仍为 `0.1.1`，因此直接安装 `dsh-desktop-remote` 不会拿到这个测试版。请显式安装 `dsh-desktop-remote@beta`，或使用 GitHub tag `v0.2.0-beta.2`，并保持两端版本一致。
+`0.2.0` 是当前 **`latest`** 正式版，新增 CodeX 与 ACP Agent 工作区。两端安装不带版本号的包名（或 GitHub tag `v0.2.0`），并保持版本一致。npm 的 **`beta`** tag 用于测试预发布版本。
 
 ## 核心能力
 
