@@ -10,7 +10,7 @@
 - 入口在挂起或本地控制通道短暂不可用时保持挂载并显示为禁用按钮，悬停可见原因；不会再在首次状态请求返回后消失。
 - 只有真正运行的 `ds-harness-remote`（服务或活跃 Loader entry）才算占用 Gateway；仅配置、已禁用或已崩溃的条目不再阻止本插件启动。
 - 同一页面加载多份本插件时，入口归属改为模块标识令牌，旧实例的清理不会释放当前实例仍持有的入口。
-- 局域网连接不再在 HTTP discovery 或 WebSocket upgrade 中携带共享 token，只暴露公开 Host 元数据；token 改为 Noise IK 第一条握手消息内的加密证明，Host 在固定 Client 身份与开放业务之前校验。同一局域网的被动监听者无法获得 token，证明也不能跨连接重放。首次 Host 公钥仍来自未认证 discovery（TOFU），首次配对前应带外核对指纹。
+- 局域网连接不再在 HTTP discovery 或 WebSocket upgrade 中携带共享 token，只暴露公开 Host 元数据；token 改为 Noise IK 第一条握手消息内的加密证明，Host 在固定 Client 身份与开放业务之前校验。证明绑定 prologue 与 Noise 实际证明的 Client 静态公钥，不能跨连接或跨会话移植。同一局域网的被动监听者无法获得 token。首次 Host 公钥仍来自未认证 discovery（TOFU），首次配对前应带外核对指纹。
 - 已知限制：两个 Remote 插件不能同时接管同一个 Harness Gateway，因此同一时间只使用其中一个。
 
 ### English

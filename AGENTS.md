@@ -16,7 +16,7 @@
 
 - `SecureHandshakeTransport` 增加可选 `handshakePayload()`，仅 LAN transport 实现；relay 路径不带 payload，行为不变。
 - 破坏性 wire 变更，不提供旧版兼容：旧 Client 的 step 1 没有 proof 会被 `AUTH_INVALID` 拒绝，旧 Host 会 401 upgrade。两端须同版本。
-- 语义边界：discovery 成为公开元数据端点；首次 Host 公钥仍来自未认证 discovery（TOFU），主动首次中间人可替换该响应。带外指纹锚定（连接 URL/二维码携带 Host 公钥或指纹）尚未实现，不能宣称首次配对已抵御主动 MITM。
+- 语义边界：discovery 成为公开元数据端点；首次 Host 公钥仍来自未认证 discovery（TOFU），主动首次中间人可替换该响应冒充 Host。证明 HMAC 必须同时绑定 prologue 与 Noise 实际证明的 Client 静态公钥：只绑 prologue 不够，connectionId 由 Host 侧选择，假 Host 可转发真实 Host 的 connectionId 让客户端计算证明、再移植到自己的 Host 会话；绑定静态公钥后 Host 用实际证明的 key 重算，中间人无法冒用被害客户端私钥。残留风险是 Host 冒充（客户端 pin 到假 Host、数据发往伪造环境）、DoS 与弱 token 的离线字典猜测，带外指纹锚定（连接 URL/二维码携带 Host 公钥或指纹）尚未实现，不能宣称首次配对已抵御主动 MITM。
 - 已同步 `docs/protocol.md`、`end-to-end-encryption.md`、`network.md`、`compatibility*.md`、`installation*.md`、`plugin-integration.md`、`PRIVACY.md`、`server.md`、`docs/README.md`、README 三个语言入口、`packages/plugin/README.md`、`docs/design/*` 与 CHANGELOG Unreleased；历史 CHANGELOG 未改写。
 - 验证：`@dsh-remote/webrtc` 与 `dsh-desktop-remote` check、`packages/plugin` build、LAN transport/client/runtime 16 tests、plugin-lifecycle 12 tests 通过；未做真实双机/跨设备 E2E。本机 workspace 从 `dsh-remote-ui` 重命名后，22 个 `node_modules/@dsh-remote/*` junction 仍指向旧路径导致构建失败，已重指向当前目录（仅 node_modules，未改源码或用户配置）。
 

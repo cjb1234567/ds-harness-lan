@@ -49,9 +49,16 @@
 
 LAN listener 是 **HTTP/WS，不是 HTTPS/WSS**。`GET /lan/v1/host` 和 `/lan/v1/connect` 的 WebSocket Upgrade 都不要求、也不校验 `Authorization: Bearer`；HTTP 层只暴露未认证的 Host 公开元数据（`deviceId`、`name`、`platform`、`identityPublicKey` 与版本），不携带共享 token 或其他凭据。
 
-共享 token 只作为 Noise IK **第一条握手消息的加密 payload** 提交：`DSH-LAN-AUTH\0v=1\0` 加上 `HMAC-SHA256(token, Noise prologue)`。prologue 绑定 connectionId 与双方 deviceId，所以证明不能在另一条连接重放；payload 的 AEAD key 由 `es` DH 与 transcript 派生，只有持有 Host 静态私钥的一方能解开。Host 在固定 Client 身份和接受业务连接之前校验该证明，失败返回 `AUTH_INVALID`。
+共享 token 只作为 Noise IK **第一条握手消息的加密 payload** 提交：`DSH-LAN-AUTH\0v=1\0`、Noise prologue 以及 **Noise 实际证明的 Client 静态公钥** 一起参与 `HMAC-SHA256(token, …)`。prologue 绑定 connectionId 与双方 deviceId；静态公钥绑定则确保证明只属于这条已认证的 Noise 身份。payload 的 AEAD key 由 `es` DH 与 transcript 派生，只有持有 Host 静态私钥的一方能解开。Host 在固定 Client 身份和接受业务连接之前校验，失败返回 `AUTH_INVALID`。
 
-这使局域网被动监听者无法获得 token，也使伪造 Host 的主动中间人无法在不持有 Host 静态私钥时读取 token；已知 Host key 改变会直接握手失败。但首次连接使用的 Host 公钥仍来自未认证 discovery（TOFU），首次配对不能仅凭本机制抵御主动中间人替换 discovery 响应，必须带外核对 Host 指纹后才算完成认证。
+只绑定 prologue 是不够的：connectionId 由 Host 侧选择，伪造 Host 的中间人可以把真实 Host 的 connectionId 转给客户端，再拿到客户端对该 prologue 计算的 HMAC。绑定 Client 静态公钥后这条路被堵住——真实 Host 用 Noise 握手中实际证明的公钥重算 HMAC，中间人无法证明被害客户端的静态私钥；若它用自己的 key 建立 Host 侧会话，HMAC 又不匹配。因此：
+
+- 局域网被动监听者拿不到 token，也拿不到可用证明；
+- 伪造 Host 的主动中间人可以解开发给自己的 message 1，但只能得到绑定该连接与被害客户端静态公钥的 HMAC，不能反推 token，也不能把它移植到自己的 Host 会话；
+- 若中间人只做原始 WS 转发，message 1 加密给中间人自己的 key，真实 Host 无法解密；
+- token 太弱时仍可能被离线字典攻击。
+
+真正的残留问题是首次连接使用的 Host 公钥来自未认证 discovery（TOFU）：中间人可以用自己的 key 冒充 Host，让客户端 pin 到伪造身份并在后续连接中继续信任它，从而把用户数据引向伪造环境；阻断握手则形成 DoS。首次配对不能仅凭本机制抵御这种 Host 冒充，必须带外核对 Host 指纹后才算完成认证。
 
 因此仍应在可信网络中使用，不要将 listener 暴露到公网。共享 token 的持有者具有配对资格；首次信任不是带外人工核验，不能用“启用了 Noise”代替该步骤。
 

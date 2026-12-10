@@ -208,16 +208,21 @@ describe('direct LAN authenticated socket carrier', () => {
     // Discovery is public metadata: no bearer token is ever attached.
     expect(fetchMock.mock.calls.at(-1)?.[1]).not.toHaveProperty('headers')
   })
-  it('binds the Noise-carried token proof to one connection and the configured token', () => {
+  it('binds the Noise-carried token proof to the connection, token, and proven client key', () => {
     const token = 'lan-shared-token-1234'
-    const proof = lanAuthProof(token, 'conn-1', 'host', 'client')
+    const clientKey = generateKeyPair().publicKey
+    const attackerKey = generateKeyPair().publicKey
+    const proof = lanAuthProof(token, 'conn-1', 'host', 'client', clientKey)
     expect(proof.byteLength).toBe(32)
-    expect(verifyLanAuthProof(proof, token, 'conn-1', 'host', 'client')).toBe(true)
+    expect(verifyLanAuthProof(proof, token, 'conn-1', 'host', 'client', clientKey)).toBe(true)
     // A captured proof cannot be replayed on another connection or device pair.
-    expect(verifyLanAuthProof(proof, token, 'conn-2', 'host', 'client')).toBe(false)
-    expect(verifyLanAuthProof(proof, token, 'conn-1', 'host', 'other-client')).toBe(false)
-    expect(verifyLanAuthProof(proof, 'other-token-1234567890', 'conn-1', 'host', 'client')).toBe(false)
-    expect(verifyLanAuthProof(new Uint8Array(31), token, 'conn-1', 'host', 'client')).toBe(false)
+    expect(verifyLanAuthProof(proof, token, 'conn-2', 'host', 'client', clientKey)).toBe(false)
+    expect(verifyLanAuthProof(proof, token, 'conn-1', 'host', 'other-client', clientKey)).toBe(false)
+    // A fake Host cannot plant the victim's proof on a session it proved with
+    // its own static key, even if it relays the real connectionId.
+    expect(verifyLanAuthProof(proof, token, 'conn-1', 'host', 'client', attackerKey)).toBe(false)
+    expect(verifyLanAuthProof(proof, 'other-token-1234567890', 'conn-1', 'host', 'client', clientKey)).toBe(false)
+    expect(verifyLanAuthProof(new Uint8Array(31), token, 'conn-1', 'host', 'client', clientKey)).toBe(false)
     expect(Buffer.from(proof).toString('utf8')).not.toContain(token)
   })
   it('bounds pending connections and expires unauthenticated Noise sessions', async () => {

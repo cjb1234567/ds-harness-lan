@@ -18,7 +18,9 @@ LAN 使用**共享 token 加固定的 Noise identity**授权，不依赖账号 m
 4. Client 核对 Host 静态公钥，在 Noise 身份证明和加密 capability 探测成功后固定新 Host key；Host 在 Noise 身份证明与 token 证明成功后固定新 Client key。
 5. 已知设备的 key 改变时拒绝，不以设备名或在线状态替代信任。
 
-共享 token 不进入 HTTP header 或 WebSocket upgrade，同一局域网的被动监听者看不到它；证明绑定 connectionId 与双方 deviceId，不能在其他连接重放。但**首次连接的 Host 公钥仍来自未认证 discovery（TOFU）**：主动中间人若在首次配对时替换该响应，仍可能骗取 token（随后会因 Host 身份 pin 不一致被发现）。因此不能宣称不可信网络上的首次配对能抵御主动中间人；需要带外核对 Host 指纹后才算完成认证。
+共享 token 不进入 HTTP header 或 WebSocket upgrade，同一局域网的被动监听者看不到它。证明的 HMAC 消息同时绑定 prologue（connectionId 与双方 deviceId）和 **Noise 握手中实际证明的 Client 静态公钥**。这一点是必要的：connectionId 由 Host 侧选择，伪造 Host 的中间人可以把真实 Host 的 connectionId 转给客户端，若证明只绑定 prologue，它就能把客户端算出的 HMAC 移植到自己的 Host 会话。绑定静态公钥后，真实 Host 用 Noise 实际证明的公钥重算 HMAC，中间人无法证明被害客户端的私钥，用自己的 key 又会得到不同 HMAC。若它只转发原始 WS，message 1 加密给中间人自己的 key，真实 Host 也无法解密。因此中间人既不能反推 token，也不能借用客户端身份，token 太弱时仍可能被离线字典攻击。
+
+真正的残留风险是 **Host 冒充**：首次连接的 Host 公钥来自未认证 discovery（TOFU），中间人可以用自己的 key 冒充 Host，让客户端 pin 到伪造身份，并在后续连接中继续把数据发给它；阻断握手则形成 DoS。因此仍不能宣称不可信网络上的首次配对能抵御主动中间人；需要带外核对 Host 指纹，并保持高熵的随机 token。
 
 请在可信网络使用，通过可信渠道交换 token，限制 listener 防火墙范围，不将端口暴露公网。连接 URL 包含 token，即使 token 位于 fragment，整个链接仍应作为秘密处理。
 

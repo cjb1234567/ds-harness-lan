@@ -174,11 +174,15 @@ export class LanHostListener {
           socket.send(JSON.stringify({ type: 'hello.ack', connectionId: session.connectionId, deviceId: identity.deviceId, targetDeviceId: frame.deviceId }))
         } else if (frame.type === 'handshake' && session.noise && !session.channel && frame.step === 1 && typeof frame.data === 'string') {
           // Noise IK message 1 proves the client static key and carries the
-          // shared-token proof as an encrypted payload. The token is checked
-          // before the Host pins anything or opens business routing.
+          // shared-token proof as an encrypted payload. The proof binds that
+          // proven static key, so a fake Host cannot relay a client's proof
+          // onto a different session; the Host checks it before pinning or
+          // opening business routing.
           const proof = session.noise.readHandshake(fromBase64Url(frame.data))
           if (!verifyLanAuthProof(proof, this.config.accessToken, session.connectionId,
-            this.identities.current().deviceId, session.peerDeviceId!)) throw new Error('AUTH_INVALID')
+            this.identities.current().deviceId, session.peerDeviceId!, session.peerIdentityKey!)) {
+            throw new Error('AUTH_INVALID')
+          }
           const reply = session.noise.writeHandshake()
           if (!session.noise.complete) throw new Error('SECURE_CHANNEL_FAILED')
           // Serialize the post-proof check + durable pin: two concurrent valid

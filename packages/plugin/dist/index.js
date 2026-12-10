@@ -85936,13 +85936,13 @@ var lanHostFactsSchema = external_exports.object({
 var LAN_MAX_FRAME_BYTES = 1024 * 1024;
 var LAN_AUTH_LABEL = "DSH-LAN-AUTH\0v=1\0";
 var LAN_AUTH_PROOF_BYTES = 32;
-function lanAuthProof(accessToken, connectionId, hostDeviceId, clientDeviceId) {
+function lanAuthProof(accessToken, connectionId, hostDeviceId, clientDeviceId, clientIdentityKey) {
   const prologue = createNoisePrologue(connectionId, hostDeviceId, clientDeviceId);
-  return new Uint8Array(createHmac("sha256", accessToken).update(LAN_AUTH_LABEL).update(prologue).digest());
+  return new Uint8Array(createHmac("sha256", accessToken).update(LAN_AUTH_LABEL).update(prologue).update(fromBase64Url2(clientIdentityKey)).digest());
 }
-function verifyLanAuthProof(proof, accessToken, connectionId, hostDeviceId, clientDeviceId) {
+function verifyLanAuthProof(proof, accessToken, connectionId, hostDeviceId, clientDeviceId, clientIdentityKey) {
   if (proof.byteLength !== LAN_AUTH_PROOF_BYTES || accessToken.length === 0) return false;
-  const expected = lanAuthProof(accessToken, connectionId, hostDeviceId, clientDeviceId);
+  const expected = lanAuthProof(accessToken, connectionId, hostDeviceId, clientDeviceId, clientIdentityKey);
   return timingSafeEqual(Buffer.from(proof), Buffer.from(expected));
 }
 function lanUrl(host, port, path, ws = false) {
@@ -86080,7 +86080,13 @@ var LanTransport = class {
   handshakePayload() {
     const token = this.options.accessToken;
     if (!this.connectionId || !this.connected || !token) throw lanError("AUTH_INVALID");
-    return lanAuthProof(token, this.connectionId, this.options.targetDeviceId, this.options.localDeviceId);
+    return lanAuthProof(
+      token,
+      this.connectionId,
+      this.options.targetDeviceId,
+      this.options.localDeviceId,
+      this.options.identityPublicKey
+    );
   }
   async connectionDetails() {
     return { preferredTransports: ["lan"], negotiatedCapabilities: ["transport.lan"], webRtcEnabled: false };
@@ -103087,8 +103093,11 @@ var LanHostListener = class {
             this.config.accessToken,
             session2.connectionId,
             this.identities.current().deviceId,
-            session2.peerDeviceId
-          )) throw new Error("AUTH_INVALID");
+            session2.peerDeviceId,
+            session2.peerIdentityKey
+          )) {
+            throw new Error("AUTH_INVALID");
+          }
           const reply = session2.noise.writeHandshake();
           if (!session2.noise.complete) throw new Error("SECURE_CHANNEL_FAILED");
           const pin = this.pinQueue.then(async () => {

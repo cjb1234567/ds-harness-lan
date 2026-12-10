@@ -36,12 +36,29 @@ export const LAN_AUTH_PROOF_BYTES = 32
 /**
  * The shared token no longer travels in an HTTP header. It is proved inside the
  * first Noise message, which is encrypted to the Host static key the client
- * verified. Binding the proof to the exact prologue (connectionId and both
- * device ids) also stops it from being replayed on another connection.
+ * verified.
+ *
+ * The proof binds the prologue (connectionId and both device ids) *and the
+ * client's static public key proven by Noise*. The prologue alone is not enough:
+ * a Host-side peer chooses the connectionId it hands to the client, so a fake
+ * Host could relay the real Host's connectionId to the client and try to plant
+ * the resulting proof on its own session. The static-key binding defeats that,
+ * because the real Host recomputes the proof with the key actually proven in
+ * Noise, and an attacker cannot prove possession of the victim's static key.
  */
-export function lanAuthProof(accessToken: string, connectionId: string, hostDeviceId: string, clientDeviceId: string): Uint8Array {
+export function lanAuthProof(
+  accessToken: string,
+  connectionId: string,
+  hostDeviceId: string,
+  clientDeviceId: string,
+  clientIdentityKey: string,
+): Uint8Array {
   const prologue = createNoisePrologue(connectionId, hostDeviceId, clientDeviceId)
-  return new Uint8Array(createHmac('sha256', accessToken).update(LAN_AUTH_LABEL).update(prologue).digest())
+  return new Uint8Array(createHmac('sha256', accessToken)
+    .update(LAN_AUTH_LABEL)
+    .update(prologue)
+    .update(fromBase64Url(clientIdentityKey))
+    .digest())
 }
 
 export function verifyLanAuthProof(
@@ -50,9 +67,10 @@ export function verifyLanAuthProof(
   connectionId: string,
   hostDeviceId: string,
   clientDeviceId: string,
+  clientIdentityKey: string,
 ): boolean {
   if (proof.byteLength !== LAN_AUTH_PROOF_BYTES || accessToken.length === 0) return false
-  const expected = lanAuthProof(accessToken, connectionId, hostDeviceId, clientDeviceId)
+  const expected = lanAuthProof(accessToken, connectionId, hostDeviceId, clientDeviceId, clientIdentityKey)
   return timingSafeEqual(Buffer.from(proof), Buffer.from(expected))
 }
 
@@ -182,7 +200,8 @@ export class LanTransport implements SecureHandshakeTransport {
   handshakePayload(): Uint8Array {
     const token = this.options.accessToken
     if (!this.connectionId || !this.connected || !token) throw lanError('AUTH_INVALID')
-    return lanAuthProof(token, this.connectionId, this.options.targetDeviceId, this.options.localDeviceId)
+    return lanAuthProof(token, this.connectionId, this.options.targetDeviceId, this.options.localDeviceId,
+      this.options.identityPublicKey)
   }
   async connectionDetails(): Promise<{ preferredTransports: ['lan']; negotiatedCapabilities: ['transport.lan']; webRtcEnabled: false }> {
     return { preferredTransports: ['lan'], negotiatedCapabilities: ['transport.lan'], webRtcEnabled: false }
