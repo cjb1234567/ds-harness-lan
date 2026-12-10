@@ -747,6 +747,7 @@
           React.createElement("div", null, React.createElement("dt", null, "\u8C03\u7528\u5185\u5BB9"), React.createElement("dd", { className: "isMono" }, hostReference.invocation))
         )
       );
+      if (status?.controlUnavailable === !0) return null;
       if (status?.mode !== "remote") return renderHostReference();
       let exit = async () => {
         setBusy(!0);
@@ -1792,9 +1793,18 @@
       }, [devicesOpen]), React.useEffect(() => {
         (status?.host?.connectedClients?.length ?? 0) === 0 && setDevicesOpen(!1);
       }, [status?.host?.connectedClients?.length]), React.useEffect(() => {
-        props.control("status").then(setStatus).catch(() => {
+        let disposed = !1, receivedStatus = !1, unsubscribe = props.statusFeed.subscribe((next) => {
+          receivedStatus = !0, setStatus(next);
         });
-      }, []), React.useEffect(() => {
+        return props.control("status").then((next) => {
+          !disposed && !receivedStatus && setStatus(next);
+        }).catch(() => {
+        }), () => {
+          disposed = !0, unsubscribe();
+        };
+      }, [props.control, props.statusFeed]), React.useEffect(() => {
+        status?.controlUnavailable === !0 && (setOpen(!1), setDevicesOpen(!1), progressRun.current += 1);
+      }, [status?.controlUnavailable]), React.useEffect(() => {
         let remoteActive = status?.mode === "remote";
         return document.documentElement.classList.toggle("dshDesktopRemoteTargetActive", remoteActive), () => {
           remoteActive && document.documentElement.classList.remove("dshDesktopRemoteTargetActive");
@@ -1885,10 +1895,7 @@
       };
       React.useEffect(() => props.subscribeOpen(() => {
         show();
-      }), [props.subscribeOpen, show]), React.useEffect(() => {
-        if (!(!open || selectedHost !== void 0))
-          return props.statusFeed.subscribe(setStatus);
-      }, [open, selectedHost]);
+      }), [props.subscribeOpen, show]);
       let chooseAnotherHost = () => {
         setSelectedHost(void 0), setWorkspaces([]), setShowAllWorkspaces(!1), setDirectory(void 0), setPath(""), setAddingWorkspace(!1), setError(void 0);
       }, openLocalWorkspaces = async () => {
@@ -1963,7 +1970,7 @@
           )
         ) : null
       ) : null;
-      return React.createElement(
+      return status?.controlUnavailable === !0 ? null : React.createElement(
         React.Fragment,
         null,
         React.createElement(
@@ -2356,6 +2363,25 @@
     return typeof value == "object" && value !== null && !Array.isArray(value);
   }
 
+  // src/client/lifecycle.ts
+  function installClientPluginRouteFetch(target, baseUrl, sessions) {
+    let previous = target.fetch, original = (input, init) => previous.call(target, input, init), controller = new AbortController(), routeUrl = new URL("api/bot", baseUrl), active = !0, routeFetch = createPluginRouteFetch(original, baseUrl, {
+      beforeResponse: createPluginRouteCatalogGuard(async () => sessions)
+    }), fetch = (input, init) => {
+      if (!active) return original(input, init);
+      let requestUrl = new URL(input instanceof Request ? input.url : String(input), baseUrl);
+      if ((init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase() !== "POST" || requestUrl.href !== routeUrl.href) return original(input, init);
+      let signal = init?.signal !== void 0 ? init.signal : input instanceof Request ? input.signal : void 0;
+      return routeFetch(input, {
+        ...init,
+        signal: signal == null ? controller.signal : AbortSignal.any([signal, controller.signal])
+      });
+    };
+    return target.fetch = fetch, () => {
+      active && (active = !1, controller.abort(new DOMException("The Remote client was disabled.", "AbortError")), target.fetch === fetch && (target.fetch = previous));
+    };
+  }
+
   // src/remote-file-content-provider.ts
   function shouldUseRemoteFileViewer(status) {
     return status.mode === "remote" && status.remoteFeatures?.fileViewer === !0;
@@ -2495,12 +2521,7 @@
     constructor(message) {
       super(message), this.name = "ControlRouteUnavailableError";
     }
-  }, originalPluginFetch = window.fetch, readyPluginSessions, pluginSessions = new Promise((resolve) => {
-    readyPluginSessions = resolve;
-  }), pluginRouteFetch = typeof originalPluginFetch == "function" && typeof document < "u" ? createPluginRouteFetch(originalPluginFetch.bind(window), document.baseURI, {
-    beforeResponse: createPluginRouteCatalogGuard(() => pluginSessions)
-  }) : void 0;
-  pluginRouteFetch !== void 0 && (window.fetch = pluginRouteFetch);
+  };
   function controlRouteUnavailableStatus() {
     return {
       mode: "local",
@@ -2528,11 +2549,9 @@
       ];
       function apply(ctx) {
         if (window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__) return;
-        window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = !0, readyPluginSessions(ctx.sessions), ctx.effect(() => () => {
+        window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = !0, ctx.effect(() => () => {
           window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = !1;
-        }, "dsh-desktop-remote: client singleton"), ctx.effect(() => () => {
-          pluginRouteFetch !== void 0 && window.fetch === pluginRouteFetch && (window.fetch = originalPluginFetch);
-        }, "dsh-desktop-remote: plugin route fetch");
+        }, "dsh-desktop-remote: client singleton"), typeof window.fetch == "function" && typeof document < "u" && ctx.effect(() => installClientPluginRouteFetch(window, document.baseURI, ctx.sessions), "dsh-desktop-remote: plugin route fetch");
         let t = ctx.locale.bind(localeNamespace), remoteOpenListeners = /* @__PURE__ */ new Set(), openRemote = () => {
           for (let listener of remoteOpenListeners) listener();
         }, subscribeOpen = (listener) => (remoteOpenListeners.add(listener), () => {

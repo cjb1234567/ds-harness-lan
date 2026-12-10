@@ -19,7 +19,7 @@ import type {
 } from './client/types.js'
 import { createRemoteWorkspaceAction } from './client/workspaces.js'
 import { CONTROL_RPC_PREFIX, STATUS_STREAM_PATH } from './control-route.js'
-import { createPluginRouteCatalogGuard, createPluginRouteFetch } from './plugin-route-client.js'
+import { installClientPluginRouteFetch } from './client/lifecycle.js'
 import {
   createRemoteFileContentProvider,
   REMOTE_FILE_SAVE_AS_MAX_BYTES,
@@ -53,18 +53,6 @@ class ControlRouteUnavailableError extends Error {
     this.name = 'ControlRouteUnavailableError'
   }
 }
-
-// Install before ModuleLoader activation and React rendering: other plugins may
-// fetch their roster as soon as their own apply() runs.
-const originalPluginFetch = window.fetch
-let readyPluginSessions: (sessions: SessionsClientServiceLike) => void
-const pluginSessions = new Promise<SessionsClientServiceLike>(resolve => { readyPluginSessions = resolve })
-const pluginRouteFetch = typeof originalPluginFetch === 'function' && typeof document !== 'undefined'
-  ? createPluginRouteFetch(originalPluginFetch.bind(window), document.baseURI, {
-    beforeResponse: createPluginRouteCatalogGuard(() => pluginSessions),
-  })
-  : undefined
-if (pluginRouteFetch !== undefined) window.fetch = pluginRouteFetch
 
 function controlRouteUnavailableStatus(): RemoteStatus {
   return {
@@ -117,11 +105,13 @@ window.__ModuleLoader__.load({
     }): void {
       if (window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__) return
       window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = true
-      readyPluginSessions(ctx.sessions)
       ctx.effect(() => () => { window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = false }, 'dsh-desktop-remote: client singleton')
-      ctx.effect(() => () => {
-        if (pluginRouteFetch !== undefined && window.fetch === pluginRouteFetch) window.fetch = originalPluginFetch
-      }, 'dsh-desktop-remote: plugin route fetch')
+      // The factory must not patch browser globals. Own this wrapper under the
+      // same activation as the slots so disable/re-enable cannot leave a stale
+      // Remote authority in another plugin's fetch chain.
+      if (typeof window.fetch === 'function' && typeof document !== 'undefined') {
+        ctx.effect(() => installClientPluginRouteFetch(window, document.baseURI, ctx.sessions), 'dsh-desktop-remote: plugin route fetch')
+      }
 
       const t = ctx.locale.bind(localeNamespace)
       const remoteOpenListeners = new Set<() => void>()

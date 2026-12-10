@@ -367,6 +367,61 @@ describe('TypertGatewaySwitch', () => {
     expect(remote.open).toHaveBeenCalledWith('$events', { args: {} }, muxSignal)
   })
 
+  it('preserves RC.1 Peer, cancellation and flow-control through wrapped carriers and out-of-order disposal', async () => {
+    await runScenarios(['native', 'rest-wrapper', 'second-switch', 'legacy-wrapper-after'].map(shape => ({ name: shape, run: async () => {
+      const calls: unknown[][] = []
+      async function nativeOpen(endpoint: string, payload: unknown, uplink: AsyncIterable<unknown>, peer: { signal: AbortSignal }, signal: AbortSignal, control: AbortController, window?: unknown): Promise<AsyncIterable<unknown>> {
+        // The official gateway reads both Peer and controller lifetimes.
+        expect(peer.signal.aborted).toBe(false)
+        expect(control.signal.aborted).toBe(false)
+        calls.push([endpoint, payload, uplink, peer, signal, control, window])
+        return (async function* () { yield 'history' })()
+      }
+      const publicOpen = async (_endpoint: string, _payload: unknown, _uplink: AsyncIterable<unknown>, _peer: unknown, _signal: AbortSignal) => (async function* () {})()
+      const restOpen = (...args: Parameters<typeof nativeOpen>) => nativeOpen(...args)
+      const gateway = {
+        invoke: vi.fn(async () => 'local'),
+        openWireStream: shape === 'rest-wrapper' ? restOpen : nativeOpen,
+        wireStream: { open: publicOpen, failure: () => ({ code: 'internal', message: 'failed', details: {} }) },
+      }
+      const first = new TypertGatewaySwitch(gateway)
+      first.install()
+      expect(gateway.openWireStream.length).toBeGreaterThanOrEqual(6)
+      const second = shape === 'second-switch' ? new TypertGatewaySwitch(gateway) : undefined
+      second?.install()
+      if (shape === 'legacy-wrapper-after') {
+        // Match the installed upstream 0.6.9 wrapper's arity-based local path.
+        const captured = gateway.openWireStream
+        const rc1 = captured.length >= 5
+        gateway.openWireStream = (...args: Parameters<typeof nativeOpen>) => rc1
+          ? Reflect.apply(captured, gateway, args) as Promise<AsyncIterable<unknown>>
+          : Reflect.apply(captured, gateway, args.slice(0, 3)) as Promise<AsyncIterable<unknown>>
+      }
+      const payload = { args: {} }, peer = { signal: new AbortController().signal }
+      const signal = new AbortController().signal, control = new AbortController()
+      const uplink = (async function* () {})(), window = { maxBufferedBytes: 1024 }
+      const args = ['session/follow', payload, uplink, peer, signal, control, window] as const
+      try {
+        await expect(values(await gateway.openWireStream(...args))).resolves.toEqual(['history'])
+        expect(calls.at(-1)).toEqual(args)
+        // An owner disposed underneath a newer wrapper must not remove it.
+        const latest = gateway.openWireStream
+        first.restore()
+        if (second !== undefined || shape === 'legacy-wrapper-after') expect(gateway.openWireStream).toBe(latest)
+        await expect(values(await gateway.openWireStream(...args))).resolves.toEqual(['history'])
+        expect(calls.at(-1)).toEqual(args)
+        second?.restore()
+        await expect(values(await gateway.openWireStream(...args))).resolves.toEqual(['history'])
+        expect(calls.at(-1)).toEqual(args)
+        // Host bridge calls still place signal and generated controller correctly.
+        const local = new TypertGatewaySwitch(gateway).local(peer)
+        await expect(values(await local.open('session/follow', payload, signal))).resolves.toEqual(['history'])
+        expect(calls.at(-1)?.[3]).toBe(peer)
+        expect(calls.at(-1)?.[4]).toBe(signal)
+      } finally { second?.restore(); first.restore() }
+    } })))
+  })
+
   it('keeps the legacy three-argument carrier contract for older Hosts', async () => {
     const legacy = vi.fn(async (_endpoint: string, _payload: unknown, _signal: AbortSignal) => (
       async function* () { yield 'legacy-open' }

@@ -2,6 +2,22 @@
 
 > **Current scope / 当前范围（2026-12-08）：本 LAN 插件仅接入原生 Harness；外部 Agent 接入均已移除。以下历史记录原样保留供追溯，不构成当前功能、配置、兼容或实现要求。Native Harness only; historical external-backend entries are not current support claims.**
 
+## 0.1.1 — 2026-12-10
+
+### 中文
+
+- 修复嵌套 Remote Gateway 包装丢失历史流参数可能导致的 `signal` 历史加载错误。
+- 加强与上游 Remote 的接管互斥，避免同时启用时争用 Gateway；停用不覆盖后装插件的处理器。
+- 本地控制接口失效后隐藏本插件入口并关闭弹窗，清理客户端请求包装及在途请求。
+- 安装指南默认使用不带版本号的 npm 包名，GitHub 作为可选来源。
+
+### English
+
+- Fix nested Remote Gateway wrappers dropping stream arguments and causing history loading failures involving `signal`.
+- Strengthen ownership checks against upstream Remote and preserve newer Gateway handlers during disposal.
+- Hide this plugin's entry and close its picker when local control becomes unavailable; retire client fetch wrappers and cancel in-flight intercepted requests.
+- Default installation guides to the unversioned npm package, with GitHub as an alternative.
+
 ## 0.1.0 — 2026-12-09
 
 ### 中文

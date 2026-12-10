@@ -14,11 +14,11 @@ DSH Desktop Remote（`dsh-desktop-remote`）は、信頼できる LAN と公式 
 
 アカウントへのログインが不要でも、**無認証アクセスではありません**。共有 token の検証、Noise IK による ID 検証・業務通信の暗号化、Host 本来の権限を維持します。初回 HTTP 通信の注意点は[セキュリティ](<#セキュリティ>)を参照してください。
 
-リポジトリ：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · インストール元：`github:cjb1234567/dsh-desktop-remote`
+リポジトリ：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · npm パッケージ：[`dsh-desktop-remote`](<https://www.npmjs.com/package/dsh-desktop-remote>)
 
 ## プロジェクト名とバージョン
 
-製品名は **DSH Desktop Remote**、リポジトリ名・プラグイン ID・npm パッケージ名はすべて **`dsh-desktop-remote`** です。公開済みの Beta は **`0.1.0`** です。[GitHub prerelease `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) と [npm `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>) を利用でき、npm の `beta` チャネルにも登録されています。
+製品名は **DSH Desktop Remote**、リポジトリ名・プラグイン ID・npm パッケージ名はすべて **`dsh-desktop-remote`** です。[npm パッケージ](<https://www.npmjs.com/package/dsh-desktop-remote>)をバージョンやチャネルの接尾辞なしでインストールすると、npm の `latest` リリースを利用できます。
 
 旧プラグイン名はエイリアスとして提供しません。元の profile のプラグイン管理から旧版を削除し、`dsh-desktop-remote` を明示的にインストール・設定してください。旧設定の自動移行は行いません。過去の更新履歴には当時の名前とバージョンを保持します。
 
@@ -36,25 +36,23 @@ DSH Desktop Remote（`dsh-desktop-remote`）は、信頼できる LAN と公式 
 
 ## インストール
 
-**両方の PC** に対応する DeepSeek Harness がインストールされている必要があります。同じプラグインのリビジョンを両方にインストールしてください。
+**両方の PC** に対応する DeepSeek Harness が必要です。通常は npm からインストールします。
 
-1. **プラグイン管理 → GitHub からインストール**を開きます。
-2. **`github:cjb1234567/dsh-desktop-remote`** を入力します（リポジトリ欄には **`cjb1234567/dsh-desktop-remote`**）。
-3. v0.1.0 Beta は、tag **`v0.1.0`** を選択してインストールし、Harness を再起動してください。両方の PC で同じ tag または完全な commit ID を使用します。
+1. **プラグイン管理 → インストール**を開き、選択を求められた場合は npm／パッケージを選びます。
+2. **`dsh-desktop-remote`** を入力します。バージョンやチャネルの接尾辞は付けません。
+3. インストール後に Harness を再起動してください。両方の PC のプラグインを同じバージョンに揃えることを推奨します。
 
 既存の CLI の `web` profile では、次のコマンドを使えます。
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
+dsh plugin --profile web add -w dsh-desktop-remote
 ```
 
-主なインストール元は GitHub です。既存の CLI の `web` profile に v0.1.0 Beta をバージョン指定でインストールすることもできます。
+**GitHub は代替手段です。** プラグイン管理の GitHub インストール欄に `github:cjb1234567/dsh-desktop-remote` を入力します。tag の固定は不要です。CLI の代替コマンド：
 
 ```sh
-dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
-
-両方の PC に同じバージョンをインストールし、Harness を再起動してください。バージョン指定により npm の `latest` tag に依存しません。
 
 Desktop 専用の `desktop` profile には、Desktop 自身のプラグイン管理または公式 launcher を使用してください。DSH Desktop Remote は Harness 内で動作し、単独のアプリではありません。詳細は[インストールガイド](<docs/installation.md>)と [Host の互換性](<docs/compatibility.md>)を参照してください。
 

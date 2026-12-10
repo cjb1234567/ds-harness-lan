@@ -14,11 +14,11 @@ The plugin connects directly to the Host's **IP address and listening port**. It
 
 No account login does **not** mean unauthenticated access: the connection still checks a shared token, performs Noise IK identity verification and encryption, and preserves native Host permissions. First-contact HTTP risks are described under [Security](<#security>).
 
-Repository: [cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · Installation source: `github:cjb1234567/dsh-desktop-remote`
+Repository: [cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · npm package: [`dsh-desktop-remote`](<https://www.npmjs.com/package/dsh-desktop-remote>)
 
 ## Project name and version
 
-The product is **DSH Desktop Remote**; the repository, plugin identifier and npm package all use **`dsh-desktop-remote`**. The published beta is **`0.1.0`**: [GitHub prerelease `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) and [npm `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>), available through the `beta` channel.
+The product is **DSH Desktop Remote**; the repository, plugin identifier and npm package all use **`dsh-desktop-remote`**. Install the [npm package](<https://www.npmjs.com/package/dsh-desktop-remote>) without a version suffix to follow npm's `latest` release.
 
 Earlier plugin names are not aliases: remove any earlier installation through its original profile's plugin manager, then explicitly install and configure `dsh-desktop-remote`. Existing settings are not automatically migrated. Historical changelog entries retain their original names and versions.
 
@@ -36,25 +36,23 @@ This plugin is for **native Harness**. Available UI features depend on the Host'
 
 ## Install
 
-You need an existing, compatible DeepSeek Harness installation on **both computers**. Install the same plugin revision on each:
+You need an existing, compatible DeepSeek Harness installation on **both computers**. npm is the default installation source:
 
-1. Open **Plugin management → Install from GitHub**.
-2. Enter **`github:cjb1234567/dsh-desktop-remote`** (or **`cjb1234567/dsh-desktop-remote`** in a repository field).
-3. For the v0.1.0 Beta, select tag **`v0.1.0`**, install and restart Harness. Use the same tag or full commit ID on both computers.
+1. Open **Plugin management → Install** and choose the npm/package source if prompted.
+2. Enter **`dsh-desktop-remote`**, without a version or channel suffix.
+3. Install and restart Harness. Keep the plugin versions aligned on both computers.
 
 For an existing CLI `web` profile:
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
+dsh plugin --profile web add -w dsh-desktop-remote
 ```
 
-GitHub is the primary installation source. You can alternatively pin the v0.1.0 Beta in an existing CLI `web` profile:
+**GitHub alternative:** enter `github:cjb1234567/dsh-desktop-remote` in the plugin manager's GitHub install source, without pinning a tag. For CLI:
 
 ```sh
-dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
-
-Install the same version on both computers and restart Harness. The exact version avoids depending on the npm `latest` tag.
 
 Use Desktop's own plugin manager or official launcher for its reserved `desktop` profile. DSH Desktop Remote runs inside Harness, not as a standalone application. See [installation](<docs/installation.md>) and [Host compatibility](<docs/compatibility.md>) for details.
 

@@ -14,11 +14,11 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typer
 
 不需要账号登录，**不等于没有连接认证**：共享 token 校验、Noise IK 身份校验与业务加密，以及 Host 原生权限仍然保留。首次 HTTP 交换的风险见[安全说明](<#安全>)。
 
-项目仓库：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · 安装源：`github:cjb1234567/dsh-desktop-remote`
+项目仓库：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · npm 包：[`dsh-desktop-remote`](<https://www.npmjs.com/package/dsh-desktop-remote>)
 
 ## 项目名称与版本
 
-产品名统一为 **DSH Desktop Remote**，仓库名、插件标识与 npm 包名均为 **`dsh-desktop-remote`**。已发布测试版 **`0.1.0`**：[GitHub 预发布版 `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) 与 [npm `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>)，npm 可通过 `beta` 渠道安装。
+产品名统一为 **DSH Desktop Remote**，仓库名、插件标识与 npm 包名均为 **`dsh-desktop-remote`**。默认从 [npm](<https://www.npmjs.com/package/dsh-desktop-remote>) 安装，不附加版本号或渠道后缀，跟随 npm 的 `latest` 发布版本。
 
 旧插件名称不作为别名保留：请通过原 profile 的插件管理移除旧安装，再显式安装和配置 `dsh-desktop-remote`；不自动迁移旧设置。历史更新记录保留当时的名称与版本。
 
@@ -36,25 +36,23 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typer
 
 ## 安装
 
-**两台电脑**均需已有兼容的 DeepSeek Harness。请在两端安装相同插件修订：
+**两台电脑**均需已有兼容的 DeepSeek Harness。默认通过 npm 安装：
 
-1. 打开 **插件管理 → 从 GitHub 安装**。
-2. 输入 **`github:cjb1234567/dsh-desktop-remote`**（仓库字段填写 **`cjb1234567/dsh-desktop-remote`**）。
-3. 安装 v0.1.0 测试版时，选择 tag **`v0.1.0`**，安装并重启 Harness。两端使用相同 tag 或完整 commit ID。
+1. 打开 **插件管理 → 安装**，如果需要选择来源，选择 npm／包名安装。
+2. 输入 **`dsh-desktop-remote`**，不附加版本号或渠道后缀。
+3. 安装并重启 Harness。建议两端保持相同插件版本。
 
 已有 CLI 的 `web` profile 可使用：
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
+dsh plugin --profile web add -w dsh-desktop-remote
 ```
 
-GitHub 是主要安装入口。也可在已有 CLI 的 `web` profile 中精确安装 v0.1.0 测试版：
+**GitHub 备用安装：**在插件管理的 GitHub 安装入口输入 `github:cjb1234567/dsh-desktop-remote`，无需固定 tag。CLI 备用命令：
 
 ```sh
-dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
-
-两端安装相同版本后重启 Harness。精确版本不依赖 npm 的 `latest` 标签。
 
 Desktop 的保留 `desktop` profile 请使用其自带插件管理或官方 launcher。DSH Desktop Remote 在 Harness 内运行，不是独立应用。详细要求见[安装指南](<docs/installation.zh.md>)与 [Host 兼容性](<docs/compatibility.zh.md>)。
 

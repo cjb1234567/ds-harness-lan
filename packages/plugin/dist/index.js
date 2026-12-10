@@ -80598,7 +80598,7 @@ function normalizeServerUrl(value) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = "0.1.0";
+var PLUGIN_VERSION = "0.1.1";
 
 // src/server-api.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
@@ -81352,6 +81352,7 @@ var TypertGatewaySwitch = class {
   remoteSupport = { execute: false, list: false };
   target;
   installed = false;
+  installedMethods;
   constructor(gateway) {
     this.runtime = gateway;
     this.originalInvoke = gateway.invoke;
@@ -81411,16 +81412,23 @@ var TypertGatewaySwitch = class {
     }
     if (this.originalOpen !== void 0) {
       const open5 = this.originalOpen;
-      const rc1 = usesRc1Arity(open5);
+      const rc1 = usesRc1Arity(open5, this.runtime.wireStream?.open);
       this.runtime.openWireStream = (...callArgs) => {
         const endpoint = callArgs[0];
         if (this.remoteTarget === void 0 || isLocalOnlyEndpoint(endpoint)) {
-          return rc1 ? Reflect.apply(open5, this.runtime, callArgs) : open5.call(this.runtime, endpoint, callArgs[1], callArgs[2]);
+          return Reflect.apply(open5, this.runtime, callArgs);
         }
         const signal = rc1 ? callArgs[4] : callArgs[2];
         return this.openRemote(endpoint, callArgs[1], signal ?? new AbortController().signal, rc1 ? callArgs[2] : void 0);
       };
+      Object.defineProperty(this.runtime.openWireStream, "length", { value: rc1 ? Math.max(6, open5.length) : open5.length });
     }
+    this.installedMethods = {
+      invoke: this.runtime.invoke,
+      stream: this.runtime.stream,
+      dispatchRpc: this.runtime.dispatchRpc,
+      openWireStream: this.runtime.openWireStream
+    };
     this.installed = true;
   }
   selectRemote(remote, support = ALL_REMOTE_COMMANDS, target3) {
@@ -81458,10 +81466,11 @@ var TypertGatewaySwitch = class {
   restore() {
     if (!this.installed) return;
     this.selectLocal();
-    this.runtime.invoke = this.originalInvoke;
-    if (this.originalStream !== void 0) this.runtime.stream = this.originalStream;
-    if (this.originalDispatch !== void 0) this.runtime.dispatchRpc = this.originalDispatch;
-    if (this.originalOpen !== void 0) this.runtime.openWireStream = this.originalOpen;
+    if (this.runtime.invoke === this.installedMethods?.invoke) this.runtime.invoke = this.originalInvoke;
+    if (this.originalStream !== void 0 && this.runtime.stream === this.installedMethods?.stream) this.runtime.stream = this.originalStream;
+    if (this.originalDispatch !== void 0 && this.runtime.dispatchRpc === this.installedMethods?.dispatchRpc) this.runtime.dispatchRpc = this.originalDispatch;
+    if (this.originalOpen !== void 0 && this.runtime.openWireStream === this.installedMethods?.openWireStream) this.runtime.openWireStream = this.originalOpen;
+    this.installedMethods = void 0;
     this.installed = false;
   }
   openRemote(endpoint, payload, signal, uplink) {
@@ -81499,8 +81508,8 @@ function workspaceConnectionResult(endpoint, result) {
     ]
   };
 }
-function usesRc1Arity(open5) {
-  return open5.length >= 5;
+function usesRc1Arity(open5, publicOpen) {
+  return open5.length >= 5 || open5.length === 0 && (publicOpen?.length ?? 0) >= 5;
 }
 function endedUplink() {
   return {
@@ -81518,7 +81527,7 @@ function linkControl(signal) {
 function createLocalOpen(gateway, runtime) {
   const open5 = runtime.openWireStream;
   if (open5 !== void 0) {
-    return usesRc1Arity(open5) ? (endpoint, payload, signal, uplink, peer) => open5.call(runtime, endpoint, payload, uplink ?? endedUplink(), peer, signal, linkControl(signal)) : (endpoint, payload, signal) => open5.call(runtime, endpoint, payload, signal);
+    return usesRc1Arity(open5, gateway.wireStream?.open) ? (endpoint, payload, signal, uplink, peer) => open5.call(runtime, endpoint, payload, uplink ?? endedUplink(), peer, signal, linkControl(signal)) : (endpoint, payload, signal) => open5.call(runtime, endpoint, payload, signal);
   }
   const wire = gateway.wireStream;
   if (wire === void 0) return void 0;
@@ -88054,6 +88063,7 @@ function apply(ctx, entry = void 0) {
   const tuiBinding = tuiCommandsAvailable ? {} : void 0;
   if (tuiBinding !== void 0) installTuiRemoteCommand(ctx, () => tuiBinding.target);
   const activateWhenCarrierReady = (runtimeContext) => {
+    assertGatewayAvailable(runtimeContext);
     const gateway = runtimeContext.get("typertGateway");
     const connection = runtimeContext.get("connection");
     const webServer = runtimeContext.get("webServer");
@@ -88088,11 +88098,7 @@ function apply(ctx, entry = void 0) {
   }
 }
 async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx) {
-  if (ctx.get("dshRemoteClient", false) !== void 0 || ctx.get("dshRemote", false) !== void 0) {
-    throw Object.assign(new Error("LAN cannot share the active Harness gateway with upstream Remote. Manually disable upstream Remote before enabling LAN; LAN will never disable it automatically."), {
-      code: "LAN_GATEWAY_CONFLICT"
-    });
-  }
+  assertGatewayAvailable(ctx);
   const settings = ctx.get("settings");
   const settingsBinding = await createSettingsBinding(ctx, settings, readConfig, entryId);
   const connection = ctx.get("connection");
@@ -88118,6 +88124,7 @@ async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx
       console.error(message);
     }
   }, config2.logLevel);
+  assertGatewayAvailable(ctx);
   const nativeTypertGateway = ctx.get("typertGateway");
   const hostGateway = new TypertGatewaySwitch(nativeTypertGateway);
   const localTypertGateway = hostGateway.local();
@@ -88176,8 +88183,8 @@ async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx
     const operation = async () => {
       await startup;
       if (closed) throw new Error("Remote plugin is closed");
-      const shutdown = await Promise.allSettled([clientRuntime?.close(), runtime.close()]);
-      const failure3 = shutdown.find((result) => result.status === "rejected");
+      const shutdown2 = await Promise.allSettled([clientRuntime?.close(), runtime.close()]);
+      const failure3 = shutdown2.find((result) => result.status === "rejected");
       if (failure3?.status === "rejected") throw failure3.reason;
       if (closed) throw new Error("Remote plugin is closed");
       const fresh = createRuntimes(next);
@@ -88235,8 +88242,27 @@ async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx
   if (clientRuntime !== void 0) ctx.provide("dshDesktopRemoteClient", clientRuntime);
   let tuiTarget = { runtime, config: config2 };
   if (tuiBinding !== void 0) tuiBinding.target = tuiTarget;
+  let disposeControl;
+  let shutdown;
+  const closeRuntime = () => {
+    if (shutdown !== void 0) return shutdown;
+    closed = true;
+    if (tuiBinding?.target === tuiTarget) tuiBinding.target = void 0;
+    const clientClose = clientRuntime?.close();
+    shutdown = (async () => {
+      await replacement?.catch(() => void 0);
+      const results = await Promise.allSettled([
+        Promise.resolve().then(() => disposeControl?.()),
+        clientClose,
+        Promise.resolve().then(() => runtime.close())
+      ]);
+      const failure3 = results.find((result) => result.status === "rejected");
+      if (failure3?.status === "rejected") throw failure3.reason;
+    })();
+    return shutdown;
+  };
   await ctx.effect(async () => {
-    const disposeControl = connection === void 0 ? void 0 : controlRuntime.register(connection, webServer);
+    disposeControl = connection === void 0 ? void 0 : controlRuntime.register(connection, webServer);
     try {
       startup = (async () => {
         await runtime.start();
@@ -88258,15 +88284,34 @@ async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx
       await runtime.close();
       throw error62;
     }
-    return async () => {
-      closed = true;
-      await replacement?.catch(() => void 0);
-      if (tuiBinding?.target === tuiTarget) tuiBinding.target = void 0;
-      await disposeControl?.();
-      await clientRuntime?.close();
-      await runtime.close();
-    };
+    return closeRuntime;
   }, "dsh-desktop-remote lifecycle");
+  const yieldToUpstream = () => {
+    if (closed) return;
+    logger2.warn("LAN stopped because upstream Remote was enabled; manually re-enable LAN after disabling upstream Remote.", { code: "LAN_GATEWAY_CONFLICT" });
+    void closeRuntime().finally(() => ctx.fiber.dispose()).catch(() => {
+      logger2.warn("LAN conflict cleanup failed", { code: "LAN_GATEWAY_CONFLICT" });
+    });
+  };
+  ctx.on("loader/patch-context", (entry, next) => {
+    if (isEnabledUpstreamEntry(entry)) yieldToUpstream();
+    next();
+  });
+  for (const service of ["dshRemote", "dshRemoteClient"]) {
+    ctx.inject([service], yieldToUpstream);
+  }
+}
+function isEnabledUpstreamEntry(entry) {
+  return (entry.options.name === "ds-harness-remote" || entry.options.name === "dsh-remote") && !(entry.disabled ?? entry.options.disabled ?? false) && entry.options.config?.enabled !== false;
+}
+function assertGatewayAvailable(ctx) {
+  const loader = ctx.get("loader", false);
+  const configuredUpstream = typeof loader?.entries === "function" && [...loader.entries()].some(isEnabledUpstreamEntry);
+  if (configuredUpstream || ctx.get("dshRemoteClient", false) !== void 0 || ctx.get("dshRemote", false) !== void 0) {
+    throw Object.assign(new Error("LAN cannot share the active Harness gateway with upstream Remote. Manually disable upstream Remote before enabling LAN; LAN will never disable it automatically."), {
+      code: "LAN_GATEWAY_CONFLICT"
+    });
+  }
 }
 function readEntryConfig(entry) {
   if (entry === void 0) return {};

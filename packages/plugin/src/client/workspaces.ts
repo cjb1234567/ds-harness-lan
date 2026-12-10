@@ -118,8 +118,27 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
     }, [status?.host?.connectedClients?.length])
 
     React.useEffect(() => {
-      void props.control<RemoteStatus>('status').then(setStatus).catch(() => undefined)
-    }, [])
+      let disposed = false
+      let receivedStatus = false
+      // The footer entry must follow the local control lifetime even while its
+      // picker is closed or showing a selected Host. A disconnected remote
+      // target is not the same as the local plugin having been disabled.
+      const unsubscribe = props.statusFeed.subscribe(next => {
+        receivedStatus = true
+        setStatus(next)
+      })
+      void props.control<RemoteStatus>('status').then(next => {
+        if (!disposed && !receivedStatus) setStatus(next)
+      }).catch(() => undefined)
+      return () => { disposed = true; unsubscribe() }
+    }, [props.control, props.statusFeed])
+
+    React.useEffect(() => {
+      if (status?.controlUnavailable !== true) return
+      setOpen(false)
+      setDevicesOpen(false)
+      progressRun.current += 1
+    }, [status?.controlUnavailable])
 
     React.useEffect(() => {
       const remoteActive = status?.mode === 'remote'
@@ -263,14 +282,6 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
 
     React.useEffect(() => props.subscribeOpen(() => { void show() }), [props.subscribeOpen, show])
 
-    React.useEffect(() => {
-      // While the host picker lists Hosts, the pushed status keeps the Host
-      // account line and the connection progress current; the subscription
-      // replays the latest status immediately.
-      if (!open || selectedHost !== undefined) return
-      return props.statusFeed.subscribe(setStatus)
-    }, [open, selectedHost])
-
     const chooseAnotherHost = (): void => {
       setSelectedHost(undefined)
       setWorkspaces([])
@@ -371,6 +382,10 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
           : null)
       : null
 
+
+    // A missing local control route means this plugin no longer owns an entry
+    // point. Keep remote-disconnected states visible so recovery stays usable.
+    if (status?.controlUnavailable === true) return null
 
     return React.createElement(React.Fragment, null,
       React.createElement('div', { className: `dshDesktopRemoteSidebarEntry${status?.mode === 'remote' ? ' isActive' : ''}${props.wide ? ' isWide' : ' isRail'}` },

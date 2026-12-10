@@ -1,3 +1,4 @@
+import { runScenarios } from '../../../scripts/test-scenarios.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -190,6 +191,117 @@ describe('Cordis plugin lifecycle', () => {
     }
   })
 
+  it('rejects co-enabled upstream entries before either startup order can capture the gateway', async () => {
+    await runScenarios(['ds-harness-remote', 'dsh-remote'].flatMap(moduleName => [false, true].map(upstreamReady => ({
+      name: `${moduleName}: upstream ${upstreamReady ? 'ready first' : 'initializing first'}`,
+      run: async () => {
+        const ctx = new Context()
+        const upstream = { close: vi.fn() }
+        const update = vi.fn()
+        ctx.provide('loader', { entries: () => [{ id: 'upstream', disabled: false,
+          options: { id: 'upstream', name: moduleName, config: { enabled: true } } }], update } as never)
+        if (upstreamReady) ctx.provide('dshRemoteClient', upstream as never)
+        const readInvoke = vi.fn(() => vi.fn(async () => undefined))
+        const gateway = { get invoke() { return readInvoke() }, dispatchRpc: vi.fn(), openWireStream: vi.fn() }
+        const handle = vi.fn()
+        ctx.provide('settings', settings({}))
+        ctx.provide('typertGateway', gateway as never)
+        ctx.provide('connection', { rpc: { handle } } as never)
+        const fiber = await ctx.plugin(remotePlugin, {})
+        try {
+          await expectGatewayConflict(ctx)
+          // Simulate completion of the upstream initializer after LAN failed.
+          if (!upstreamReady) ctx.provide('dshRemoteClient', upstream as never)
+          expect(ctx.get('dshDesktopRemote', false)).toBeUndefined()
+          expect(ctx.get('dshRemoteClient', false)).toBe(upstream)
+          expect(readInvoke).not.toHaveBeenCalled()
+          expect(handle).not.toHaveBeenCalled()
+          expect(update).not.toHaveBeenCalled()
+          expect(upstream.close).not.toHaveBeenCalled()
+        } finally { await fiber.dispose(); await ctx.fiber.dispose() }
+      },
+    }))))
+  })
+
+  it('distinguishes disabled upstream configuration from an owner still shutting down', async () => {
+    const dshHome = await mkdtemp(join(tmpdir(), 'dsh-desktop-remote-conflict-'))
+    directories.push(dshHome)
+    vi.stubEnv('DSH_HOME', dshHome)
+    await runScenarios([
+      { name: 'row disabled', disabled: true, rawDisabled: true, enabled: true },
+      { name: 'ancestor disabled', disabled: true, rawDisabled: false, enabled: true },
+      { name: 'config disabled', disabled: false, rawDisabled: false, enabled: false },
+      { name: 'shutdown pending', disabled: true, rawDisabled: true, enabled: false, service: true },
+      { name: 'LAN config disabled', disabled: false, rawDisabled: false, enabled: true, lanDisabled: true },
+    ].map(scenario => ({ name: scenario.name, run: async () => {
+      const ctx = new Context()
+      const upstream = { close: vi.fn() }
+      ctx.provide('loader', { entries: () => [{ id: 'upstream', disabled: scenario.disabled,
+        options: { id: 'upstream', name: 'ds-harness-remote', disabled: scenario.rawDisabled,
+          config: { enabled: scenario.enabled } } }], update: vi.fn() } as never)
+      if (scenario.service) ctx.provide('dshRemote', upstream as never)
+      const gateway = typertGateway()
+      const invoke = (gateway as { invoke: unknown }).invoke
+      const handle = vi.fn(() => async () => undefined)
+      ctx.provide('settings', settings({}))
+      ctx.provide('typertGateway', gateway)
+      ctx.provide('connection', { rpc: { handle } } as never)
+      const fiber = await ctx.plugin(remotePlugin, { enabled: !scenario.lanDisabled })
+      try {
+        if (scenario.service || scenario.lanDisabled) await expectGatewayConflict(ctx)
+        else if (!scenario.lanDisabled) await vi.waitFor(() => expect(ctx.dshDesktopRemote.currentIdentity()).toBeDefined())
+        if (scenario.service || scenario.lanDisabled) {
+          expect(ctx.get('dshDesktopRemote', false), scenario.name).toBeUndefined()
+          expect((gateway as { invoke: unknown }).invoke, scenario.name).toBe(invoke)
+          expect(handle, scenario.name).not.toHaveBeenCalled()
+        }
+        expect(upstream.close, scenario.name).not.toHaveBeenCalled()
+      } finally { await fiber.dispose(); await ctx.fiber.dispose() }
+    } })))
+  })
+
+  it('relinquishes only its own runtime when upstream is enabled after LAN startup', async () => {
+    const dshHome = await mkdtemp(join(tmpdir(), 'dsh-desktop-remote-late-conflict-'))
+    directories.push(dshHome)
+    vi.stubEnv('DSH_HOME', dshHome)
+    await runScenarios(['loader', 'service'].map(trigger => ({ name: trigger, run: async () => {
+      const ctx = new Context()
+      const entry = { id: 'upstream', disabled: true, options: {
+        id: 'upstream', name: 'ds-harness-remote', config: { enabled: true },
+      } }
+      const update = vi.fn()
+      ctx.provide('loader', { entries: () => [entry], update } as never)
+      ctx.provide('settings', settings({}))
+      const gateway = { invoke: vi.fn(async () => 'local'), dispatchRpc: vi.fn(async () => ({ ok: true })),
+        openWireStream: vi.fn(async () => (async function* () {})()) }
+      ctx.provide('typertGateway', gateway as never)
+      const disposeControl = vi.fn(async () => undefined)
+      ctx.provide('connection', { rpc: { handle: vi.fn(() => disposeControl) } } as never)
+      const fiber = await ctx.plugin(remotePlugin, {})
+      const upstream = { close: vi.fn() }
+      try {
+        await vi.waitFor(() => expect(ctx.dshDesktopRemote.currentIdentity()).toBeDefined())
+        const host = ctx.dshDesktopRemote
+        const closeHost = vi.spyOn(host, 'close')
+        const upstreamInvoke = vi.fn(async () => 'upstream')
+        if (trigger === 'loader') {
+          entry.disabled = false
+          ctx.waterfall('loader/patch-context', entry as never, () => { gateway.invoke = upstreamInvoke })
+        } else {
+          gateway.invoke = upstreamInvoke
+          ctx.provide('dshRemoteClient', upstream as never)
+        }
+        await vi.waitFor(() => expect(ctx.get('dshDesktopRemote', false)).toBeUndefined())
+        expect(closeHost).toHaveBeenCalledTimes(1)
+        expect(disposeControl).toHaveBeenCalledTimes(1)
+        expect(gateway.invoke).toBe(upstreamInvoke)
+        await expect(gateway.invoke()).resolves.toBe('upstream')
+        expect(upstream.close).not.toHaveBeenCalled()
+        expect(update).not.toHaveBeenCalled()
+      } finally { await fiber.dispose(); await ctx.fiber.dispose() }
+    } })))
+  })
+
   it('does not block Harness startup while runtime services are unavailable', async () => {
     const ctx = new Context()
     const fiber = await ctx.plugin(remotePlugin, { ...disabledAgentDomains, deviceName: 'Cordis pending host' })
@@ -351,6 +463,14 @@ describe('Cordis plugin lifecycle', () => {
     await ctx.fiber.dispose()
   })
 })
+
+async function expectGatewayConflict(ctx: Context): Promise<void> {
+  await vi.waitFor(() => {
+    const errors = [...ctx.registry.values()].flatMap(runtime => [...runtime.fibers])
+      .map(child => (child as unknown as { _error?: { code?: string } })._error)
+    expect(errors.some(error => error?.code === 'LAN_GATEWAY_CONFLICT')).toBe(true)
+  })
+}
 
 function settings(value: Record<string, unknown>) {
   return {

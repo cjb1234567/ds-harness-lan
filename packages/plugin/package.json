@@ -1,6 +1,6 @@
 {
   "name": "dsh-desktop-remote",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Enter the complete native remote DeepSeek Harness UI and workspace environment over an encrypted direct LAN connection.",
   "keywords": [
     "deepseek",
@@ -26,12 +26,12 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/",
-    "tag": "beta"
+    "tag": "latest"
   },
   "type": "module",
   "main": "./dist/index.js",
   "bin": {
-    "dsh-desktop-remote": "./bin/dsh-desktop-remote.js"
+    "dsh-desktop-remote": "bin/dsh-desktop-remote.js"
   },
   "types": "./public.d.ts",
   "exports": {

@@ -93,7 +93,7 @@ if [[ -z "$DSH_PROFILE" ]]; then
   esac
 fi
 [[ "$DSH_PROFILE" =~ ^[A-Za-z0-9_-]+$ ]] || fail 'Invalid DSH_PROFILE.'
-REMOTE_VERSION=${REMOTE_VERSION:-0.1.0}
+REMOTE_VERSION=${REMOTE_VERSION:-latest}
 [[ "$REMOTE_VERSION" != -* && "$REMOTE_VERSION" != *[[:space:]]* ]] || fail 'Invalid REMOTE_VERSION.'
 # Optional companion: Intelligent UI renders natively in the Remote clients.
 INTELLIGENT_UI=${INTELLIGENT_UI:-0}

@@ -1,5 +1,20 @@
 # Repository Guide for Agents
 
+## v0.1.1 发布准备（2026-12-10）
+
+- 用户要求重新发版，版本统一 `0.1.1`，npm 使用 `latest`，当前安装指导默认无版本 npm 包名 `dsh-desktop-remote`，GitHub 为备用来源，不固定 tag；历史更新记录保留版本号。
+- 本机再次通过 Plugin check、72 项相关核心回归、生产 build 与 bundle 校验。完整 Linux CI 作为发布门槛。GitHub/npm 发布状态以远端查询为准。
+- 已确认此前按钮未消失另有重复安装原因：旧登记 `dsh-remote-ui` 本地链接仍启用。按用户授权经官方管理停用后截图中按钮消失，并已按用户要求移除旧链接登记，未删除源码与配置。正式 GitHub 安装保留且停用。
+- 发布提交只包括修复、版本、文档与必要 dist；用户已暂存的15个截图删除不包含在发布提交，保留其暂存状态。
+
+## Gateway 同装冲突与客户端停用修复（2026-12-10，纳入 v0.1.1）
+
+- 已安装 DSH `0.2.2-rc.5` 的私有 `openWireStream` 接收 uplink/Peer/signal/controller/window；两个 Remote 插件的 rest wrapper 会使 Function.length 变成 0，旧 arity 分支因此可能截断参数。修复本地调用完整透传，保留 wrapper arity，rest wrapper 的 bridge 适配参考官方 public wireStream；restore 只还原自身仍拥有的方法，不覆盖后装 owner。
+- 启动时按 Loader 有效启用状态和上游服务检测 `ds-harness-remote` / `dsh-remote`，在设置 await 后再次检查；运行中启用上游则仅释放自身 Remote authority、control、Host 与 activation scope。不停上游、不改用户持久配置、不自动恢复双 owner。
+- 客户端 fetch 包装仅在 apply effect 内安装，失活时取消在途请求，链内被保留的 wrapper 改为透传；footer 全生命周期订阅 status，仅明确 controlUnavailable 时隐藏本插件入口，远端断线仍保留恢复入口。不能清理上游自己的按钮或旧 wrapper。
+- 最终相关 7 文件 / 72 个核心测试、共享包 160 个测试、Plugin check/build 与 bundle 校验通过；使用本机安装版 Gateway 的原始 carrier 方法验证 Peer/signal/controller/window 在嵌套 wrapper 与乱序停用前后不丢失，未读写真实会话。
+- 中途全量 Plugin 串行测试 261 通过 / 4 失败（265 项），4 项为既有 Windows symlink、打开目录 rename、esbuild 临时目录写入权限；后续补充的生命周期测试以最终 72 项定向结果为准。不跳过或降低安全断言。未完成真实 GUI 双插件启停或跨电脑验收，未重启当前实例、未提交推送或发布。用户已有暂存截图删除保持原样。
+
 ## v0.1.0 测试版发布准备（2026-12-09）
 
 - 按用户要求重置当前产品版本为 `0.1.0`，GitHub 使用 `v0.1.0` prerelease，npm 仅发布 `packages/plugin` 为 `dsh-desktop-remote`（原拟名 `dsh-remote-ui` 在 npm 已被其他项目占用），使用 `beta` dist-tag；根包保持 private，服务 GitHub 安装。

@@ -1,6 +1,6 @@
 {
   "name": "dsh-desktop-remote",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Enter the complete native remote DeepSeek Harness UI and workspace environment over an encrypted direct LAN connection.",
   "keywords": [
     "deepseek",

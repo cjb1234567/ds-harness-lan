@@ -17,33 +17,33 @@ Fewer intermediary services means fewer account, coordination and relay dependen
 
 ## Project identity and earlier installations
 
-The product name is **DSH Desktop Remote**. Both GitHub and npm distributions use `dsh-desktop-remote`; the repository is `cjb1234567/dsh-desktop-remote`. The **`0.1.0` beta is published** as [GitHub prerelease `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) and [npm package `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>), with the npm `beta` tag pointing to `0.1.0`.
+The product name is **DSH Desktop Remote**. Both GitHub and npm distributions use `dsh-desktop-remote`; the repository is `cjb1234567/dsh-desktop-remote`. Use the [npm package](<https://www.npmjs.com/package/dsh-desktop-remote>) by default, without a version or channel suffix, to follow npm's `latest` release.
 
 Earlier plugin names are not compatibility aliases. Exit remote mode, stop the old listener, and remove the earlier plugin through the same profile's plugin manager before installing this package. Configure the new installation explicitly; settings and saved connections are not automatically migrated. Keep shared tokens private throughout the process.
 
 ## Install
 
-On each computer, open **Plugin management → Install from GitHub**:
+On each computer, open **Plugin management → Install**:
 
-- Installation source: `github:cjb1234567/dsh-desktop-remote`.
-- If the form asks for a repository separately, enter `cjb1234567/dsh-desktop-remote`.
-- For the published v0.1.0 Beta, select tag **`v0.1.0`**; use the same tag or full commit ID on both computers.
-
-Restart the corresponding Harness instance after installation.
+1. Choose the npm/package source if prompted.
+2. Enter **`dsh-desktop-remote`**, without a version or channel suffix.
+3. Install and restart the corresponding Harness instance.
 
 For an existing CLI `web` profile:
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
+dsh plugin --profile web add -w dsh-desktop-remote
 ```
 
-GitHub remains the primary installation source. An existing CLI `web` profile can alternatively install the published v0.1.0 Beta from npm with an exact version:
+Keep the plugin versions aligned on both computers and restart Harness after installation or updates.
+
+### GitHub alternative
+
+If you prefer GitHub, open the GitHub installation source and enter `github:cjb1234567/dsh-desktop-remote` (or `cjb1234567/dsh-desktop-remote` in a repository field), without pinning a tag. For CLI:
 
 ```sh
-dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
-
-Use the same version on both computers and restart Harness. Pinning `0.1.0` does not depend on the npm `latest` tag.
 
 Manage Desktop's reserved `desktop` profile through Desktop's plugin manager or official launcher, not an unrelated standalone CLI. Installation, settings and startup must use the same profile and `DSH_HOME`.
 

@@ -4,7 +4,7 @@ DSH Desktop Remote 在已有 DeepSeek Harness 中提供远程工作环境入口�
 
 网络通道由用户根据电脑与网络环境自行选择和配置，例如同一局域网或自建可信 VPN／专网；插件只使用该可信网络内可达的 Host IP 与端口，不集成或保证某个网络产品。减少中间依赖不等于保证所有环境的连通性与稳定性。共享 token、Noise IK 和 Host 原生权限仍然生效，不是免认证访问。
 
-产品名为 **DSH Desktop Remote**；仓库、插件标识与 npm 包统一使用 `dsh-desktop-remote`。**`0.1.0` 测试版已发布**，可使用 [GitHub 预发行版 `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) 或 [npm 包 `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>)；npm 的 `beta` 标签指向 `0.1.0`。旧名称仅见于历史记录，不提供旧名别名或设置自动迁移。
+产品名为 **DSH Desktop Remote**；仓库、插件标识与 npm 包统一使用 `dsh-desktop-remote`。默认在插件管理中从 npm 安装 `dsh-desktop-remote`，不附加版本号或渠道后缀，跟随 [npm `latest` 发布版本](<https://www.npmjs.com/package/dsh-desktop-remote>)；GitHub 仅作备用安装来源。建议两端保持相同插件版本。旧名称仅见于历史记录，不提供旧名别名或设置自动迁移。
 
 项目仓库：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>)。
 

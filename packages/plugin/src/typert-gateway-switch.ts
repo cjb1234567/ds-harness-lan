@@ -59,6 +59,7 @@ export class TypertGatewaySwitch {
   private remoteSupport: RemoteCommandSupport = { execute: false, list: false }
   private target?: { deviceId: string; name: string }
   private installed = false
+  private installedMethods?: Pick<RuntimeGateway, 'invoke' | 'stream' | 'dispatchRpc' | 'openWireStream'>
 
   constructor(gateway: TypertGatewayLike) {
     this.runtime = gateway as RuntimeGateway
@@ -131,17 +132,27 @@ export class TypertGatewaySwitch {
     }
     if (this.originalOpen !== undefined) {
       const open = this.originalOpen
-      const rc1 = usesRc1Arity(open)
+      const rc1 = usesRc1Arity(open, this.runtime.wireStream?.open)
       this.runtime.openWireStream = (...callArgs: unknown[]) => {
         const endpoint = callArgs[0] as string
         if (this.remoteTarget === undefined || isLocalOnlyEndpoint(endpoint)) {
-          return rc1
-            ? Reflect.apply(open, this.runtime, callArgs) as Promise<AsyncIterable<unknown>>
-            : (open as CarrierOpen).call(this.runtime, endpoint, callArgs[1], callArgs[2] as AbortSignal)
+          // Local callers own all carrier arguments, including Peer, stream
+          // controller and flow-control window. Never trim them based on arity:
+          // another plugin's rest-argument wrapper has length zero.
+          return Reflect.apply(open, this.runtime, callArgs) as Promise<AsyncIterable<unknown>>
         }
         const signal = (rc1 ? callArgs[4] : callArgs[2]) as AbortSignal | undefined
         return this.openRemote(endpoint, callArgs[1], signal ?? new AbortController().signal, rc1 ? callArgs[2] as AsyncIterable<unknown> : undefined)
       }
+      // Preserve the carrier contract for downstream wrappers that inspect
+      // Function.length. Rest parameters alone would disguise RC.1 as legacy.
+      Object.defineProperty(this.runtime.openWireStream, 'length', { value: rc1 ? Math.max(6, open.length) : open.length })
+    }
+    this.installedMethods = {
+      invoke: this.runtime.invoke,
+      stream: this.runtime.stream,
+      dispatchRpc: this.runtime.dispatchRpc,
+      openWireStream: this.runtime.openWireStream,
     }
     this.installed = true
   }
@@ -184,10 +195,13 @@ export class TypertGatewaySwitch {
   restore(): void {
     if (!this.installed) return
     this.selectLocal()
-    this.runtime.invoke = this.originalInvoke
-    if (this.originalStream !== undefined) this.runtime.stream = this.originalStream
-    if (this.originalDispatch !== undefined) this.runtime.dispatchRpc = this.originalDispatch
-    if (this.originalOpen !== undefined) this.runtime.openWireStream = this.originalOpen
+    // Do not overwrite a newer owner. A wrapper retained by another plugin
+    // remains a local pass-through after selectLocal(), even out of order.
+    if (this.runtime.invoke === this.installedMethods?.invoke) this.runtime.invoke = this.originalInvoke
+    if (this.originalStream !== undefined && this.runtime.stream === this.installedMethods?.stream) this.runtime.stream = this.originalStream
+    if (this.originalDispatch !== undefined && this.runtime.dispatchRpc === this.installedMethods?.dispatchRpc) this.runtime.dispatchRpc = this.originalDispatch
+    if (this.originalOpen !== undefined && this.runtime.openWireStream === this.installedMethods?.openWireStream) this.runtime.openWireStream = this.originalOpen
+    this.installedMethods = undefined
     this.installed = false
   }
 
@@ -239,8 +253,10 @@ function workspaceConnectionResult(endpoint: string, result: TypertRpcResult): T
  * @param open - carrier opener captured from the running release.
  * @returns whether the opener follows the rc.1 argument order.
  */
-function usesRc1Arity(open: { readonly length: number }): boolean {
-  return open.length >= 5
+function usesRc1Arity(open: { readonly length: number }, publicOpen?: { readonly length: number }): boolean {
+  // A pre-existing rest-argument wrapper loses Function.length. Consult the
+  // official public carrier only in that ambiguous case, not explicit legacy.
+  return open.length >= 5 || (open.length === 0 && (publicOpen?.length ?? 0) >= 5)
 }
 
 /** An uplink nobody sends on, so a read-only stream opens without buffering. */
@@ -270,7 +286,7 @@ function linkControl(signal: AbortSignal): AbortController {
 function createLocalOpen(gateway: TypertGatewayLike, runtime: RuntimeGateway): CarrierOpen | undefined {
   const open = runtime.openWireStream
   if (open !== undefined) {
-    return usesRc1Arity(open)
+    return usesRc1Arity(open, gateway.wireStream?.open)
       ? (endpoint, payload, signal, uplink, peer) => (open as Rc1OpenWireStream)
         .call(runtime, endpoint, payload, uplink ?? endedUplink(), peer, signal, linkControl(signal))
       : (endpoint, payload, signal) => (open as CarrierOpen).call(runtime, endpoint, payload, signal)

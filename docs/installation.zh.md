@@ -17,33 +17,33 @@
 
 ## 项目标识与旧安装
 
-产品名为 **DSH Desktop Remote**。GitHub 与 npm 分发均使用 `dsh-desktop-remote`，仓库为 `cjb1234567/dsh-desktop-remote`。**`0.1.0` 测试版已发布**：[GitHub 预发行版 `v0.1.0`](<https://github.com/cjb1234567/dsh-desktop-remote/releases/tag/v0.1.0>) 与 [npm 包 `dsh-desktop-remote@0.1.0`](<https://www.npmjs.com/package/dsh-desktop-remote/v/0.1.0>) 均已可用，npm 的 `beta` 标签指向 `0.1.0`。
+产品名为 **DSH Desktop Remote**。GitHub 与 npm 分发均使用 `dsh-desktop-remote`，仓库为 `cjb1234567/dsh-desktop-remote`。默认从 [npm](<https://www.npmjs.com/package/dsh-desktop-remote>) 安装，不附加版本号或渠道后缀，跟随 npm 的 `latest` 发布版本。
 
 旧插件名称不作为兼容别名。更换前先退出远程模式、停止旧监听，并在原 profile 的插件管理中移除旧安装，再安装本插件。新安装须显式配置，不自动迁移旧设置或已保存连接；过程中不要公开连接令牌。
 
 ## 安装插件
 
-在两台电脑上分别打开 **插件管理 → 从 GitHub 安装**：
+在两台电脑上分别打开 **插件管理 → 安装**：
 
-- 安装源：`github:cjb1234567/dsh-desktop-remote`
-- 如果界面单独要求仓库名，填写 `cjb1234567/dsh-desktop-remote`。
-- 安装已发布的 v0.1.0 测试版时，选择 tag **`v0.1.0`**；两端使用相同 tag 或完整 commit ID。
-
-安装后重启对应 Harness 实例。
+1. 如果需要选择来源，选择 npm／包名安装。
+2. 输入 **`dsh-desktop-remote`**，不附加版本号或渠道后缀。
+3. 安装后重启对应 Harness 实例。
 
 已有 CLI 的 `web` profile 可使用：
 
 ```sh
-dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
+dsh plugin --profile web add -w dsh-desktop-remote
 ```
 
-GitHub 仍为主要安装入口。已有 CLI 的 `web` profile 也可从 npm 精确安装已发布的 v0.1.0 测试版：
+建议两端保持相同插件版本，安装或更新后重启 Harness。
+
+### GitHub 备用安装
+
+如果希望从 GitHub 安装，在 GitHub 安装来源中输入 `github:cjb1234567/dsh-desktop-remote`（仓库字段填写 `cjb1234567/dsh-desktop-remote`），无需固定 tag。CLI 备用命令：
 
 ```sh
-dsh plugin --profile web add -w dsh-desktop-remote@0.1.0
+dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 ```
-
-两端安装相同版本后重启 Harness。固定 `0.1.0` 不依赖 npm 的 `latest` 标签。
 
 Desktop 的保留 `desktop` profile 使用 Desktop 自带插件管理或官方 launcher 管理，不要使用另一个独立 CLI 接管它。确保安装、设置与启动操作针对同一个 profile 和 `DSH_HOME`。
 

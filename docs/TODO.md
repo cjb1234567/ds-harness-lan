@@ -1,6 +1,6 @@
 # DSH Desktop Remote 开发任务
 
-范围：`dsh-desktop-remote`，当前源码版本 `0.1.0`。目标是在已有 Harness 中，通过可信 LAN 进入 Host 的原生 UI 与工作环境。
+范围：`dsh-desktop-remote`，当前源码版本 `0.1.1`。目标是在已有 Harness 中，通过可信 LAN 进入 Host 的原生 UI 与工作环境。
 
 此页跟踪当前插件的剩余工作，不将源码实现、自动化检查、界面验收和真实跨电脑验收混为一谈。使用说明见[文档首页](<README.md>)，兼容要求见[兼容性](<compatibility.zh.md>)。
 

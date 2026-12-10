@@ -1,5 +1,6 @@
 import * as DshConnection from '@deepseek-ai/dsh-client-connection'
 import type { Context } from '@deepseek-ai/cordis'
+import type { Entry as LoaderEntry } from '@deepseek-ai/cordis-plugin-loader'
 // Type-only: pulls the `ctx.settings` Context merge and the rc.1 forms type.
 import type { SettingsForms } from '@deepseek-ai/dsh-settings'
 import { ClientModeRuntime, type HostConnectionHandle } from './client-runtime.js'
@@ -33,6 +34,7 @@ import { runHmrSafe, type HmrContextLike } from './hmr-safe-settings.js'
 declare module '@deepseek-ai/cordis' {
   interface Events {
     'loader/volatile-update'(paths: readonly (readonly string[])[]): void
+    'loader/patch-context'(entry: LoaderEntry, next: () => void): void
   }
   interface Context {
     dshDesktopRemote: HostPluginRuntime
@@ -77,7 +79,10 @@ type SettingsServiceLike = SettingsForms | LegacySettingsProviderLike
 
 interface LoaderEntryLike {
   id: string
+  /** Effective state, including disabled ancestors and Loader expressions. */
+  disabled?: boolean
   options: {
+    config?: ConfigInput
     id: string
     name?: string
     disabled?: boolean | null
@@ -123,6 +128,7 @@ export function apply(ctx: Context, entry: EntryConfig | ConfigShape | undefined
   // control plane and `/remote` account commands. Desktop
   // profiles still wait for one complete official Harness carrier.
   const activateWhenCarrierReady = (runtimeContext: Context): void | Promise<void> => {
+    assertGatewayAvailable(runtimeContext)
     const gateway = runtimeContext.get('typertGateway') as TypertGatewayLike
     const connection = runtimeContext.get('connection') as HostConnectionHandle | undefined
     const webServer = runtimeContext.get('webServer') as HostWebServerLike | undefined
@@ -168,13 +174,7 @@ async function activate(
   tuiBinding?: TuiRemoteBinding,
   ownerContext: Context = ctx,
 ): Promise<void> {
-  // Until both assemblies share an official gateway-ownership API, fail before
-  // capturing or patching its dispatchers. Never stop the upstream plugin here.
-  if (ctx.get('dshRemoteClient', false) !== undefined || ctx.get('dshRemote', false) !== undefined) {
-    throw Object.assign(new Error('LAN cannot share the active Harness gateway with upstream Remote. Manually disable upstream Remote before enabling LAN; LAN will never disable it automatically.'), {
-      code: 'LAN_GATEWAY_CONFLICT',
-    })
-  }
+  assertGatewayAvailable(ctx)
   const settings = ctx.get('settings') as SettingsServiceLike | undefined
   const settingsBinding = await createSettingsBinding(ctx, settings, readConfig, entryId)
   const connection = ctx.get('connection') as HostConnectionHandle | undefined
@@ -198,6 +198,9 @@ async function activate(
   // The official Typert gateway (`typertGateway` from dsh-api-gateway) is the
   // dispatch path behind `/api/commands/*` on the host. It is an explicit
   // activation dependency so a peer bridge never silently omits commands.
+  // Settings registration may yield while upstream initialization starts.
+  // Recheck immediately before the first dispatcher capture as well.
+  assertGatewayAvailable(ctx)
   const nativeTypertGateway = ctx.get('typertGateway') as TypertGatewayLike
   const hostGateway = new TypertGatewaySwitch(nativeTypertGateway)
   const localTypertGateway = hostGateway.local()
@@ -328,8 +331,29 @@ async function activate(
   if (clientRuntime !== undefined) ctx.provide('dshDesktopRemoteClient', clientRuntime)
   let tuiTarget: TuiRemoteTarget = { runtime, config }
   if (tuiBinding !== undefined) tuiBinding.target = tuiTarget
+  let disposeControl: (() => Promise<void>) | undefined
+  let shutdown: Promise<void> | undefined
+  const closeRuntime = (): Promise<void> => {
+    if (shutdown !== undefined) return shutdown
+    closed = true
+    if (tuiBinding?.target === tuiTarget) tuiBinding.target = undefined
+    // close() detaches remote selection synchronously, before yielding. A newer
+    // gateway owner must not observe or inherit LAN's selected remote authority.
+    const clientClose = clientRuntime?.close()
+    shutdown = (async () => {
+      await replacement?.catch(() => undefined)
+      const results = await Promise.allSettled([
+        Promise.resolve().then(() => disposeControl?.()),
+        clientClose,
+        Promise.resolve().then(() => runtime.close()),
+      ])
+      const failure = results.find(result => result.status === 'rejected')
+      if (failure?.status === 'rejected') throw failure.reason
+    })()
+    return shutdown
+  }
   await ctx.effect(async () => {
-    const disposeControl = connection === undefined ? undefined : controlRuntime.register(connection, webServer)
+    disposeControl = connection === undefined ? undefined : controlRuntime.register(connection, webServer)
     try {
       startup = (async () => {
         await runtime.start()
@@ -351,15 +375,50 @@ async function activate(
       await runtime.close()
       throw error
     }
-    return async () => {
-      closed = true
-      await replacement?.catch(() => undefined)
-      if (tuiBinding?.target === tuiTarget) tuiBinding.target = undefined
-      await disposeControl?.()
-      await clientRuntime?.close()
-      await runtime.close()
-    }
+    return closeRuntime
   }, 'dsh-desktop-remote lifecycle')
+
+  const yieldToUpstream = (): void => {
+    if (closed) return
+    logger.warn('LAN stopped because upstream Remote was enabled; manually re-enable LAN after disabling upstream Remote.', { code: 'LAN_GATEWAY_CONFLICT' })
+    void closeRuntime().finally(() => ctx.fiber.dispose()).catch(() => {
+      logger.warn('LAN conflict cleanup failed', { code: 'LAN_GATEWAY_CONFLICT' })
+    })
+  }
+  // Loader invokes this synchronously before applying a newly enabled module.
+  // This is ownership relinquishment, never a persistent settings mutation.
+  ctx.on('loader/patch-context', (entry, next) => {
+    if (isEnabledUpstreamEntry(entry)) yieldToUpstream()
+    next()
+  })
+  // A directly mounted upstream plugin may not have a Loader entry at all.
+  for (const service of ['dshRemote', 'dshRemoteClient']) {
+    ctx.inject([service], yieldToUpstream)
+  }
+}
+
+/**
+ * Reject co-enabled upstream assemblies, not just their published services:
+ * Loader initialization can still be pending when LAN sees a ready carrier.
+ * These module names identify competing owners, not compatibility aliases.
+ */
+function isEnabledUpstreamEntry(entry: LoaderEntryLike): boolean {
+  return (entry.options.name === 'ds-harness-remote' || entry.options.name === 'dsh-remote')
+    && !(entry.disabled ?? entry.options.disabled ?? false)
+    && entry.options.config?.enabled !== false
+}
+
+function assertGatewayAvailable(ctx: Context): void {
+  const loader = ctx.get('loader', false) as LoaderLike | undefined
+  const configuredUpstream = typeof loader?.entries === 'function'
+    && [...loader.entries()].some(isEnabledUpstreamEntry)
+  // Retain the service guard during upstream shutdown: a disabled entry can
+  // still own patched dispatchers until its asynchronous disposal finishes.
+  if (configuredUpstream || ctx.get('dshRemoteClient', false) !== undefined || ctx.get('dshRemote', false) !== undefined) {
+    throw Object.assign(new Error('LAN cannot share the active Harness gateway with upstream Remote. Manually disable upstream Remote before enabling LAN; LAN will never disable it automatically.'), {
+      code: 'LAN_GATEWAY_CONFLICT',
+    })
+  }
 }
 
 /**

@@ -52,6 +52,7 @@ export function createRemoteSessionHeaderAction(React: ClientReact) {
         React.createElement('div', null, React.createElement('dt', null, '系统'), React.createElement('dd', null, hostReference.platform)),
         React.createElement('div', null, React.createElement('dt', null, '设备 ID'), React.createElement('dd', { className: 'isMono' }, hostReference.deviceId)),
         React.createElement('div', null, React.createElement('dt', null, '调用内容'), React.createElement('dd', { className: 'isMono' }, hostReference.invocation))))
+    if (status?.controlUnavailable === true) return null
     if (status?.mode !== 'remote') return renderHostReference()
     const exit = async (): Promise<void> => {
       setBusy(true)
