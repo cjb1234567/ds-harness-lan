@@ -86349,8 +86349,11 @@ function serverStorageDirectory(root, serverUrl, role) {
   const scope2 = createHash("sha256").update(origin).digest("hex").slice(0, 24);
   return join(root, "servers", scope2, role);
 }
+function identityFingerprint(publicKey) {
+  return createHash("sha256").update(fromBase64Url2(publicKey)).digest("hex");
+}
 function fingerprint(publicKey) {
-  const compact = createHash("sha256").update(fromBase64Url2(publicKey)).digest("hex").slice(0, 12).toUpperCase();
+  const compact = identityFingerprint(publicKey).slice(0, 12).toUpperCase();
   return compact.match(/.{1,4}/g).join(" ");
 }
 async function assertPrivateMode(path) {
@@ -86551,6 +86554,9 @@ var ClientConnection = class {
     try {
       const config2 = this.context.config.lan;
       const { host, facts } = await resolveLanHost(config2, targetDeviceId, signal);
+      if (host.identityFingerprint !== void 0 && identityFingerprint(facts.identityPublicKey) !== host.identityFingerprint) {
+        throw new ClientModeError("PEER_IDENTITY_MISMATCH", "The LAN Host identity does not match the connection URL fingerprint.");
+      }
       this.updateConnectionProgress(progressRunId, "authorizing-peer");
       const existing = this.context.identities.trustedPeer(facts.deviceId);
       if (existing !== void 0 && existing.publicKey !== facts.identityPublicKey) {
@@ -91614,7 +91620,8 @@ var entryConfigSchema = s.object({
       name: s.string(),
       host: s.string(),
       port: s.number(),
-      accessToken: s.string()
+      accessToken: s.string(),
+      identityFingerprint: s.string().required(false)
     }))
   }),
   forceRelay: s.boolean(),
@@ -91668,7 +91675,8 @@ var lanSchema = external_exports.object({
     name: external_exports.string().trim().min(1),
     host: lanIpSchema,
     port: lanPortSchema,
-    accessToken: lanTokenSchema.optional()
+    accessToken: lanTokenSchema.optional(),
+    identityFingerprint: external_exports.string().regex(/^[0-9a-f]{64}$/, "identityFingerprint must be 64 lowercase hex characters").optional()
   }).strict()).superRefine((hosts, ctx) => {
     const ids = /* @__PURE__ */ new Set();
     hosts.forEach((host, index) => {
@@ -102453,8 +102461,10 @@ var PluginControlRuntime = class {
   }
   lanSettingsView() {
     const current = this.currentConfig();
+    const identityFingerprint2 = this.host?.identityKeyFingerprint?.();
     return {
       config: current.lan,
+      ...identityFingerprint2 === void 0 ? {} : { identityFingerprint: identityFingerprint2 },
       listener: {
         configured: this.host?.hostStatus().configured ?? false,
         listening: this.host?.hostStatus().online ?? false,
@@ -105893,6 +105903,10 @@ var HostPluginRuntime = class {
   currentIdentity() {
     if (this.identity === void 0) throw new Error("remote runtime has not started");
     return this.identity;
+  }
+  /** Full SHA-256 of this Host identity key, used to anchor the share URL. */
+  identityKeyFingerprint() {
+    return this.identity === void 0 ? void 0 : identityFingerprint(this.identity.publicKey);
   }
   acceptAuthenticatedPeer(channel) {
     this.currentIdentity();

@@ -1121,7 +1121,7 @@
 `;
 
   // src/lan-url.ts
-  var CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
+  var CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/, IDENTITY_FINGERPRINT = /^[0-9a-f]{64}$/;
   function invalidConnectionUrl() {
     throw new Error("Invalid LAN connection URL.");
   }
@@ -1139,7 +1139,7 @@
     }
   }
   function validateAddress(address) {
-    (!address || typeof address != "object") && invalidConnectionUrl(), validateHost(address.host), (!Number.isInteger(address.port) || address.port < 1 || address.port > 65535) && invalidConnectionUrl(), (typeof address.accessToken != "string" || address.accessToken.length > 1024 || address.accessToken.trim().length < 16 || CONTROL_CHARACTERS.test(address.accessToken)) && invalidConnectionUrl();
+    (!address || typeof address != "object") && invalidConnectionUrl(), validateHost(address.host), (!Number.isInteger(address.port) || address.port < 1 || address.port > 65535) && invalidConnectionUrl(), (typeof address.accessToken != "string" || address.accessToken.length > 1024 || address.accessToken.trim().length < 16 || CONTROL_CHARACTERS.test(address.accessToken)) && invalidConnectionUrl(), address.identityFingerprint !== void 0 && (typeof address.identityFingerprint != "string" || !IDENTITY_FINGERPRINT.test(address.identityFingerprint)) && invalidConnectionUrl();
   }
   function formatLanConnectionUrl(address) {
     validateAddress(address);
@@ -1149,11 +1149,12 @@
     } catch {
       invalidConnectionUrl();
     }
-    return `http://${address.host.includes(":") ? `[${address.host}]` : address.host}:${address.port}/#token=${token}`;
+    let host = address.host.includes(":") ? `[${address.host}]` : address.host, fingerprint = address.identityFingerprint === void 0 ? "" : `&fingerprint=${address.identityFingerprint}`;
+    return `http://${host}:${address.port}/#token=${token}${fingerprint}`;
   }
   function parseLanConnectionUrl(input) {
     (typeof input != "string" || input.length > 16384 || CONTROL_CHARACTERS.test(input)) && invalidConnectionUrl();
-    let match = /^http:\/\/(\[[0-9a-f:]+\]|[0-9.]+)(?::([1-9][0-9]{0,4}))?\/#token=([^\s&#]*)$/.exec(input);
+    let match = /^http:\/\/(\[[0-9a-f:]+\]|[0-9.]+)(?::([1-9][0-9]{0,4}))?\/#token=([^\s&#]*)(?:&fingerprint=([0-9a-f]{64}))?$/.exec(input);
     match || invalidConnectionUrl();
     let host = match[1].startsWith("[") ? match[1].slice(1, -1) : match[1], port = match[2] === void 0 ? 80 : Number(match[2]), accessToken;
     try {
@@ -1161,7 +1162,7 @@
     } catch {
       invalidConnectionUrl();
     }
-    let address = { host, port, accessToken };
+    let address = { host, port, accessToken, ...match[4] === void 0 ? {} : { identityFingerprint: match[4] } };
     return validateAddress(address), address;
   }
 
@@ -1426,7 +1427,14 @@
               feedback("remote", { error: t("lanTokenTooShort") });
               return;
             }
-            let entry = { id: editing?.id ?? crypto.randomUUID(), name: name.trim() || address, host: address, port: Number(port), ...token === "" ? {} : { accessToken: token } };
+            let sameAddress = editing !== void 0 && editing.host === address && editing.port === Number(port), entry = {
+              id: editing?.id ?? crypto.randomUUID(),
+              name: name.trim() || address,
+              host: address,
+              port: Number(port),
+              ...token === "" ? {} : { accessToken: token },
+              ...sameAddress && editing.identityFingerprint !== void 0 ? { identityFingerprint: editing.identityFingerprint } : {}
+            };
             await save({ hosts: editing === void 0 ? [...view.config.hosts, entry] : view.config.hosts.map((item) => item.id === entry.id ? entry : item) }, "remote") && (editHost(), shouldConnect ? await connect(entry.id) : feedback("remote", { notice: { key: "lanRemoteSaved" } }));
           } finally {
             finish();
@@ -1441,7 +1449,13 @@
               feedback("remote", { error: t("lanInvalidUrl") });
               return;
             }
-            let existing = view.config.hosts.find((item) => item.host === endpoint.host && item.port === endpoint.port), entry = { ...endpoint, id: existing?.id ?? crypto.randomUUID(), name: existing?.name || endpoint.host };
+            let existing = view.config.hosts.find((item) => item.host === endpoint.host && item.port === endpoint.port), entry = {
+              ...endpoint,
+              // Older URLs carry no anchor; never silently drop an existing one.
+              ...endpoint.identityFingerprint === void 0 && existing?.identityFingerprint !== void 0 ? { identityFingerprint: existing.identityFingerprint } : {},
+              id: existing?.id ?? crypto.randomUUID(),
+              name: existing?.name || endpoint.host
+            };
             await save({ hosts: existing ? view.config.hosts.map((item) => item.id === existing.id ? entry : item) : [...view.config.hosts, entry] }, "remote") && (setConnectionUrl(""), props.onConnect && await connect(entry.id));
           } finally {
             finish();
@@ -1610,7 +1624,12 @@
         for (let item of addresses)
           if (!shareUrls.some((entry) => entry.address === item.address))
             try {
-              shareUrls.push({ ...item, url: formatLanConnectionUrl({ host: item.address, port: view.config.port, accessToken: view.config.accessToken }) });
+              shareUrls.push({ ...item, url: formatLanConnectionUrl({
+                host: item.address,
+                port: view.config.port,
+                accessToken: view.config.accessToken,
+                ...view.identityFingerprint === void 0 ? {} : { identityFingerprint: view.identityFingerprint }
+              }) });
             } catch {
             }
       }

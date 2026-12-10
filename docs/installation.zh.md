@@ -68,14 +68,14 @@ Desktop 的保留 `desktop` profile 使用 Desktop 自带插件管理或官方 l
 链接示例：
 
 ```text
-http://192.168.1.10:59290/#token=ENCODED_SECRET
+http://192.168.1.10:59290/#token=ENCODED_SECRET&fingerprint=<64-hex-sha256>
 ```
 
 这是插件导入链接，**不是远程网页地址**。不要用浏览器访问来判断插件连接是否成功。剪贴板不可用时，可选中链接手动复制。
 
 ## 权限与凭据
 
-- discovery 与 WebSocket upgrade **不携带凭据**；共享 token 在 Noise 握手内提交。首次 Host 元数据仍是未认证发现，请在可信网络使用，并在依赖首次配对前带外核对 Host 指纹。不做公网映射或公共隧道暴露。
+- discovery 与 WebSocket upgrade **不携带凭据**；共享 token 在 Noise 握手内提交。生成的链接还带 `&fingerprint=`（Host 身份公钥的 SHA-256），客户端在出示 token 证明前核对，从可信渠道导入时首次接触已有锚点。手动填写或不带指纹的旧链接仍属 TOFU。不做公网映射或公共隧道暴露。
 - 完整 URL 含有访问凭据，本机保存的连接也会保留令牌。不要写入对话、截图、日志或版本控制；泄露后更换 Host 令牌。
 - 终端以 Host 系统用户身份运行，默认开启，独立于 Agent 工具审批；不需要时在 Host 本地关闭。
 - 开发服务预览仅允许 `loopback.ports` 明确放行的端口，默认空列表。

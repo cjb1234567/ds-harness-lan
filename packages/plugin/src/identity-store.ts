@@ -182,8 +182,14 @@ export function serverStorageDirectory(root: string, serverUrl: string, role: Re
   return join(root, 'servers', scope, role)
 }
 
+/** Full SHA-256 of the raw public key, lowercase hex. Used as the URL anchor. */
+export function identityFingerprint(publicKey: string): string {
+  return createHash('sha256').update(fromBase64Url(publicKey)).digest('hex')
+}
+
+/** Short, human-readable form of {@link identityFingerprint}. */
 export function fingerprint(publicKey: string): string {
-  const compact = createHash('sha256').update(fromBase64Url(publicKey)).digest('hex').slice(0, 12).toUpperCase()
+  const compact = identityFingerprint(publicKey).slice(0, 12).toUpperCase()
   return compact.match(/.{1,4}/g)!.join(' ')
 }
 

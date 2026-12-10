@@ -17,7 +17,7 @@
 
 Host 与 Client 使用各自本地 deviceId 和 X25519 identity。LAN 授权由共享 token 与 pinned Noise identity 组成，不以设备名称、IP 可达或 UI 选中状态作为身份凭据。
 
-Host 只在 Noise 身份证明与握手内 token 证明都成功后固定新 Client key；已知设备 key 改变拒绝。Client 核对目标 Host key。HTTP discovery 只返回未认证公开元数据，token 不经过 HTTP/WS；但首次 Host 公钥仍属 TOFU，首次信任只能在可信网络、可信 token 交付渠道与带外指纹核对下建立。
+Host 只在 Noise 身份证明与握手内 token 证明都成功后固定新 Client key；已知设备 key 改变拒绝。Client 核对目标 Host key。HTTP discovery 只返回未认证公开元数据，token 不经过 HTTP/WS。连接 URL 可携带 Host 身份公钥的 SHA-256，客户端在出示 token 证明前核对；从可信渠道导入时首次信任有带外锚点，手动输入或不带指纹的旧链接仍属 TOFU。
 
 ## 加密与有界消息
 

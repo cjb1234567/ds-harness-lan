@@ -8,7 +8,7 @@ import { ClientModeRuntime } from '../src/client-runtime.js'
 import { resolveConfig } from '../src/config.js'
 import { ConnectionController } from '../src/connection-controller.js'
 import { HarnessRemoteBridge } from '../src/harness-remote-bridge.js'
-import { IdentityStore } from '../src/identity-store.js'
+import { IdentityStore, identityFingerprint } from '../src/identity-store.js'
 import { LanHostListener } from '../src/lan-host.js'
 import { SafeLogger } from '../src/logging.js'
 import { RpcError, RpcRouter } from '../src/rpc-router.js'
@@ -61,6 +61,8 @@ async function setup() {
     deviceName: 'Client',
     lan: { ...lan, port: listener.status().port!, hosts: [{
       id: configuredId, name: 'Configured Host', host: '127.0.0.1', port: listener.status().port!,
+      // Anchor the real Host key as an imported connection URL would.
+      identityFingerprint: identityFingerprint(host.publicKey),
     }] },
     reconnect: { initialDelayMs: 100, maxDelayMs: 1000, jitter: 0 },
   }, {})

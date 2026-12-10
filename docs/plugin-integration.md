@@ -26,12 +26,12 @@ DSH Desktop Remote 是电脑上的 DSH 插件：同一安装提供 Host listener
 ## 用户连接路径
 
 1. Host 保存监听设置并启用，确认防火墙只放行可信网络。
-2. 从 Host 本地生成连接 URL，安全交给另一台电脑；也可分别填写 IP、端口与 token。
-3. 本机 Remote 面板导入连接数据并连接；它不会导航浏览器到 Host 地址。
+2. 从 Host 本地生成连接 URL（含 Host 身份指纹），安全交给另一台电脑；也可分别填写 IP、端口与 token。
+3. 本机 Remote 面板导入连接数据；带指纹的 URL 会先核对 discovery 公钥再连接，面板不会导航浏览器到 Host 地址。
 4. Noise 身份证明、握手内 token 证明与 capability 校验通过后，选择 Host 的原生 Harness 工作区。
 5. 使用原生会话、历史、模型、权限和工具 UI；退出 Remote 才明确回到本地。
 
-连接 URL 不是 Host 网页。discovery 与 WebSocket upgrade 不携带 token，token 只在 Noise 握手内提交；首次 Host 公钥仍属 TOFU，须阅读[网络](<network.md>)与[加密边界](<end-to-end-encryption.md>)。
+连接 URL 不是 Host 网页。discovery 与 WebSocket upgrade 不携带 token，token 只在 Noise 握手内提交；URL 中的指纹为首次连接提供带外锚点，手动输入或不带指纹的旧链接仍属 TOFU，须阅读[网络](<network.md>)与[加密边界](<end-to-end-encryption.md>)。
 
 ## 原生 carrier 与受限业务桥
 

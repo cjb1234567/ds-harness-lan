@@ -11,6 +11,7 @@
 - 只有真正运行的 `ds-harness-remote`（服务或活跃 Loader entry）才算占用 Gateway；仅配置、已禁用或已崩溃的条目不再阻止本插件启动。
 - 同一页面加载多份本插件时，入口归属改为模块标识令牌，旧实例的清理不会释放当前实例仍持有的入口。
 - 局域网连接不再在 HTTP discovery 或 WebSocket upgrade 中携带共享 token，只暴露公开 Host 元数据；token 改为 Noise IK 第一条握手消息内的加密证明，Host 在固定 Client 身份与开放业务之前校验。证明绑定 prologue 与 Noise 实际证明的 Client 静态公钥，不能跨连接或跨会话移植。同一局域网的被动监听者无法获得 token。首次 Host 公钥仍来自未认证 discovery（TOFU），首次配对前应带外核对指纹。
+- Host 生成的连接 URL 新增可选的 `&fingerprint=`（Host 身份公钥的 SHA-256）。客户端导入后会在出示 token 证明前核对 discovery 公钥，指纹不符立即拒绝；从可信渠道导入 URL 时首次连接已有带外锚点，中间人只能造成 DoS。手动输入或不带指纹的旧链接仍按 TOFU 处理。
 - 已知限制：两个 Remote 插件不能同时接管同一个 Harness Gateway，因此同一时间只使用其中一个。
 
 ### English
@@ -20,6 +21,7 @@
 - Only a running `ds-harness-remote` (service or live Loader entry) counts as owning the Gateway; configured, disabled or crashed rows no longer block this plugin.
 - Name the page-wide entry owner by client module id, so cleaning up an older installed copy no longer releases the entry the current copy still owns.
 - LAN connections no longer send the shared token in HTTP discovery or the WebSocket upgrade; only public Host metadata is exposed, and the token is proved inside the first Noise IK handshake message and checked by the Host before pinning the Client or opening business routing. Passive LAN observers cannot obtain the token, and the proof cannot be replayed on another connection. The first-contact Host public key is still unauthenticated discovery (TOFU); verify the fingerprint out of band before first pairing.
+- Generated connection URLs now carry an optional `&fingerprint=` (SHA-256 of the Host identity key). After import the client checks the discovery key before revealing the token proof and fails closed on a mismatch, so a URL from a trusted channel anchors first contact and an on-path attacker can only cause DoS. Manual entry or older URLs without the fingerprint remain TOFU.
 - Known limitation: the two Remote plugins cannot both own the same Harness Gateway, so use one at a time.
 
 ## 0.2.0-beta.1 — 2026-12-10

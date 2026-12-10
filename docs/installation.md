@@ -68,14 +68,14 @@ The plugin is enabled by default, but **LAN listening is off by default**. Openi
 Example:
 
 ```text
-http://192.168.1.10:59290/#token=ENCODED_SECRET
+http://192.168.1.10:59290/#token=ENCODED_SECRET&fingerprint=<64-hex-sha256>
 ```
 
 This is a plugin-import link, **not a remote website address**. Opening it in a browser is not a connection test. If clipboard access fails, select the link and copy manually.
 
 ## Permissions and credentials
 
-- Discovery and the WebSocket upgrade carry **no credential**; the shared token is proved inside the Noise handshake. First-contact Host metadata is unauthenticated discovery, so use only a trusted network and verify the Host fingerprint out of band before relying on first pairing. Never expose the listener through public port forwarding or a public tunnel.
+- Discovery and the WebSocket upgrade carry **no credential**; the shared token is proved inside the Noise handshake. Generated URLs also carry `&fingerprint=` (SHA-256 of the Host identity key); the client verifies it before revealing the token proof, so a URL from a trusted channel anchors first contact. Manual entry or older URLs without the fingerprint remain TOFU. Never expose the listener through public port forwarding or a public tunnel.
 - The full URL is a credential, and saved connections retain tokens locally. Keep these out of conversations, screenshots, logs and version control. Rotate the Host token if exposed.
 - Terminals run as the Host OS user, are enabled by default and are independent of Agent tool approvals. Disable remote terminals locally if unnecessary.
 - Development previews require an explicit `loopback.ports` allowlist, empty by default.

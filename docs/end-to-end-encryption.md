@@ -12,7 +12,7 @@ DSH Desktop Remote 在本机插件与 Host 插件之间建立 Noise 安全通道
 
 LAN 使用**共享 token 加固定的 Noise identity**授权，不依赖账号 membership。
 
-1. 本机插件请求 Host 公开信息（未认证的 `deviceId`、公钥与版本元数据），HTTP 层不发送 token。
+1. 本机插件请求 Host 公开信息（未认证的 `deviceId`、公钥与版本元数据），HTTP 层不发送 token。若连接 URL 带有 `fingerprint`，先用它核对 discovery 公钥的 SHA-256；不一致立即拒绝。
 2. 通过无凭据的 WebSocket upgrade 建立连接，双方交换设备标识并开始 Noise IK。
 3. Client 在第一条 Noise 握手消息的加密 payload 中提交共享 token 证明；Host 在固定 Client 身份与接受业务之前校验它。
 4. Client 核对 Host 静态公钥，在 Noise 身份证明和加密 capability 探测成功后固定新 Host key；Host 在 Noise 身份证明与 token 证明成功后固定新 Client key。
@@ -20,7 +20,7 @@ LAN 使用**共享 token 加固定的 Noise identity**授权，不依赖账号 m
 
 共享 token 不进入 HTTP header 或 WebSocket upgrade，同一局域网的被动监听者看不到它。证明的 HMAC 消息同时绑定 prologue（connectionId 与双方 deviceId）和 **Noise 握手中实际证明的 Client 静态公钥**。这一点是必要的：connectionId 由 Host 侧选择，伪造 Host 的中间人可以把真实 Host 的 connectionId 转给客户端，若证明只绑定 prologue，它就能把客户端算出的 HMAC 移植到自己的 Host 会话。绑定静态公钥后，真实 Host 用 Noise 实际证明的公钥重算 HMAC，中间人无法证明被害客户端的私钥，用自己的 key 又会得到不同 HMAC。若它只转发原始 WS，message 1 加密给中间人自己的 key，真实 Host 也无法解密。因此中间人既不能反推 token，也不能借用客户端身份，token 太弱时仍可能被离线字典攻击。
 
-真正的残留风险是 **Host 冒充**：首次连接的 Host 公钥来自未认证 discovery（TOFU），中间人可以用自己的 key 冒充 Host，让客户端 pin 到伪造身份，并在后续连接中继续把数据发给它；阻断握手则形成 DoS。因此仍不能宣称不可信网络上的首次配对能抵御主动中间人；需要带外核对 Host 指纹，并保持高熵的随机 token。
+首次连接的 Host 公钥来自未认证 discovery。**连接 URL 携带的 `fingerprint` 就是带外锚点**：Host 面板生成链接时写入 Host 公钥的 SHA-256，客户端在出示 token 证明前核对，伪造 discovery 响应的中间人无法通过。因此从可信渠道导入 URL 时，主动中间人只剩 DoS；手动填写地址或不带指纹的旧 URL 仍是 TOFU，需要人工核对指纹。Host 若被入侵或被冒充仍可能泄露数据，token 太弱也可能被离线猜测，因此请使用可信网络、高熵 token 并核对主机指纹。
 
 请在可信网络使用，通过可信渠道交换 token，限制 listener 防火墙范围，不将端口暴露公网。连接 URL 包含 token，即使 token 位于 fragment，整个链接仍应作为秘密处理。
 

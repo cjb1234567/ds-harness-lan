@@ -92,7 +92,7 @@ Desktop 的保留 `desktop` profile 请使用其自带插件管理或官方 laun
 
 ## 安全
 
-- **首次接触使用未认证发现。** `GET /lan/v1/host` 与 WebSocket upgrade 不携带凭据，只暴露公开 Host 元数据；共享 token 在 Noise 握手内提交，同一局域网的被动监听者看不到它。首次 Host 公钥仍来自未认证 discovery（TOFU）：依赖首次配对前应带外核对 Host 指纹，discovery 不代表可以在不可信网络中安全配对。
+- **首次接触使用未认证发现，但可由 URL 指纹锚定。** `GET /lan/v1/host` 与 WebSocket upgrade 不携带凭据，只暴露公开 Host 元数据；共享 token 在 Noise 握手内提交，同一局域网的被动监听者看不到它。Host 面板生成的连接 URL 还带 `&fingerprint=`（Host 身份公钥的 SHA-256）；客户端在出示 token 证明前核对它，因此从可信渠道导入 URL 时首次接触已有锚点，路径上的中间人只能造成 DoS。手动填写地址或不带指纹的旧链接仍属 TOFU：依赖首次配对前应带外核对 Host 指纹。
 - **token 与完整连接 URL 都是凭据。** URL fragment 可减少误发 HTTP 请求时的泄漏，但不代表可以公开分享。不得写入日志、截图、公开消息或版本库；泄露后请更换 Host token。
 - **使用可信网络与防火墙。** 不要通过公网端口转发或公开隧道暴露 LAN 监听。优先绑定具体可信网卡，而非所有网卡。
 - **原生权限保持生效。** 远程访问仍受 Host 校验的工作区／会话归属和固定端点白名单约束；LAN 连接不提供无限制访问。

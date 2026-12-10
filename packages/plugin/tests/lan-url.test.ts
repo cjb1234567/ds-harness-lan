@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatLanConnectionUrl, parseLanConnectionUrl, type LanConnectionAddress } from '../src/lan-url.js'
 
 const address: LanConnectionAddress = { host: '192.168.1.20', port: 59090, accessToken: 'lan-test-token-1234567890' }
+const identityFingerprint = '0123456789abcdef'.repeat(4)
 const url = (authority: string, fragment = `token=${address.accessToken}`) => `http://${authority}/#${fragment}`
 
 // These tests protect the credential import boundary, not presentation details.
@@ -15,6 +16,7 @@ describe('LAN connection URL credential boundary', () => {
       { name: 'IPv6 mapped', value: { ...address, host: '::ffff:c000:280' } },
       { name: 'encoding and padding', value: { ...address, accessToken: '  1234567890123456 +&=#?/%:中文😀  ' } },
       { name: 'URI unescaped characters', value: { ...address, accessToken: "1234567890123456-_.!~*'()" } },
+      { name: 'identity fingerprint anchor', value: { ...address, identityFingerprint } },
     ]
     for (const { name, value } of scenarios) {
       const encoded = formatLanConnectionUrl(value)
@@ -22,10 +24,13 @@ describe('LAN connection URL credential boundary', () => {
       const parsed = new URL(encoded)
       expect.soft(parsed.search, name).toBe('')
       expect.soft(parsed.pathname, name).toBe('/')
-      expect.soft(parsed.hash, name).toBe(`#token=${encodeURIComponent(value.accessToken)}`)
+      const anchor = value.identityFingerprint === undefined ? '' : `&fingerprint=${value.identityFingerprint}`
+      expect.soft(parsed.hash, name).toBe(`#token=${encodeURIComponent(value.accessToken)}${anchor}`)
     }
     expect(formatLanConnectionUrl(address)).toBe('http://192.168.1.20:59090/#token=lan-test-token-1234567890')
     expect(formatLanConnectionUrl({ ...address, host: '::1' })).toBe('http://[::1]:59090/#token=lan-test-token-1234567890')
+    expect(formatLanConnectionUrl({ ...address, identityFingerprint }))
+      .toBe(`http://192.168.1.20:59090/#token=lan-test-token-1234567890&fingerprint=${identityFingerprint}`)
   })
 
   it('handles default port 80 explicitly and after browser URL normalization', () => {
@@ -73,6 +78,14 @@ describe('LAN connection URL credential boundary', () => {
       url('127.0.0.1:59090', `Token=${token}`), url('127.0.0.1:59090', `token=${token}%`),
       url('127.0.0.1:59090', `token=${token}%FF`), url('127.0.0.1:59090', `token=${token}+value`),
       url('127.0.0.1:59090', `token=${token}%2f`), url('127.0.0.1:59090', `token=%6Can-test-token-1234567890`),
+      url('127.0.0.1:59090', `fingerprint=${identityFingerprint}&token=${token}`),
+      url('127.0.0.1:59090', `token=${token}&fingerprint=${identityFingerprint.toUpperCase()}`),
+      url('127.0.0.1:59090', `token=${token}&fingerprint=${identityFingerprint.slice(1)}`),
+      url('127.0.0.1:59090', `token=${token}&fingerprint=${identityFingerprint}0`),
+      url('127.0.0.1:59090', `token=${token}&fingerprint=${'g'.repeat(64)}`),
+      url('127.0.0.1:59090', `token=${token}&fingerprint=`),
+      url('127.0.0.1:59090', `token=${token}&fingerprint=${identityFingerprint}&`),
+      url('127.0.0.1:59090', `token=${token}&fingerprint=${identityFingerprint}&fingerprint=${identityFingerprint}`),
       ` ${formatLanConnectionUrl(address)}`, `${formatLanConnectionUrl(address)} `,
       `http://127.0.0.1:59090\\/#token=${token}`, `http://%31%32%37.0.0.1:59090/#token=${token}`,
       'http://127.0.0.1:59090/', 'http://127.0.0.1:59090/#',
@@ -119,6 +132,10 @@ describe('LAN connection URL credential boundary', () => {
     for (const value of [null, undefined, 42, {}, []]) {
       expect.soft(() => formatLanConnectionUrl(value as LanConnectionAddress)).toThrow('Invalid LAN connection URL.')
       expect.soft(() => parseLanConnectionUrl(value as string)).toThrow('Invalid LAN connection URL.')
+    }
+    for (const badge of ['A'.repeat(64), 'a'.repeat(63), 'a'.repeat(65), 'zz'.repeat(32), '', 42]) {
+      expect.soft(() => formatLanConnectionUrl({ ...address, identityFingerprint: badge } as unknown as LanConnectionAddress),
+        `fingerprint ${String(badge)}`).toThrow('Invalid LAN connection URL.')
     }
   })
 })

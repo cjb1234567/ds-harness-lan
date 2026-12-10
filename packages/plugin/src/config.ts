@@ -24,7 +24,7 @@ export interface Config {
     handshakeTimeoutMs?: number
     heartbeatIntervalMs?: number
     maxConnections?: number
-    hosts?: Array<{ id: string; name: string; host: string; port: number; accessToken?: string }>
+    hosts?: Array<{ id: string; name: string; host: string; port: number; accessToken?: string; identityFingerprint?: string }>
   }
   forceRelay?: boolean
   /**
@@ -85,7 +85,7 @@ export interface ResolvedLanConfig {
   handshakeTimeoutMs: number
   heartbeatIntervalMs: number
   maxConnections: number
-  hosts: Array<{ id: string; name: string; host: string; port: number; accessToken?: string }>
+  hosts: Array<{ id: string; name: string; host: string; port: number; accessToken?: string; identityFingerprint?: string }>
 }
 
 export interface ResolvedConfig {
@@ -146,6 +146,7 @@ const entryConfigSchema = s.object({
     maxConnections: s.number(),
     hosts: s.array(s.object({
       id: s.string(), name: s.string(), host: s.string(), port: s.number(), accessToken: s.string(),
+      identityFingerprint: s.string().required(false),
     })),
   }),
   forceRelay: s.boolean(),
@@ -212,6 +213,7 @@ const lanSchema = z.object({
     host: lanIpSchema,
     port: lanPortSchema,
     accessToken: lanTokenSchema.optional(),
+    identityFingerprint: z.string().regex(/^[0-9a-f]{64}$/, 'identityFingerprint must be 64 lowercase hex characters').optional(),
   }).strict()).superRefine((hosts, ctx) => {
     const ids = new Set<string>()
     hosts.forEach((host, index) => {

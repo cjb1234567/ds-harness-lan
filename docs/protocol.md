@@ -58,7 +58,7 @@ LAN listener 是 **HTTP/WS，不是 HTTPS/WSS**。`GET /lan/v1/host` 和 `/lan/v
 - 若中间人只做原始 WS 转发，message 1 加密给中间人自己的 key，真实 Host 无法解密；
 - token 太弱时仍可能被离线字典攻击。
 
-真正的残留问题是首次连接使用的 Host 公钥来自未认证 discovery（TOFU）：中间人可以用自己的 key 冒充 Host，让客户端 pin 到伪造身份并在后续连接中继续信任它，从而把用户数据引向伪造环境；阻断握手则形成 DoS。首次配对不能仅凭本机制抵御这种 Host 冒充，必须带外核对 Host 指纹后才算完成认证。
+真正的残留问题是首次连接使用的 Host 公钥来自未认证 discovery（TOFU）：中间人可以用自己的 key 冒充 Host，让客户端 pin 到伪造身份并在后续连接中继续信任它，从而把用户数据引向伪造环境；阻断握手则形成 DoS。连接 URL 可以携带 Host 身份指纹（§2.5）：客户端在发送 token 证明之前核对 discovery 公钥的 SHA-256，不一致即 `PEER_IDENTITY_MISMATCH`。因此从可信渠道导入的 URL 能在首次配对时锚定 Host 身份，主动中间人只剩 DoS；手动填写地址或没有指纹的旧 URL 仍是 TOFU，必须人工核对指纹后才算完成认证。
 
 因此仍应在可信网络中使用，不要将 listener 暴露到公网。共享 token 的持有者具有配对资格；首次信任不是带外人工核验，不能用“启用了 Noise”代替该步骤。
 
@@ -79,7 +79,7 @@ LAN listener 是 **HTTP/WS，不是 HTTPS/WSS**。`GET /lan/v1/host` 和 `/lan/v
 
 ### 2.4 身份固定与配对提交点
 
-Client 先检查本地已固定的真实 Host deviceId：同 ID 出现不同公钥立即拒绝。新 Host 只有在完成 Noise 私钥证明、且加密 `harness.transport.describe` 成功后才写入信任。
+Client 先检查本地已固定的真实 Host deviceId：同 ID 出现不同公钥立即拒绝。从连接 URL 导入的 Host 条目还保存 `identityFingerprint`；连接时先核对 discovery 公钥的 SHA-256，不一致即拒绝，不进入 Noise 或 token 证明。新 Host 只有在完成 Noise 私钥证明、且加密 `harness.transport.describe` 成功后才写入信任。
 
 Host 对 hello 中已有 ID 的不同公钥提前拒绝，但**不会仅凭 hello 写入信任**。收到有效 Noise step 1、验证 Client static key 与加密 token 证明后，Host 才串行执行再次检查及持久化 pin，避免并发握手覆盖同一 ID 的另一公钥；之后才接受业务连接。
 
@@ -91,12 +91,15 @@ LAN channel 的安全上下文为 `kind: "local-pairing"`；它不要求账号 m
 
 ```text
 http://IP:port/#token=encodeURIComponent(token)
-http://[IPv6]:port/#token=encodeURIComponent(token)
+http://IP:port/#token=encodeURIComponent(token)&fingerprint=<64-hex>
+http://[IPv6]:port/#token=encodeURIComponent(token)&fingerprint=<64-hex>
 ```
+
+`fingerprint` 是 Host 身份公钥原始 32 bytes 的 SHA-256（64 位小写十六进制），由 Host 面板在生成分享链接时写入；它是可选的，没有它时连接仍按 TOFU 处理。Client 导入后，在建立 Noise、发送 token 证明之前，用 discovery 返回的 `identityPublicKey` 重算指纹；不一致立即 `PEER_IDENTITY_MISMATCH`，不会向可疑 Host 出示证明。指纹本身不是秘密，但与 token 同处 fragment，随整条链接一起按凭据交付。
 
 这只是可导入的连接资料，不是 Host 提供的可浏览 UI。fragment 可减少误导航时把 token 发给 HTTP 服务的风险，但整个链接仍是秘密凭据，不应记录或公开。导入只更新本地连接配置，不自动浏览该 URL。
 
-编解码拒绝 DNS、wildcard 目标、凭据 authority、query、非根路径、控制字符及非规范编码。URL 最长 16,384 UTF-16 单元，token 最长 1,024；token 不自动 trim，fragment 必须精确 round-trip `encodeURIComponent`。省略端口按 80 解析；IPv6 使用规范小写压缩形式。
+编解码拒绝 DNS、wildcard 目标、凭据 authority、query、非根路径、控制字符及非规范编码。URL 最长 16,384 UTF-16 单元，token 最长 1,024；token 不自动 trim，fragment 必须精确 round-trip `encodeURIComponent`。`fingerprint` 必须是小写十六进制 64 字符且位于 token 之后，重复、截断、大写或其他参数一律拒绝。省略端口按 80 解析；IPv6 使用规范小写压缩形式。
 
 ## 3. LAN hello、Noise 与传输帧
 

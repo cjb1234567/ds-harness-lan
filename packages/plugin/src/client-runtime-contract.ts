@@ -154,6 +154,8 @@ export interface HostAuthorizationControl {
   reconnectHost(): void
   clearHostAuthorization(): Promise<void>
   localHarnessVersion?(): string | undefined
+  /** Full SHA-256 of the local Host identity key, for share-URL anchoring. */
+  identityKeyFingerprint?(): string | undefined
   authorizeHostAsOwned(accessToken: string, account?: string): Promise<unknown>
   authorizeHostWithAccount(email: string, password: string): Promise<unknown>
   authorizeHostWithCode(code: string): Promise<unknown>

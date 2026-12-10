@@ -13,7 +13,7 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过用户显式配置的 IP、端
   → Host 官方 Typert Remote / 原生 DSH 服务
 ```
 
-Host LAN listener 只提供 discovery 与连接入口，不托管可直接浏览的远程 UI 站点。连接 URL 是供插件导入的秘密连接资料，不是网页地址。discovery 与连接入口只暴露公开元数据、不携带 token；共享 token 在 Noise 握手内提交。首次公钥仍来自未认证发现（TOFU），仅应在可信网络中使用，不应将 listener 暴露公网。路由、身份固定、文件/终端、上传和 loopback 限制见[当前协议](<protocol.md>)，配置操作见[插件指南](<../packages/plugin/README.md>)。
+Host LAN listener 只提供 discovery 与连接入口，不托管可直接浏览的远程 UI 站点。连接 URL 是供插件导入的秘密连接资料，不是网页地址。discovery 与连接入口只暴露公开元数据、不携带 token；共享 token 在 Noise 握手内提交。连接 URL 可携带 Host 身份指纹并在导入时核对，手动输入仍属 TOFU；仅应在可信网络中使用，不应将 listener 暴露公网。路由、身份固定、文件/终端、上传和 loopback 限制见[当前协议](<protocol.md>)，配置操作见[插件指南](<../packages/plugin/README.md>)。
 
 ## 仓库中的独立服务
 

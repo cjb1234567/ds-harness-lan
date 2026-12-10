@@ -138,10 +138,12 @@ export function createRemotePluginOptions(React: ClientReact) {
   return RemotePluginOptions
 }
 
-interface LanHost { id: string; name: string; host: string; port: number; accessToken?: string }
+interface LanHost { id: string; name: string; host: string; port: number; accessToken?: string; identityFingerprint?: string }
 interface LanSettingsView {
   interfaces?: Array<{ name: string; address: string; family: string; internal: boolean }>
   config: { enabled: boolean; bindAddress: string; port: number; accessToken: string; hosts: LanHost[] }
+  /** Full SHA-256 of the local Host identity key, embedded in share URLs. */
+  identityFingerprint?: string
   writable: boolean
   error?: string
   listener?: { configured: boolean; listening: boolean; address?: string; port?: number }
@@ -303,7 +305,12 @@ export function createLanSettingsPanel(React: ClientReact) {
         if (!address || /[\s/?#@]/.test(address) || address.includes('://')) { feedback('remote', { error: t('lanInvalidAddress') }); return }
         if (!validPort(port)) { feedback('remote', { error: t('lanInvalidPort') }); return }
         if (token !== '' && token.trim().length < 16) { feedback('remote', { error: t('lanTokenTooShort') }); return }
-        const entry: LanHost = { id: editing?.id ?? crypto.randomUUID(), name: name.trim() || address, host: address, port: Number(port), ...(token === '' ? {} : { accessToken: token }) }
+        const sameAddress = editing !== undefined && editing.host === address && editing.port === Number(port)
+        const entry: LanHost = {
+          id: editing?.id ?? crypto.randomUUID(), name: name.trim() || address, host: address, port: Number(port),
+          ...(token === '' ? {} : { accessToken: token }),
+          ...(sameAddress && editing.identityFingerprint !== undefined ? { identityFingerprint: editing.identityFingerprint } : {}),
+        }
         if (await save({ hosts: editing === undefined ? [...view.config.hosts, entry] : view.config.hosts.map(item => item.id === entry.id ? entry : item) }, 'remote')) {
           editHost()
           if (shouldConnect) await connect(entry.id)
@@ -318,7 +325,13 @@ export function createLanSettingsPanel(React: ClientReact) {
         try { endpoint = parseLanConnectionUrl(connectionUrl) }
         catch { feedback('remote', { error: t('lanInvalidUrl') }); return }
         const existing = view.config.hosts.find(item => item.host === endpoint.host && item.port === endpoint.port)
-        const entry: LanHost = { ...endpoint, id: existing?.id ?? crypto.randomUUID(), name: existing?.name || endpoint.host }
+        const entry: LanHost = {
+          ...endpoint,
+          // Older URLs carry no anchor; never silently drop an existing one.
+          ...(endpoint.identityFingerprint === undefined && existing?.identityFingerprint !== undefined
+            ? { identityFingerprint: existing.identityFingerprint } : {}),
+          id: existing?.id ?? crypto.randomUUID(), name: existing?.name || endpoint.host,
+        }
         if (await save({ hosts: existing ? view.config.hosts.map(item => item.id === existing.id ? entry : item) : [...view.config.hosts, entry] }, 'remote')) {
           setConnectionUrl(''); if (props.onConnect) await connect(entry.id)
         }
@@ -412,7 +425,10 @@ React.createElement('form', { onSubmit: (event: Event) => { event.preventDefault
       for (const item of addresses) {
         if (shareUrls.some(entry => entry.address === item.address)) continue
         try {
-          shareUrls.push({ ...item, url: formatLanConnectionUrl({ host: item.address, port: view.config.port, accessToken: view.config.accessToken }) })
+          shareUrls.push({ ...item, url: formatLanConnectionUrl({
+            host: item.address, port: view.config.port, accessToken: view.config.accessToken,
+            ...(view.identityFingerprint === undefined ? {} : { identityFingerprint: view.identityFingerprint }),
+          }) })
         } catch { /* Invalid/unavailable addresses and secrets are never shared. */ }
       }
     }

@@ -82,6 +82,19 @@ describe('LAN Client authorization boundary', () => {
     expect(calls).toEqual([])
   })
 
+  it('rejects a discovery key that does not match the connection-URL fingerprint before any server call', async () => {
+    probe.mockResolvedValue(facts)
+    const trustPeer = vi.fn()
+    const identities = { trustedPeer: vi.fn(() => undefined), trustPeer } as unknown as IdentityStore
+    const cfg = config()
+    cfg.lan.hosts = [{ ...cfg.lan.hosts[0]!, identityFingerprint: 'b'.repeat(64) }]
+    const connection = new ClientConnection({ config: cfg, identities, requireIdentity: () => identity,
+      server: {} as ClientServerApi, connectionProgress: undefined, connectionProgressRun: 0,
+      rtcFactoryProvider: vi.fn(), logger })
+    await expect(connection.connect('selection-one')).rejects.toMatchObject({ code: 'PEER_IDENTITY_MISMATCH' })
+    expect(trustPeer).not.toHaveBeenCalled()
+  })
+
   it('rejects a changed real Host identity before starting the carrier or replacing its local pin', async () => {
     probe.mockResolvedValue(facts)
     const trustPeer = vi.fn()

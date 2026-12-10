@@ -14,7 +14,7 @@
 
 [listener](<../../../packages/plugin/src/lan-host.ts>)默认关闭，启用时默认 `0.0.0.0:59290`。HTTP Host 信息接口与 WebSocket upgrade 都不校验凭据，只返回/接受未认证元数据；拒绝浏览器 Origin，并核对 socket authority。只探测已保存端点，不扫描网络。
 
-共享 token 只在 Noise IK 第一条消息的加密 payload 中提交，Host 在 pin 与开放业务之前校验。已知 key 改变拒绝，Host 在身份证明与 token 证明都成功后才持久 pin 新 peer。首次 Host 公钥仍来自未认证 discovery（TOFU），需带外核对指纹。连接级限额、超时、心跳及有界发送/接收队列独立生效。
+共享 token 只在 Noise IK 第一条消息的加密 payload 中提交，Host 在 pin 与开放业务之前校验。已知 key 改变拒绝，Host 在身份证明与 token 证明都成功后才持久 pin 新 peer。连接 URL 可携带 Host 身份公钥的 SHA-256，导入后先核对 discovery 公钥再连接；手动输入或不带指纹的旧链接仍属 TOFU。连接级限额、超时、心跳及有界发送/接收队列独立生效。
 
 详见[网络](<../../network.md>)、[加密](<../../end-to-end-encryption.md>)。
 

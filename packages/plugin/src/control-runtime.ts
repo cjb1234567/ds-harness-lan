@@ -231,8 +231,10 @@ export class PluginControlRuntime {
 
   private lanSettingsView() {
     const current = this.currentConfig()
+    const identityFingerprint = this.host?.identityKeyFingerprint?.()
     return {
       config: current.lan,
+      ...(identityFingerprint === undefined ? {} : { identityFingerprint }),
       listener: {
         configured: this.host?.hostStatus().configured ?? false,
         listening: this.host?.hostStatus().online ?? false,

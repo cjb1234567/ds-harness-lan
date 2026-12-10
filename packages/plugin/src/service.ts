@@ -6,7 +6,7 @@ import { TerminalPolicy } from './terminal-policy.js'
 import { createEvent, type RemoteWorkspaceTypeDescription } from '@dsh-remote/protocol'
 import { ConnectionController } from './connection-controller.js'
 import type { ResolvedConfig } from './config.js'
-import type { HostIdentity, IdentityStore } from './identity-store.js'
+import { identityFingerprint, type HostIdentity, type IdentityStore } from './identity-store.js'
 import {
   harnessSessionGeneration,
   readHarnessDistributionVersion,
@@ -213,6 +213,11 @@ export class HostPluginRuntime {
   currentIdentity(): HostIdentity {
     if (this.identity === undefined) throw new Error('remote runtime has not started')
     return this.identity
+  }
+
+  /** Full SHA-256 of this Host identity key, used to anchor the share URL. */
+  identityKeyFingerprint(): string | undefined {
+    return this.identity === undefined ? undefined : identityFingerprint(this.identity.publicKey)
   }
 
   acceptAuthenticatedPeer(channel: AuthenticatedPeerChannel): Promise<void> {

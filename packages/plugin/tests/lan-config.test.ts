@@ -37,7 +37,8 @@ describe('LAN config', () => {
       handshakeTimeoutMs: 3_000,
       heartbeatIntervalMs: 4_000,
       maxConnections: 2,
-      hosts: [host, { id: 'ipv6', name: 'IPv6', host: '::1', port: 65535, accessToken }],
+      hosts: [host, { id: 'ipv6', name: 'IPv6', host: '::1', port: 65535, accessToken },
+        { id: 'anchored', name: 'Anchored', host: '192.168.1.21', port: 59090, identityFingerprint: '0123456789abcdef'.repeat(4) }],
     }
     expect(resolveConfig({ lan }, {}).lan).toEqual(lan)
     expect(resolveConfig({ lan: { enabled: true, accessToken: '1234567890123456' } }, {}).lan.enabled).toBe(true)
@@ -70,6 +71,19 @@ describe('LAN config', () => {
     for (const address of ['localhost', 'example.com', 'http://192.168.1.20', '192.168.1.20:59090', '[::1]', '256.1.2.3', '127.1', '', ' 127.0.0.1 ']) {
       expect.soft(() => resolveConfig({ lan: { hosts: [{ ...host, host: address }] } }, {}), `host: ${address}`).toThrow()
       expect.soft(() => resolveConfig({ lan: { bindAddress: address } }, {}), `bindAddress: ${address}`).toThrow()
+    }
+  })
+
+  it('accepts only full lowercase-hex identity fingerprints and rejects other anchor forms', () => {
+    const valid = '0123456789abcdef'.repeat(4)
+    expect(resolveConfig({ lan: { hosts: [{ ...host, identityFingerprint: valid }] } }, {}).lan.hosts[0]!.identityFingerprint).toBe(valid)
+    for (const identityFingerprint of ['A'.repeat(64), 'a'.repeat(63), 'a'.repeat(65), 'zz'.repeat(32), '  ' + valid, valid + ' ', '']) {
+      let error: unknown
+      try {
+        resolveConfig({ lan: { hosts: [{ ...host, identityFingerprint }] } }, {})
+      } catch (caught) { error = caught }
+      expect.soft(error, `fingerprint ${String(identityFingerprint)}`).toBeInstanceOf(Error)
+      expect.soft(String(error)).not.toContain('lan-test-token')
     }
   })
 

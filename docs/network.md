@@ -25,7 +25,7 @@ Host 显式启用 LAN listener 后接受入站连接。默认监听地址为 `0.
 
 地址列表只探测显式保存的 IP/端口，不扫描局域网，也不通过 DNS 或公共目录自动发现设备。保存成功不表示 Host 在线，更不表示原生 carrier 可用。
 
-连接 URL 的形式为 `http://IP:port/#token=…`，IPv6 使用方括号；它是供面板导入的连接数据，**不是可浏览的 Host 网页**。fragment 仅减少误导航时的 token 泄漏，完整 URL 仍是秘密凭据。导入相同 IP/端口可更新已有连接，不会把浏览器导航到该地址。
+连接 URL 的形式为 `http://IP:port/#token=…&fingerprint=<64 位小写十六进制>`，IPv6 使用方括号；它是供面板导入的连接数据，**不是可浏览的 Host 网页**。`fingerprint` 是 Host 身份公钥的 SHA-256，由 Host 面板生成，用于在首次连接时锚定 Host 身份；没有它时仍按 TOFU 处理。fragment 仅减少误导航时的 token 泄漏，完整 URL 仍是秘密凭据。导入相同 IP/端口可更新已有连接，不会把浏览器导航到该地址。
 
 ## 连接阶段
 
@@ -38,7 +38,7 @@ Host 显式启用 LAN listener 后接受入站连接。默认监听地址为 `0.
 
 这条 IP + 端口直连路径使用 HTTP/WS，不是 WebRTC，也不进行 P2P 连接协商；不需要 ICE、STUN 或 TURN。listener 拒绝带浏览器 Origin 的请求，并检查请求 authority 与实际目标 socket，因此不能把浏览器直接当作 LAN transport 客户端。
 
-**共享 token 不进入 HTTP header 或 WebSocket upgrade**，只在 Noise 握手内提交，因此同一局域网的被动监听者看不到它。但 discovery 返回的 Host 公钥没有独立认证，首次配对仍属 TOFU：主动中间人可在首次连接时替换该公钥，需要带外核对指纹才能完成认证。只在可信网络使用，并通过可信渠道交付 token；完整威胁边界见[端到端加密](<end-to-end-encryption.md>)。
+**共享 token 不进入 HTTP header 或 WebSocket upgrade**，只在 Noise 握手内提交，因此同一局域网的被动监听者看不到它。discovery 返回的 Host 公钥本身没有独立认证；导入带 `fingerprint` 的 URL 时，客户端会在出示 token 证明前核对公钥摘要，主动中间人因此只能阻断连接（DoS），无法冒充 Host。手动填写地址或不带指纹的旧链接仍属 TOFU，需要人工核对指纹。只在可信网络使用，并通过可信渠道交付 token；完整威胁边界见[端到端加密](<end-to-end-encryption.md>)。
 
 ## 超时、状态与恢复
 

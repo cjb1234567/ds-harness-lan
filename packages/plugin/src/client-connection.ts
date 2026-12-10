@@ -25,7 +25,7 @@ import { LanTransport } from './lan-transport.js'
 import { lanHostEndpoint, resolveLanHost } from './lan-discovery.js'
 import type { ResolvedConfig } from './config.js'
 import type { HostIdentity, IdentityStore, TrustedPeer } from './identity-store.js'
-import { fingerprint } from './identity-store.js'
+import { fingerprint, identityFingerprint } from './identity-store.js'
 import type { SafeLogger } from './logging.js'
 import type { ServerHostDevice } from './server-api.js'
 import { ClientServerApi } from './server-api.js'
@@ -206,6 +206,12 @@ export class ClientConnection {
     try {
       const config = this.context.config.lan
       const { host, facts } = await resolveLanHost(config, targetDeviceId, signal)
+      // A URL imported from a trusted channel can anchor the Host key. Verify
+      // discovery against it before the client reveals the shared-token proof.
+      if (host.identityFingerprint !== undefined
+        && identityFingerprint(facts.identityPublicKey) !== host.identityFingerprint) {
+        throw new ClientModeError('PEER_IDENTITY_MISMATCH', 'The LAN Host identity does not match the connection URL fingerprint.')
+      }
       this.updateConnectionProgress(progressRunId, 'authorizing-peer')
       // Discovery is unauthenticated Host metadata, not Server membership or
       // proof of identity. Pin the real Host key separately from the configured
