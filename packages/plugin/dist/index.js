@@ -86754,6 +86754,8 @@ var RpcError = class extends Error {
 function safeErrorCode(error62) {
   if (error62 instanceof RpcError) return error62.code;
   if (error62 instanceof external_exports.ZodError) return "INVALID_MESSAGE";
+  const code = typeof error62 === "object" && error62 !== null && "code" in error62 ? error62.code : void 0;
+  if (typeof code === "string" && /^[A-Z][A-Z0-9_]{2,63}$/.test(code)) return code;
   return "INTERNAL_ERROR";
 }
 
@@ -89453,6 +89455,7 @@ var CodexLiveProjection = class {
 };
 
 // src/codex/virtual-harness.ts
+var MAX_CODEX_HISTORY_PAGE_MESSAGES = 200;
 var CodexVirtualHarness = class _CodexVirtualHarness {
   constructor(client, host, sessionGeneration = "legacy", hostCarrier) {
     this.client = client;
@@ -90138,13 +90141,14 @@ var CodexVirtualHarness = class _CodexVirtualHarness {
     return void 0;
   }
   async readHistoryPage(threadId, page, signal) {
+    const maxMessages = page.maxMessages === void 0 ? void 0 : Math.min(page.maxMessages, MAX_CODEX_HISTORY_PAGE_MESSAGES);
     let value;
     try {
       value = record5(await this.client.request("dsh/sessionHistory", {
         threadId,
         ...page.beforeSeq === void 0 ? {} : { beforeSeq: page.beforeSeq },
         ...page.throughSeq === void 0 ? {} : { throughSeq: page.throughSeq },
-        ...page.maxMessages === void 0 ? {} : { maxMessages: page.maxMessages }
+        ...maxMessages === void 0 ? {} : { maxMessages }
       }, signal));
     } catch (error62) {
       if (!isLegacySessionHistoryUnsupported(error62)) throw error62;
@@ -90163,7 +90167,7 @@ var CodexVirtualHarness = class _CodexVirtualHarness {
         {
           beforeSeq: page.beforeSeq,
           throughSeq: page.throughSeq,
-          maxMessages: page.maxMessages
+          maxMessages
         }
       );
     }
@@ -91820,7 +91824,7 @@ function normalizeServerUrl(value) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = "0.2.0-beta.2";
+var PLUGIN_VERSION = "0.2.0-beta.3";
 
 // src/server-api.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
@@ -103935,11 +103939,8 @@ var RpcRouter = class {
 function errorResponse2(requestId, error62) {
   const code = safeErrorCode(error62);
   if (error62 instanceof RpcError) return createRpcError(requestId, code, error62.message, error62.details, error62.retryable);
-  return createRpcError(
-    requestId,
-    code,
-    code === "INVALID_MESSAGE" ? "The RPC parameters are invalid." : "The Host could not complete the request."
-  );
+  const message = code === "INVALID_MESSAGE" ? "The RPC parameters are invalid." : code === "INTERNAL_ERROR" ? "The Host could not complete the request." : `The Host could not complete the request (${code}).`;
+  return createRpcError(requestId, code, message);
 }
 
 // src/file-viewer-contract.ts

@@ -2,6 +2,20 @@
 
 > **Current scope / 当前范围（2026-12-10）：本插件重新接入 CodeX 与 ACP Agent 工作区（Cursor、Claude、Antigravity、Pi、OpenCode），同时保留原生 Harness 与 LAN 边界。早期「仅原生 Harness」记录仅用于追溯。CodeX/ACP agent workspaces are available again; earlier native-Harness-only entries are historical.**
 
+## 0.2.0-beta.3 — 2026-12-10
+
+> 测试版：npm `beta` dist-tag；`latest` 仍为 `0.1.1`。Beta release on the npm `beta` dist-tag; `latest` remains `0.1.1`.
+
+### 中文
+
+- 修复打开 CodeX 会话时，Harness 请求最多 500 条历史记录被 Host 的 200 条上限拒绝，界面报「The CodeX call parameters are invalid」。客户端现在按 Host 上限分页，并继续通过 `hasMore` 加载更早记录。
+- Host 对后端领域错误保留安全错误码；ACP 历史失败时界面会显示具体代码（例如 `OPENCODE_HISTORY_*`），便于定位 OpenCode 历史加载问题。
+
+### English
+
+- Fix CodeX history failing with “The CodeX call parameters are invalid” when Harness requests up to 500 messages but the Host policy caps a page at 200. The client now pages at the Host limit and keeps loading older records through `hasMore`.
+- Preserve safe domain error codes for ACP history failures so the UI can name the failing OpenCode path (for example `OPENCODE_HISTORY_*`).
+
 ## 未发布 — Unreleased
 
 ## 0.2.0-beta.2 — 2026-12-10

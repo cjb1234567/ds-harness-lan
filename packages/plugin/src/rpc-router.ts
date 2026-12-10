@@ -251,9 +251,12 @@ export class RpcRouter {
 function errorResponse(requestId: string, error: unknown): RemoteMessage<RpcErrorPayload> {
   const code = safeErrorCode(error)
   if (error instanceof RpcError) return createRpcError(requestId, code, error.message, error.details, error.retryable)
-  return createRpcError(
-    requestId,
-    code,
-    code === 'INVALID_MESSAGE' ? 'The RPC parameters are invalid.' : 'The Host could not complete the request.',
-  )
+  const message = code === 'INVALID_MESSAGE'
+    ? 'The RPC parameters are invalid.'
+    : code === 'INTERNAL_ERROR'
+      ? 'The Host could not complete the request.'
+      // Typed backend failures keep a constant-shaped code; expose it so the
+      // user can report the failing domain without leaking the raw message.
+      : `The Host could not complete the request (${code}).`
+  return createRpcError(requestId, code, message)
 }

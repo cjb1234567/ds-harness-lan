@@ -71,6 +71,9 @@ import {
   string,
 } from './virtual-values.js'
 
+/** Host policy bounds one CodeX history page to 200 messages. */
+const MAX_CODEX_HISTORY_PAGE_MESSAGES = 200
+
 /**
  * A plugin-owned virtual Harness target. It projects CodeX Thread/Turn data at
  * the existing Typert carrier boundary, so every UI layer above the
@@ -786,13 +789,19 @@ export class CodexVirtualHarness implements RemoteTypertGatewayTarget {
     page: { beforeSeq?: number; throughSeq?: number; maxMessages?: number },
     signal?: AbortSignal,
   ): Promise<CodexNativeHistoryPage> {
+    // Harness requests up to 500 messages for a history page, while the Host
+    // policy bounds one CodeX page to 200. Clamp here and let hasMore drive the
+    // next request instead of sending parameters the Host must reject.
+    const maxMessages = page.maxMessages === undefined
+      ? undefined
+      : Math.min(page.maxMessages, MAX_CODEX_HISTORY_PAGE_MESSAGES)
     let value: unknown
     try {
       value = record(await this.client.request('dsh/sessionHistory', {
         threadId,
         ...(page.beforeSeq === undefined ? {} : { beforeSeq: page.beforeSeq }),
         ...(page.throughSeq === undefined ? {} : { throughSeq: page.throughSeq }),
-        ...(page.maxMessages === undefined ? {} : { maxMessages: page.maxMessages }),
+        ...(maxMessages === undefined ? {} : { maxMessages }),
       }, signal))
     } catch (error) {
       if (!isLegacySessionHistoryUnsupported(error)) throw error
@@ -815,7 +824,7 @@ export class CodexVirtualHarness implements RemoteTypertGatewayTarget {
         {
           beforeSeq: page.beforeSeq,
           throughSeq: page.throughSeq,
-          maxMessages: page.maxMessages,
+          maxMessages,
         },
       )
     }
