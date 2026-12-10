@@ -1,6 +1,7 @@
 import { hostname, networkInterfaces } from 'node:os'
 import { isIP } from 'node:net'
 import { randomBytes } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import type { ControlResult } from './control-result.js'
 import { parseLanConfig, resolveConfig, type Config, type ConfigInput, type ResolvedConfig } from './config.js'
 import {
@@ -14,6 +15,8 @@ import { ClientServerApi, HostServerApi } from './server-api.js'
 import { ServerCredentialStore } from './server-credentials.js'
 import { registerControlRoute, type HostWebServerLike } from './control-route.js'
 import { ControlStatusStream } from './control-stream.js'
+import { codexBinaryCandidates } from './codex/domain.js'
+import { cursorBinaryCandidates } from './acp/gateway.js'
 
 export interface PluginSettingsView {
   config: Config
@@ -22,6 +25,7 @@ export interface PluginSettingsView {
   applies: 'live' | 'restart'
   association?: PluginAssociation
   associations: Partial<Record<'host' | 'client', PluginAssociation>>
+  acpAvailability?: Record<string, boolean>
 }
 
 export interface PluginAssociation {
@@ -167,6 +171,11 @@ export class PluginControlRuntime {
       if (endpoint === 'settings.configure') return ok(await this.configure(payload))
       if (endpoint === 'settings.server.set') return ok(await this.setServer(payload))
       if (endpoint === 'settings.role.set') return ok(await this.setRole(payload))
+      if (endpoint === 'settings.codex.set') return ok(await this.setCodex(payload))
+      if (endpoint === 'settings.cursor.set') return ok(await this.setCursor(payload))
+      if (endpoint === 'settings.acp.set') return ok(await this.setAcp(payload))
+      if (endpoint === 'settings.acp.add') return ok(await this.addAcp(payload))
+      if (endpoint === 'settings.acp.remove') return ok(await this.removeAcp(payload))
       if (endpoint === 'settings.logout') return ok(await this.logout())
       if (endpoint === 'host.authorization.set' && this.client !== undefined) {
         const value = record(payload)
@@ -419,6 +428,84 @@ export class PluginControlRuntime {
     return this.settingsView()
   }
 
+  private async setCodex(payload: unknown): Promise<PluginSettingsView> {
+    if (this.settings === undefined) {
+      throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+    }
+    const enabled = record(payload).enabled
+    if (typeof enabled !== 'boolean') {
+      throw new ClientModeError('INVALID_MESSAGE', 'Codex Remote enabled must be a boolean.')
+    }
+    return this.setAcp({ backend: 'codex', enabled })
+  }
+
+  private async setCursor(payload: unknown): Promise<PluginSettingsView> {
+    if (this.settings === undefined) {
+      throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+    }
+    const enabled = record(payload).enabled
+    if (typeof enabled !== 'boolean') {
+      throw new ClientModeError('INVALID_MESSAGE', 'Cursor Remote enabled must be a boolean.')
+    }
+    const current = editableConfig(this.currentConfig())
+    const next = resolveConfig({
+      ...current,
+      cursor: { ...current.cursor, enabled },
+      acp: {
+        enabled: enabled || current.acp?.enabled === true,
+        backends: current.acp?.backends?.map(item => item.id === 'cursor' ? { ...item, enabled } : item),
+      },
+    })
+    await this.settings.replace(editableConfig(next))
+    await this.host?.setAgentBackends?.(this.currentConfig())
+    return { ...await this.settingsView(), applies: 'live' }
+  }
+
+  private async setAcp(payload: unknown): Promise<PluginSettingsView> {
+    if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+    const value = record(payload)
+    const backend = value.backend
+    const enabled = value.enabled
+    if (typeof backend !== 'string' || typeof enabled !== 'boolean') throw new ClientModeError('INVALID_MESSAGE', 'ACP backend and enabled are required.')
+    const current = this.currentConfig()
+    if (!current.acp?.backends.some(item => item.id === backend)) throw new ClientModeError('INVALID_MESSAGE', 'Unknown ACP backend.')
+    const backends = current.acp.backends.map(item => item.id === backend ? { ...item, enabled } : item)
+    await this.settings.replace({
+      ...editableConfig(current),
+      ...(backend === 'cursor' ? { cursor: { ...current.cursor, enabled } } : {}),
+      ...(backend === 'codex' ? { codex: { ...current.codex, enabled } } : {}),
+      acp: { enabled: enabled || current.acp.enabled, backends },
+    })
+    await this.host?.setAgentBackends?.(this.currentConfig())
+    return { ...await this.settingsView(), applies: 'live' }
+  }
+
+  private async addAcp(payload: unknown): Promise<PluginSettingsView> {
+    if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+    const value = record(payload)
+    if (typeof value.id !== 'string' || typeof value.command !== 'string' || !Array.isArray(value.args) || !value.args.every(item => typeof item === 'string')) {
+      throw new ClientModeError('INVALID_MESSAGE', 'ACP name, command, and arguments are required.')
+    }
+    const current = this.currentConfig()
+    if (value.id === 'kimi') throw new ClientModeError('INVALID_MESSAGE', 'Kimi is not implemented.')
+    if (current.acp?.backends.some(item => item.id === value.id)) throw new ClientModeError('INVALID_MESSAGE', 'ACP backend already exists.')
+    const backends = [...(current.acp?.backends ?? []), { id: value.id, command: value.command, args: value.args, enabled: false }]
+    const next = resolveConfig({ ...editableConfig(current), acp: { enabled: current.acp?.enabled ?? true, backends } })
+    await this.settings.replace(editableConfig(next))
+    await this.host?.setAgentBackends?.(this.currentConfig())
+    return { ...await this.settingsView(), applies: 'live' }
+  }
+
+  private async removeAcp(payload: unknown): Promise<PluginSettingsView> {
+    if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+    const id = record(payload).id
+    if (typeof id !== 'string' || ['codex', 'cursor', 'antigravity', 'pi', 'claude', 'opencode'].includes(id)) throw new ClientModeError('INVALID_MESSAGE', 'Only custom ACP backends can be removed.')
+    const current = this.currentConfig()
+    const backends = (current.acp?.backends ?? []).filter(item => item.id !== id)
+    await this.settings.replace(editableConfig({ ...current, acp: { enabled: current.acp?.enabled ?? true, backends } }))
+    await this.host?.setAgentBackends?.(this.currentConfig())
+    return { ...await this.settingsView(), applies: 'live' }
+  }
   private async authorizeOwnedRole(
     serverUrl: string,
     sourceRole: 'host' | 'client',
@@ -481,6 +568,7 @@ export class PluginControlRuntime {
       writable: this.settings !== undefined,
       applies: 'restart',
       associations,
+      acpAvailability: Object.fromEntries((config.acp?.backends ?? []).map(item => [item.id, backendCommandAvailable(item.id, item.command ?? '')])),
       ...(association === undefined ? {} : { association }),
     }
   }
@@ -522,6 +610,16 @@ export class PluginControlRuntime {
   }
 }
 
+function backendCommandAvailable(backend: string, command: string): boolean {
+  const candidates = backend === 'codex' ? codexBinaryCandidates(command)
+    : backend === 'cursor' || backend === 'antigravity' || backend === 'opencode' ? cursorBinaryCandidates(command) : [command]
+  return candidates.some(commandAvailable)
+}
+
+function commandAvailable(command: string): boolean {
+  try { execFileSync(process.platform === 'win32' ? 'where' : 'which', [command], { stdio: 'ignore' }); return true } catch { return false }
+}
+
 function editableConfig(config: ResolvedConfig): Config {
   return {
     enabled: config.enabled,
@@ -541,6 +639,15 @@ function editableConfig(config: ResolvedConfig): Config {
           jitter: config.reconnect.jitter,
         }
       : false,
+    codex: {
+      enabled: config.codex.enabled,
+      binary: config.codex.binary,
+    },
+    cursor: {
+      enabled: config.cursor.enabled,
+      binary: config.cursor.binary,
+    },
+    ...(config.acp === undefined ? {} : { acp: { enabled: config.acp.enabled, backends: config.acp.backends } }),
   }
 }
 

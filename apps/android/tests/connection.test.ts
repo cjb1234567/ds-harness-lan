@@ -152,7 +152,7 @@ afterEach(async () => {
           expect(core.rpc).toHaveBeenCalledWith('plugin.route.call', { route: 'api/bot', body: { endpoint: 'state', payload: null } }, undefined)
         } else {
           if (outcome === 'replaced') await connection.connect('https://server.example.com', identity, { ...host, deviceId: 'host-2' }, 'synthetic', () => undefined)
-          else { testState.capabilities = ['harness.remote.v1']; await connection.refreshCapabilities() }
+          else { testState.capabilities = ['harness.remote.v1']; await connection.refreshBackends() }
           const spy = vi.spyOn(core, 'rpc')
           await expect(client.call('send', { sessionId: 'bot', text: 'hello' })).rejects.toThrow()
           expect(spy).not.toHaveBeenCalled()
@@ -318,6 +318,67 @@ afterEach(async () => {
     } })
     await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1))
     expect(() => connection.requireProxy()).toThrow()
+    await connection.close()
+  })
+
+  it('requires independent backend capability and readiness and refreshes Host switches live', async () => {
+    const rows = ['cursor', 'antigravity', 'pi'] as const
+    await runScenarios(
+      rows.map((row, index) => {
+        const backend = row
+        return {
+          name: scenarioName(
+            'requires %s capability and readiness and refreshes Host switches live',
+            row,
+            index,
+          ),
+          run: async () => {
+            const capability = `agent.acp.${backend}.v1`
+            const type = { id: backend, name: backend, capability, available: false }
+            testState.capabilities = ['harness.remote.v1', capability]
+            testState.workspaceTypes = [type]
+            const connection = new AndroidRemoteConnection()
+            const available = () =>
+              backend === 'pi' ? connection.hasPi() : backend === 'cursor' ? connection.hasCursor() : connection.hasAntigravity()
+            await connection.connect(
+              'https://server.example.com',
+              identity,
+              host,
+              'access-token',
+              () => undefined,
+              { forceRelay: true },
+            )
+            expect(available()).toBe(false)
+            testState.workspaceTypes = [{ ...type, available: true }]
+            await connection.refreshBackends()
+            expect(available()).toBe(true)
+            testState.capabilities = ['harness.remote.v1', 'agent.acp.v1']
+            await connection.refreshBackends()
+            expect(available()).toBe(false)
+            testState.capabilities = ['harness.remote.v1', capability]
+            await connection.refreshBackends()
+            expect(available()).toBe(true)
+            testState.workspaceTypes = [{ ...type, available: false }]
+            await connection.refreshBackends()
+            expect(available()).toBe(false)
+            await connection.close()
+          },
+        }
+      }),
+      async () => {
+        await prepareScenario1()
+      },
+    )
+  })
+
+  it('preserves CodeX capability discovery for Hosts without workspaceTypes', async () => {
+    testState.capabilities = ['harness.remote.v1', 'codex.appserver.v1', 'codex.appserver.transfer.v1']
+    const connection = new AndroidRemoteConnection()
+    await connection.connect('https://server.example.com', identity, host, 'access-token', () => undefined, { forceRelay: true })
+    expect(connection.hasCodex()).toBe(true)
+    testState.workspaceTypes = [{ id: 'codex', name: 'CodeX', capability: 'codex.appserver.v1', available: false }]
+    await connection.refreshBackends()
+    expect(connection.hasCodex()).toBe(false)
     await connection.close()
   })
 

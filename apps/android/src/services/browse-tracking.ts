@@ -1,7 +1,7 @@
-import { AppState } from 'react-native'
 import { strings } from '../locales/i18n'
+import { AppState } from 'react-native'
 import { useAppStore } from '../state/store'
-import { browseKey,browsePreference,browseScope,flushBrowseMemory,saveBrowseCatalog,updateBrowseEntry,useBrowseMemory } from './browse-memory'
+import { browseKey, browseScope, useBrowseMemory, updateBrowseEntry, saveBrowseCatalog, browsePreference, flushBrowseMemory } from './browse-memory'
 import { foregroundService } from './foreground-service'
 
 /** Observe display state only; this never submits, resumes or interrupts a turn. */
@@ -32,7 +32,7 @@ export function startBrowseTracking(): () => void {
     }
     for (const session of state.sessions) {
       const id = browseKey(scope, session.sessionId), entry = memory.entries[id]
-      const known = true
+      const known = session.backend !== 'codex' || state.sessionLifecycles[session.sessionId] !== undefined
       const active = state.sessionLifecycles[session.sessionId]?.running ?? session.running
       const watched = entry?.starred || entry?.visitedAt !== undefined || selected?.sessionId === session.sessionId
       const notify = memory.notifications && watched && (AppState.currentState !== 'active' || selected?.sessionId !== session.sessionId)
@@ -41,7 +41,7 @@ export function startBrowseTracking(): () => void {
         running.set(id, active)
       }
       for (const item of state.messages[session.sessionId] ?? []) {
-        const needsInput = (item.kind === 'approval' && item.outcome === undefined && (item.frameRpcId !== undefined)) || (item.kind === 'question' && item.frameRpcId !== undefined && item.outcome === undefined && item.questionState !== 'continued')
+        const needsInput = (item.kind === 'approval' && item.outcome === undefined && (session.backend === 'codex' || item.frameRpcId !== undefined)) || (item.kind === 'question' && item.frameRpcId !== undefined && item.outcome === undefined && item.questionState !== 'continued')
         const questionKey = id + ':' + item.id
         if (needsInput && !questions.has(questionKey)) {
           questions.add(questionKey)

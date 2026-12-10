@@ -29,6 +29,7 @@ import type { SafeLogger } from './logging.js'
 import { ensureHostWorkspaceDirectory, listRemoteDirectory } from './remote-directory-browser.js'
 import { RpcError } from './rpc-router.js'
 import type { LocalTypertGateway, TypertRpcResult } from './typert-gateway-contract.js'
+import { CodexWorkspaceBridge } from './codex-workspace-bridge.js'
 
 type PublishRemoteFrame = (
   event: 'harness.remote.frame' | 'harness.remote.stream.closed',
@@ -215,6 +216,7 @@ export class HarnessRemoteBridge {
     private readonly logger?: SafeLogger,
     private readonly harnessVersion?: string,
     private readonly terminal = new TerminalPolicy(() => false, "", new Map()),
+    private readonly codexWorkspace?: CodexWorkspaceBridge,
   ) {
     this.terminalCarrier = usesDuplexTerminal(harnessVersion) ? new TerminalCarrierCompat(gateway) : undefined
   }
@@ -231,6 +233,19 @@ export class HarnessRemoteBridge {
     }
     await this.checkPluginManagement(params.endpoint, params.payload)
     const reservation = params.endpoint.startsWith('terminal/') ? this.terminal.check(params.endpoint, params.payload) : undefined
+    let codexResult: TypertRpcResult | undefined
+    if (this.codexWorkspace !== undefined) {
+      try {
+        codexResult = await this.codexWorkspace.call(params.endpoint, params.payload, AbortSignal.timeout(60_000))
+      } catch (error) {
+        // Release failed allocations only after their process cleanup succeeds.
+        if (reservation !== undefined) {
+          this.terminal.result(params.endpoint, params.payload, { ok: false, error: { code: error instanceof RpcError ? error.code : 'FAILED', message: '', details: {} } }, reservation)
+        }
+        throw error
+      }
+    }
+    if (codexResult !== undefined) return reservation === undefined ? codexResult : this.terminal.result(params.endpoint, params.payload, codexResult, reservation)
     if (params.endpoint === 'session/canOpenWorkspacePath') {
       return { ok: true, value: true }
     }
@@ -258,7 +273,8 @@ export class HarnessRemoteBridge {
       // The native 0.2.x workspace APIs return binary payloads as Uint8Array.
       // Remote calls cross a JSON-only encrypted frame, so keep the wire
       // contract stable by converting only the two bounded preview responses
-      // to canonical base64.
+      // to canonical base64. (Codex/ACP workspace bridges already return the
+      // wire shape and are left unchanged.)
       const filteredResult = filterSessionListProjections(params.endpoint, result)
       const wireResult = normalizeWorkspaceBinaryResult(params.endpoint,
         this.compactHistoryEnabled && ['session/page', 'session/history', 'subagent/history'].includes(params.endpoint)
@@ -414,7 +430,8 @@ export class HarnessRemoteBridge {
     this.streams.set(params.streamId, { controller })
     let source: AsyncIterable<unknown>
     try {
-      source = await (params.endpoint === 'terminal/follow' && this.terminalCarrier !== undefined
+      source = (this.codexWorkspace === undefined ? undefined : await this.codexWorkspace.open(params.endpoint, params.payload, controller.signal))
+        ?? await (params.endpoint === 'terminal/follow' && this.terminalCarrier !== undefined
           ? this.terminalCarrier.open(params.payload, controller.signal)
           : this.gateway.open(params.endpoint, normalizeWorkspaceChangesPayload(params.endpoint, params.payload, this.harnessVersion), controller.signal))
       controller.signal.throwIfAborted()
@@ -443,7 +460,7 @@ export class HarnessRemoteBridge {
     this.incomingTransfers.clear()
     this.outgoingTransfers.clear()
     for (const [, stream] of streams) stream.controller.abort(reason)
-    await this.gateway.dispose?.()
+    await Promise.all([this.gateway.dispose?.(), this.codexWorkspace?.closeAll()])
   }
 
   private async checkPluginManagement(endpoint: string, payload: unknown): Promise<void> {
@@ -700,6 +717,7 @@ function needsDirectoryFallback(result: TypertRpcResult): boolean {
 const SESSION_PROJECTION_WHITELIST = new Set([
   'permissions',
   'remoteStatusKnown',
+  'codexStatus',
   'inbox',
   'agentTeam',
   'turnOutline',

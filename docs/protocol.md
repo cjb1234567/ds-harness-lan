@@ -419,6 +419,17 @@ approval-answer stop-member-work
 7. 日志不得包含 token/完整连接 URL、私钥、凭据、Prompt、源码、文件内容、工具输出、上传文件名/绝对路径或 loopback headers/body/query。
 8. 大消息、流和句柄必须有界；超限显式失败，不能截断业务内容后伪装完整成功。
 
+## 11. CodeX 与 ACP Agent 数据面
+
+CodeX 与 ACP 使用与 Harness 相互独立的认证业务数据面，仍只运行在已认证的加密 channel 内：
+
+- CodeX：固定 RPC `codex.app.call` / `respond` / `stream.open|close` / `transfer.open|chunk|commit|read|close`，事件 `codex.app.frame`、`codex.app.stream.closed`，传输分块上限 `CODEX_APP_TRANSFER_CHUNK_BYTES`，单次传输上限 `MAX_CODEX_APP_TRANSFER_BYTES`。Host 只转发编译期固定的 App Server allowlist，不开放通用 Agent RPC。
+- ACP：固定 RPC `agent.acp.call` / `respond` / `stream.open|close` / `transfer.*` 及 `acp.initialize` / `session.new` / `session.load` / `session.prompt` / `session.respond_permission` / `session.cancel` / `session.set_mode`，事件 `agent.acp.frame`、`agent.acp.stream.closed`、`agent.acp.catalog.changed`。后端由 Host 配置与检测决定，客户端不能指定任意命令或端点。
+- 工作区、会话、历史、模型和审批都是 Host 侧投影；客户端只持有内存展示状态，不写入 DSH SessionStore/Workspace。工具调用以 Host 用户权限执行并遵循对应 Agent 的审批，文件与终端继续使用各自固定 allowlist 与路径校验。
+- 能力通过 `capability` 协商；未安装或启动失败的后端返回明确不可用状态，不阻断 Harness、LAN 或其他后端。
+
+详细实现边界见 [CodeX Remote](<codex-remote.md>) 与 [ACP Remote](<acp-remote.md>)。
+
 ## 致谢
 
 感谢 [liguobao/ds-harness-remote](<https://github.com/liguobao/ds-harness-remote>) 的 MIT 开源基础，以及 DeepSeek Harness 官方 Typert Remote 能力。保留上游作者与许可。

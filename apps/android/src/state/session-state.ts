@@ -1,5 +1,5 @@
-
-import type { ChatItem,ChatMessage,HistoryEntry,MuxStreamFrame } from '../types'
+import type { CodexTimelineState } from '@dsh-remote/client-core'
+import type { ChatItem, ChatMessage, HistoryEntry, MuxStreamFrame } from '../types'
 import type { AppState } from './store-state'
 
 export function applyFeedback(items: ChatItem[], ratings?: Map<string, ChatMessage['feedback']>): ChatItem[] {
@@ -18,6 +18,17 @@ export function latestHistoryLifecycle(events: HistoryEntry[]): AppState['sessio
     }
   }
   return latest
+}
+
+export function withActiveCodexTurn(timeline: CodexTimelineState, activeTurnId: string | undefined): CodexTimelineState {
+  if (activeTurnId === undefined) return timeline
+  return {
+    ...timeline,
+    activeTurnId,
+    session: timeline.session.status === 'waiting'
+      ? timeline.session
+      : { ...timeline.session, status: 'running' },
+  }
 }
 
 export function isHarnessPromptStarted(frame: MuxStreamFrame): boolean {

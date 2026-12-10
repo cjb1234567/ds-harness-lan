@@ -52,6 +52,23 @@ describe('chat-files utilities', () => {
       expect(formatUploadedFilesPrompt('   test draft   ', [])).toBe('   test draft   ')
     })
 
+    it('formats Claude-style uploaded_files block when user text is empty', () => {
+      const file: StagedFile = {
+        id: 'f1',
+        name: 'notes.txt',
+        size: 100,
+        mimeType: 'text/plain',
+        uri: 'file:///cache/notes.txt',
+        content: 'line 1\nline 2',
+      }
+      const prompt = formatUploadedFilesPrompt('', [file])
+      expect(prompt).toContain('<uploaded_files>')
+      expect(prompt).toContain('name="notes.txt"')
+      expect(prompt).toContain('size="100"')
+      expect(prompt).toContain('line 1\nline 2')
+      expect(prompt).toContain('</uploaded_files>')
+    })
+
     it('combines user question with multiple staged files', () => {
       const textFile: StagedFile = {
         id: 'f1',

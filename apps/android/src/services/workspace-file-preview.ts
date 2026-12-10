@@ -1,5 +1,5 @@
-import { imagePreviewMetadata,MAX_IMAGE_DIMENSION,MAX_IMAGE_PIXELS } from './image-preview-metadata'
-import type { SessionTools,WorkspaceFileStat } from './session-tools'
+import { imagePreviewMetadata, MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from './image-preview-metadata'
+import type { SessionTools, WorkspaceFileStat } from './session-tools'
 
 export type PreviewKind = 'text' | 'image' | 'pdf' | 'office' | 'unsupported'
 
@@ -341,7 +341,7 @@ function encodeBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-/** The shared Gateway restores byte arrays; older carriers keep Base64. */
+/** The shared Gateway restores byte arrays; ACP and older carriers keep Base64. */
 function previewBytes(value: unknown, maxBytes: number): Uint8Array {
   if (value instanceof Uint8Array) {
     if (value.byteLength > maxBytes) throw invalid('The Host returned a preview payload larger than allowed.')

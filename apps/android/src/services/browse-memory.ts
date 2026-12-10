@@ -1,8 +1,8 @@
-import { decryptFrame,encryptFrame,fromBase64Url,toBase64Url } from '@dsh-remote/crypto'
-import { create } from 'zustand'
 import { strings } from '../locales/i18n'
-import type { PromptImage,RemoteDevice,RemoteSession,ServerConfig,WorkspaceView } from '../types'
+import { create } from 'zustand'
 const filesystem = () => import('expo-file-system/legacy')
+import { encryptFrame, decryptFrame, fromBase64Url, toBase64Url } from '@dsh-remote/crypto'
+import type { PromptImage, RemoteDevice, RemoteSession, ServerConfig, WorkspaceView } from '../types'
 
 export type ReadingPosition = { key?: string; offset: number; atBottom: boolean }
 export type BrowseEntry = {
@@ -35,19 +35,18 @@ function safeSession(session: RemoteSession): RemoteSession {
   return { sessionId: session.sessionId, nativeId: session.nativeId, backend: session.backend,
     title: session.title, cwd: session.cwd, updatedAt: session.updatedAt, blank: session.blank,
     parentSessionId: session.parentSessionId, running: false,
-    projections: {values: {remoteStatusKnown: false, }} }
+    projections: {values: {remoteStatusKnown: false, codexStatus: 'unknown'}} }
 }
 function restoreCatalog(catalog: Snapshot['catalogs'][string]): Snapshot['catalogs'][string] {
   // Earlier clients may have cached repeated native catalog rows. Keep drafts/stars
   // keyed by the same ID while restoring one preview per backend and thread.
   const sessions = new Map<string, RemoteSession>()
   for (const session of catalog.sessions) {
-    if (session.backend !== undefined && session.backend !== 'harness') continue
     const id = JSON.stringify([session.backend ?? 'harness', session.sessionId])
     const previous = sessions.get(id)
     if (previous === undefined || session.updatedAt > previous.updatedAt) sessions.set(id, safeSession(session))
   }
-  return {sessions: [...sessions.values()], workspaces: catalog.workspaces.filter(workspace => workspace.backend === undefined || workspace.backend === 'harness').map(workspace => ({
+  return {sessions: [...sessions.values()], workspaces: catalog.workspaces.map(workspace => ({
     ...workspace, sessionIds: [...new Set(workspace.sessionIds)],
   }))}
 }

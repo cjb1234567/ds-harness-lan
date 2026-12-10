@@ -11,6 +11,8 @@ describe('plugin config', () => {
       remoteTools: { enabled: true },
       forceRelay: false,
       reconnect: { enabled: true, initialDelayMs: 1_000, maxDelayMs: 30_000, jitter: 0.2 },
+      codex: { enabled: true, binary: 'codex' },
+      cursor: { enabled: false, binary: 'agent' },
     })
     expect(resolveConfig({}, { DSH_DESKTOP_REMOTE_TERMINAL_ENABLED: 'false' }).terminal.enabled).toBe(false)
   })
@@ -18,6 +20,42 @@ describe('plugin config', () => {
   it('keeps Remote Tools enabled by default while allowing an explicit opt-out', () => {
     expect(resolveConfig({}, {}).remoteTools?.enabled).toBe(true)
     expect(resolveConfig({ remoteTools: { enabled: false } }, {}).remoteTools?.enabled).toBe(false)
+  })
+
+  it('allows the default-on Codex domain to be disabled and rejects obsolete workspace filters', () => {
+    expect(resolveConfig({ codex: { enabled: false } }, {})).toMatchObject({
+      codex: { enabled: false, binary: 'codex' },
+    })
+    expect(resolveConfig({ codex: {
+      enabled: true,
+      binary: '/opt/codex/bin/codex',
+    } }, {})).toMatchObject({
+      codex: { enabled: true, binary: '/opt/codex/bin/codex' },
+    })
+    expect(() => resolveConfig({ codex: { enabled: true, allowedRoots: ['/workspace'] } } as never)).toThrow()
+  })
+
+  it('preserves independent ACP launch options and scopes legacy Cursor configuration to Cursor', () => {
+    const legacy = resolveConfig({ cursor: { enabled: true, binary: '/custom/cursor' } }, {})
+    expect(legacy.acp?.backends.find(item => item.id === 'cursor')).toMatchObject({ enabled: true, command: '/custom/cursor' })
+    expect(legacy.acp?.backends.find(item => item.id === 'antigravity')?.enabled).toBe(false)
+    const config = resolveConfig({ acp: { enabled: false, backends: [
+      { id: 'cursor', enabled: false },
+      { id: 'antigravity', enabled: true, command: '/custom/agy', args: ['--custom'], cwd: '/host' },
+    ] } }, {})
+    expect(config.acp?.enabled).toBe(false)
+    expect(config.acp?.backends.find(item => item.id === 'antigravity')).toEqual({
+      id: 'antigravity', enabled: true, command: '/custom/agy', args: ['--custom'], cwd: '/host',
+    })
+  })
+
+  it('uses one CodeX backend setting and drops unimplemented Kimi', () => {
+    const config = resolveConfig({ codex: { enabled: true, binary: '/old/codex' }, acp: {
+      enabled: true, backends: [{ id: 'codex', enabled: false, command: '/new/codex' }, { id: 'kimi', enabled: true }],
+    } }, {})
+    expect(config.codex).toEqual({ enabled: false, binary: '/new/codex' })
+    expect(config.acp?.backends.some(item => item.id === 'kimi')).toBe(false)
+    expect(resolveConfig({ acp: { enabled: false, backends: [{ id: 'codex', enabled: true }] } }, {}).codex.enabled).toBe(false)
   })
 
   it('allows HTTP on private networks while rejecting insecure public servers and embedded credentials', () => {
@@ -30,11 +68,6 @@ describe('plugin config', () => {
     expect(resolveConfig({ serverUrl: 'http://192.168.1.20:8080' }).serverUrl).toBe('http://192.168.1.20:8080')
     expect(resolveConfig({ serverUrl: 'http://100.79.68.68:8080' }).serverUrl).toBe('http://100.79.68.68:8080')
     expect(normalizeServerUrl('https://REMOTE.example.com/')).toBe('https://remote.example.com')
-  })
-
-  it('discards unknown top-level configuration without adding runtime capabilities', () => {
-    const defaults = resolveConfig({}, {})
-    expect(resolveConfig({ ...{}, obsoleteAgent: { enabled: true, command: 'must-not-run' } } as never, {})).toEqual(defaults)
   })
 
   it('rejects an inverted reconnect range', () => {

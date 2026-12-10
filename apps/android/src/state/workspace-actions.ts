@@ -2,21 +2,33 @@ import * as Haptics from 'expo-haptics'
 import { friendlyError } from '../lib/errors'
 import { workspaceStableKey } from '../lib/workspace-key'
 import { getVisibleWorkspaceSessions } from '../lib/workspace-sessions'
-
-
+import { strings as zhCN } from '../locales/i18n'
+import { loadAntigravityCatalog, mergeAntigravityCatalog } from '../services/antigravity'
+import { createNativeRpcId } from '../services/rpc-id'
+import { createCodexWorkspace, loadCodexCatalog } from '../services/codex'
+import {
+  createAntigravityWorkspace,
+  createCursorWorkspace,
+  createOpencodeWorkspace,
+  createClaudeWorkspace,
+  createPiWorkspace,
+} from '../services/cursor'
+import { loadOpencodeCatalog, mergeOpencodeCatalog } from '../services/opencode'
+import { loadClaudeCatalog, mergeClaudeCatalog } from '../services/claude'
+import { loadPiCatalog, mergePiCatalog } from '../services/pi'
 import type { AndroidRemoteRuntime } from '../services/remote-runtime'
 import { saveFavoriteWorkspaces } from '../services/storage'
-import type { RemoteSession,WorkspaceView } from '../types'
-
-import type { AppState,StoreAccess } from './store-state'
+import type { RemoteSession, WorkspaceView } from '../types'
+import { loadSavedCodexPermissions, withBestCodexPermission } from './codex-session-state'
+import type { AppState, StoreAccess } from './store-state'
 
 interface WorkspaceAccess extends StoreAccess {
   connection: AndroidRemoteRuntime
   getConnectionGeneration(): number
-
+  closeActiveCursorStream(notifyRemote?: boolean): Promise<void>
 }
 
-export function createWorkspaceActions({ set, get, connection, getConnectionGeneration }: WorkspaceAccess): Pick<AppState,
+export function createWorkspaceActions({ set, get, connection, getConnectionGeneration, closeActiveCursorStream }: WorkspaceAccess): Pick<AppState,
   'refreshWorkspaces' | 'workspaceRename' | 'workspaceDelete' | 'workspaceMove' | 'toggleFavoriteWorkspace' | 'removeFavoriteWorkspace' | 'openFavoriteWorkspaceSession' | 'hostListDirectory' | 'workspaceCreate'> {
   let mutationGeneration = 0
   let refreshGeneration = 0
@@ -63,17 +75,50 @@ export function createWorkspaceActions({ set, get, connection, getConnectionGene
         && mutation === mutationGeneration && get().busyAction === busyAction
       set({ workspaceCatalog: { backend, loading: true } })
       try {
-
+        await connection.refreshBackends()
         if (!current()) return
         let catalog: { workspaces: WorkspaceView[]; sessions: RemoteSession[] }
         let archivedSessionIds: string[] | undefined
-        const proxy = scope.bind(() => connection.requireProxy())
-        const [workspaces, sessions] = await Promise.all([proxy.workspaceList(), proxy.sessionList()])
-        catalog = { workspaces: workspaces.items, sessions }
-        archivedSessionIds = workspaces.archivedSessionIds
+        switch (backend) {
+          case 'harness': {
+            const proxy = scope.bind(() => connection.requireProxy())
+            const [workspaces, sessions] = await Promise.all([proxy.workspaceList(), proxy.sessionList()])
+            catalog = { workspaces: workspaces.items, sessions }
+            archivedSessionIds = workspaces.archivedSessionIds
+            break
+          }
+          case 'codex': {
+            catalog = await loadCodexCatalog(scope.bind(() => connection.requireCodex()))
+            const saved = await loadSavedCodexPermissions(get().selectedDevice?.deviceId)
+            catalog.sessions = catalog.sessions.map(session => withBestCodexPermission(session,
+              get().sessions.find(item => item.sessionId === session.sessionId)
+                ?? (get().selectedSession?.sessionId === session.sessionId ? get().selectedSession : undefined), saved))
+            break
+          }
+          case 'antigravity':
+            catalog = mergeAntigravityCatalog(await loadAntigravityCatalog(scope.bind(() => connection.requireAntigravity()), get().workspaces), get().workspaces, get().sessions)
+            break
+          case 'pi':
+            catalog = mergePiCatalog(await loadPiCatalog(scope.bind(() => connection.requirePi()), get().workspaces), get().workspaces, get().sessions)
+            break
+          case 'opencode':
+            catalog = mergeOpencodeCatalog(await loadOpencodeCatalog(scope.bind(() => connection.requireOpencode()), get().workspaces), get().workspaces, get().sessions)
+            break
+          case 'claude':
+            catalog = mergeClaudeCatalog(await loadClaudeCatalog(scope.bind(() => connection.requireClaude()), get().workspaces), get().workspaces, get().sessions)
+            break
+          case 'cursor':
+            catalog = { workspaces: get().workspaces.filter(item => item.backend === 'cursor'), sessions: get().sessions.filter(item => item.backend === 'cursor') }
+            break
+        }
         if (!current()) return
         set(state => ({
-
+          codexAvailable: connection.hasCodex(),
+          cursorAvailable: connection.hasCursor(),
+          antigravityAvailable: connection.hasAntigravity(),
+          piAvailable: connection.hasPi(),
+          opencodeAvailable: connection.hasOpencode(),
+          claudeAvailable: connection.hasClaude(),
           workspaces: [...state.workspaces.filter(item => (item.backend ?? 'harness') !== backend), ...catalog.workspaces],
           sessions: [...state.sessions.filter(item => (item.backend ?? 'harness') !== backend), ...catalog.sessions],
           ...(archivedSessionIds === undefined ? {} : { archivedSessionIds }),
@@ -96,7 +141,21 @@ export function createWorkspaceActions({ set, get, connection, getConnectionGene
       set({ busyAction: `rename-workspace:${workspaceId}`, error: undefined })
       const scope = beginMutation()
       try {
-
+        const target = get().workspaces.find(item => item.workspaceId === workspaceId)
+        if (target?.backend === 'codex') {
+          throw new Error(zhCN.runtime.codexWorkspaceReadOnly)
+        }
+        if (target?.backend === 'cursor' || target?.backend === 'antigravity' || target?.backend === 'pi' || target?.backend === 'opencode' || target?.backend === 'claude') {
+          const nextTitle = title.trim()
+          if (nextTitle.length === 0) throw new Error(zhCN.workspaces.namePlaceholder)
+          set(state => ({
+            workspaces: state.workspaces.map(item => item.workspaceId === workspaceId
+              ? { ...item, title: nextTitle, updatedAt: new Date().toISOString() }
+              : item),
+            busyAction: undefined,
+          }))
+          return true
+        }
         const proxy = scope.bind(() => connection.requireProxy())
         const workspace = await proxy.workspaceRename(workspaceId, title)
         if (!scope.current()) return false
@@ -117,7 +176,31 @@ export function createWorkspaceActions({ set, get, connection, getConnectionGene
       set({ busyAction: `delete-workspace:${workspaceId}`, error: undefined })
       const scope = beginMutation()
       try {
-
+        const target = get().workspaces.find(item => item.workspaceId === workspaceId)
+        if (target?.backend === 'codex') {
+          throw new Error(zhCN.runtime.codexWorkspaceReadOnly)
+        }
+        if (target?.backend === 'cursor' || target?.backend === 'antigravity' || target?.backend === 'pi' || target?.backend === 'opencode' || target?.backend === 'claude') {
+          const sessionIds = new Set(target.sessionIds)
+          const selected = get().selectedSession
+          if (selected !== undefined && sessionIds.has(selected.sessionId)) {
+            await closeActiveCursorStream()
+            if (!scope.current()) return false
+          }
+          set(state => ({
+            workspaces: state.workspaces.filter(item => item.workspaceId !== workspaceId),
+            sessions: state.sessions.filter(session => !sessionIds.has(session.sessionId)),
+            messages: Object.fromEntries(Object.entries(state.messages).filter(([id]) => !sessionIds.has(id))),
+            selectedSession: state.selectedSession !== undefined && sessionIds.has(state.selectedSession.sessionId)
+              ? undefined
+              : state.selectedSession,
+            sessionModels: state.selectedSession !== undefined && sessionIds.has(state.selectedSession.sessionId)
+              ? undefined
+              : state.sessionModels,
+            busyAction: undefined,
+          }))
+          return true
+        }
         const proxy = scope.bind(() => connection.requireProxy())
         await proxy.workspaceDelete(workspaceId)
         if (!scope.current()) return false
@@ -142,7 +225,28 @@ export function createWorkspaceActions({ set, get, connection, getConnectionGene
       set({ busyAction: `move-workspace:${workspaceId}`, error: undefined })
       const scope = beginMutation()
       try {
-
+        const target = get().workspaces.find(item => item.workspaceId === workspaceId)
+        const before = beforeWorkspaceId === undefined
+          ? undefined
+          : get().workspaces.find(item => item.workspaceId === beforeWorkspaceId)
+        if (target?.backend === 'codex' || before?.backend === 'codex') {
+          throw new Error(zhCN.runtime.codexWorkspaceReadOnly)
+        }
+        if (target?.backend === 'cursor' || target?.backend === 'antigravity' || target?.backend === 'pi' || target?.backend === 'opencode' || target?.backend === 'claude' || before?.backend === 'cursor' || before?.backend === 'antigravity' || before?.backend === 'pi' || before?.backend === 'opencode' || before?.backend === 'claude') {
+          set(state => {
+            const items = state.workspaces.slice()
+            const from = items.findIndex(item => item.workspaceId === workspaceId)
+            if (from < 0) return { busyAction: undefined }
+            const [workspace] = items.splice(from, 1)
+            if (workspace === undefined) return { busyAction: undefined }
+            const to = beforeWorkspaceId === undefined
+              ? items.length
+              : items.findIndex(item => item.workspaceId === beforeWorkspaceId)
+            items.splice(to < 0 ? items.length : to, 0, workspace)
+            return { workspaces: items, busyAction: undefined }
+          })
+          return true
+        }
         const proxy = scope.bind(() => connection.requireProxy())
         const workspaceIds = await proxy.workspaceInsertBefore(workspaceId, beforeWorkspaceId)
         if (!scope.current()) return false
@@ -150,6 +254,7 @@ export function createWorkspaceActions({ set, get, connection, getConnectionGene
         set({
           workspaces: [
             ...workspaceIds.flatMap(id => byId.get(id) === undefined ? [] : [byId.get(id)!]),
+            ...get().workspaces.filter(item => item.backend === 'codex' || item.backend === 'cursor' || item.backend === 'antigravity' || item.backend === 'pi' || item.backend === 'opencode' || item.backend === 'claude'),
           ],
           busyAction: undefined,
         })
@@ -237,15 +342,109 @@ export function createWorkspaceActions({ set, get, connection, getConnectionGene
       }
     },
 
-    async workspaceCreate(path) {
+    async workspaceCreate(path, backend = 'harness') {
       if (get().connection.phase !== 'connected') return undefined
       set({
-        busyAction: 'create-workspace',
+        busyAction: backend === 'codex'
+          ? 'create-codex-workspace'
+          : backend === 'cursor'
+            ? 'create-cursor-workspace'
+            : backend === 'pi' ? 'create-pi-workspace'
+              : backend === 'antigravity'
+                ? 'create-antigravity-workspace'
+                : backend === 'opencode'
+                  ? 'create-opencode-workspace'
+                  : 'create-workspace',
         error: undefined,
       })
       const scope = beginMutation()
       try {
-
+        if (backend === 'codex') {
+          const workspace = await createCodexWorkspace(scope.bind(() => connection.requireCodex()), path, createNativeRpcId())
+          if (!scope.current()) return undefined
+          set(state => ({
+            workspaces: [...state.workspaces.filter(item => item.workspaceId !== workspace.workspaceId), workspace],
+            busyAction: undefined,
+          }))
+          return workspace
+        }
+        if (backend === 'cursor') {
+          if (!connection.hasCursor()) throw new Error(zhCN.runtime.cursorUnavailable)
+          const workspace = createCursorWorkspace(path)
+          set(state => ({
+            workspaces: [...state.workspaces.filter(item => item.workspaceId !== workspace.workspaceId), workspace],
+            busyAction: undefined,
+          }))
+          return workspace
+        }
+        if (backend === 'antigravity') {
+          if (!connection.hasAntigravity()) throw new Error(zhCN.runtime.antigravityUnavailable)
+          const workspace = createAntigravityWorkspace(path)
+          const catalog = await loadAntigravityCatalog(scope.bind(() => connection.requireAntigravity()), [...get().workspaces, workspace], path)
+          if (!scope.current()) return undefined
+          let created = workspace
+          set(state => {
+            const merged = mergeAntigravityCatalog(catalog, state.workspaces, state.sessions)
+            created = merged.workspaces.find(item => item.workspaceId === workspace.workspaceId) ?? workspace
+            return {
+              workspaces: [...state.workspaces.filter(item => item.backend !== 'antigravity'), ...merged.workspaces],
+              sessions: [...state.sessions.filter(item => item.backend !== 'antigravity'), ...merged.sessions],
+              busyAction: undefined,
+            }
+          })
+          return created
+        }
+        if (backend === 'pi') {
+          if (!connection.hasPi()) throw new Error(zhCN.runtime.piUnavailable)
+          const workspace = createPiWorkspace(path)
+          const catalog = await loadPiCatalog(scope.bind(() => connection.requirePi()), [...get().workspaces, workspace], path)
+          if (!scope.current()) return undefined
+          let created = workspace
+          set(state => {
+            const merged = mergePiCatalog(catalog, state.workspaces, state.sessions)
+            created = merged.workspaces.find(item => item.workspaceId === workspace.workspaceId) ?? workspace
+            return {
+              workspaces: [...state.workspaces.filter(item => item.backend !== 'pi'), ...merged.workspaces],
+              sessions: [...state.sessions.filter(item => item.backend !== 'pi'), ...merged.sessions],
+              busyAction: undefined,
+            }
+          })
+          return created
+        }
+        if (backend === 'opencode') {
+          if (!connection.hasOpencode()) throw new Error(zhCN.runtime.opencodeUnavailable)
+          const workspace = createOpencodeWorkspace(path)
+          const catalog = await loadOpencodeCatalog(scope.bind(() => connection.requireOpencode()), [...get().workspaces, workspace], path)
+          if (!scope.current()) return undefined
+          let created = workspace
+          set(state => {
+            const merged = mergeOpencodeCatalog(catalog, state.workspaces, state.sessions)
+            created = merged.workspaces.find(item => item.workspaceId === workspace.workspaceId) ?? workspace
+            return {
+              workspaces: [...state.workspaces.filter(item => item.backend !== 'opencode'), ...merged.workspaces],
+              sessions: [...state.sessions.filter(item => item.backend !== 'opencode'), ...merged.sessions],
+              busyAction: undefined,
+            }
+          })
+          return created
+        }
+        if (backend === 'claude') {
+          if (!connection.hasClaude()) throw new Error(zhCN.runtime.claudeUnavailable)
+          const workspace = createClaudeWorkspace(path)
+          const catalog = await loadClaudeCatalog(scope.bind(() => connection.requireClaude()), [...get().workspaces, workspace], path)
+          if (!scope.current()) return undefined
+          let created = workspace
+          set(state => {
+            const merged = mergeClaudeCatalog(catalog, state.workspaces, state.sessions)
+            created = merged.workspaces.find(item => item.workspaceId === workspace.workspaceId) ?? workspace
+            return {
+              workspaces: [...state.workspaces.filter(item => item.backend !== 'claude'), ...merged.workspaces],
+              sessions: [...state.sessions.filter(item => item.backend !== 'claude'), ...merged.sessions],
+              busyAction: undefined,
+            }
+          })
+          return created
+        }
         const proxy = scope.bind(() => connection.requireProxy())
         const { workspace } = await proxy.workspaceCreate(path)
         if (!scope.current()) return undefined

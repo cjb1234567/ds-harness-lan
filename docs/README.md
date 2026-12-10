@@ -16,6 +16,13 @@ DSH Desktop Remote 在已有 DeepSeek Harness 中提供远程工作环境入口�
 - [兼容性说明](<compatibility.zh.md>)（[English](<compatibility.md>)）：Host carrier、版本要求和实际能力边界。
 - [dsh-TUI](<dsh-tui.md>)：终端环境入口与当前限制。
 
+## Agent 工作区
+
+- [CodeX Remote](<codex-remote.md>)：Host App Server、工作区/会话投影、审批与文件/终端边界。
+- [ACP Remote](<acp-remote.md>)：Cursor、Claude、Antigravity、Pi、OpenCode 的统一接入与后端能力。
+- [ACP 接入说明](<acp-integration.md>)：后端命令、能力检测与启用方式。
+- [OpenCode 原生归档](<design/acp-session-archive.md>)：限定范围的会话归档契约。
+
 ## 安全与隐私
 
 - [网络与传输](<network.md>)：LAN 监听、连接流程、可达性及恢复边界。

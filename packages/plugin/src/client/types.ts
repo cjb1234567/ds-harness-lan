@@ -15,6 +15,7 @@ export type RemoteTransportPreference = 'lan' | 'p2p' | 'turn' | 'relay'
 
 export interface RemoteStatus {
   mode: 'local' | 'remote'
+  backend?: 'harness' | 'codex' | 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude'
   target?: { deviceId: string; name: string }
   workspaceSelection?: RemoteWorkspaceSelection
   available: boolean
@@ -39,6 +40,13 @@ export interface RemoteStatus {
     fileViewer: boolean
     terminal?: boolean
     pluginRoute?: boolean
+    codex?: boolean
+    cursor?: boolean
+    antigravity?: boolean
+    pi?: boolean
+    opencode?: boolean
+    claude?: boolean
+    workspaceTypes?: ReadonlyArray<{ id: string; name: string; capability: string; available: boolean }>
   }
   network?: RemoteNetworkDetails
   hostAuthorizationAvailable: boolean
@@ -130,9 +138,18 @@ export interface RemoteWorkspaceView {
   title: string
 }
 
+export interface CodexWorkspaceView extends RemoteWorkspaceView {
+  sessionCount: number
+}
+
+export interface CursorWorkspaceView extends RemoteWorkspaceView {
+  sessionCount: number
+}
+
 export interface RemoteWorkspaceSelection {
   targetDeviceId: string
   workspaceId: string
+  backend?: 'harness' | 'codex' | 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude'
   sessionId?: string
 }
 
@@ -181,6 +198,15 @@ interface PluginSettings {
     maxDelayMs?: number
     jitter?: number
   }
+  codex?: {
+    enabled?: boolean
+    binary?: string
+  }
+  cursor?: {
+    enabled?: boolean
+    binary?: string
+  }
+  acp?: { enabled?: boolean; backends?: Array<{ id: string; enabled?: boolean; command?: string; args?: string[]; cwd?: string }> }
 }
 
 export interface PluginSettingsView {
@@ -190,6 +216,7 @@ export interface PluginSettingsView {
   applies: 'live' | 'restart'
   association?: PluginAssociation
   associations?: Partial<Record<'host' | 'client', PluginAssociation>>
+  acpAvailability?: Record<string, boolean>
 }
 
 export interface PluginAssociation {

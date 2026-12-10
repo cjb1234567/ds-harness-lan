@@ -1,6 +1,6 @@
-import type { DeviceIdentity,RemoteDevice } from '../types'
-import type { AndroidConnectionOptions,MuxFrameHandler } from './connection'
 import { AndroidRemoteConnection } from './connection'
+import type { AndroidConnectionOptions, MuxFrameHandler } from './connection'
+import type { DeviceIdentity, RemoteDevice } from '../types'
 import { foregroundService } from './foreground-service'
 
 /** Owns the authenticated carrier independently from React screens. */
@@ -56,15 +56,26 @@ export class AndroidRemoteRuntime {
     }
   }
 
+  async refreshBackends(): Promise<void> { await this.client.refreshBackends() }
   configureHistory(compact: boolean) { return this.client.configureHistory(compact) }
   requireProxy() { return this.client.requireProxy() }
   readSessionImageAttachment(sessionId: string, attachmentId: string, signal: AbortSignal) {
     return this.client.readSessionImageAttachment(sessionId, attachmentId, signal)
   }
   requireBotClient() { return this.client.requireBotClient() }
-
+  requireCodex() { return this.client.requireCodex() }
   requireSessionTools(sessionId?: string) { return this.client.requireSessionTools(sessionId) }
-
+  hasCodex() { return this.client.hasCodex() }
+  requireCursor() { return this.client.requireCursor() }
+  hasCursor() { return this.client.hasCursor() }
+  requireAntigravity() { return this.client.requireAntigravity() }
+  hasAntigravity() { return this.client.hasAntigravity() }
+  requirePi() { return this.client.requirePi() }
+  hasPi() { return this.client.hasPi() }
+  requireOpencode() { return this.client.requireOpencode() }
+  hasOpencode() { return this.client.hasOpencode() }
+  requireClaude() { return this.client.requireClaude() }
+  hasClaude() { return this.client.hasClaude() }
   getStats() { return this.client.getStats() }
   getNetworkDetails() { return this.client.getNetworkDetails() }
   checkHealth() { return this.client.checkHealth() }
@@ -103,3 +114,4 @@ export class AndroidRemoteRuntime {
     return task
   }
 }
+

@@ -330,7 +330,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Preserve RC.1 input flow control when connecting to older native Hosts. */
+/** RC.1 input flow control also applies to older Hosts and CodeX/ACP projections. */
 function normalizeTerminalEnvironment(endpoint: string, value: unknown): unknown {
   if (endpoint !== 'terminal/environment' || !isRecord(value) || value.maxBufferedBytes !== undefined) return value
   return { ...value, maxBufferedBytes: 256 * 1024 }

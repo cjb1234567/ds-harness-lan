@@ -1,6 +1,24 @@
 > **Historical record / 历史记录：当前名称为 DSH Desktop Remote (`dsh-desktop-remote`)，仓库为 `cjb1234567/dsh-desktop-remote`。以下旧项目名、包名和版本记录仅用于追溯，不提供旧名兼容、别名或迁移。Historical names and versions below are not compatibility promises.**
 
-> **Current scope / 当前范围（2026-12-08）：本 LAN 插件仅接入原生 Harness；外部 Agent 接入均已移除。以下历史记录原样保留供追溯，不构成当前功能、配置、兼容或实现要求。Native Harness only; historical external-backend entries are not current support claims.**
+> **Current scope / 当前范围（2026-12-10）：本插件重新接入 CodeX 与 ACP Agent 工作区（Cursor、Claude、Antigravity、Pi、OpenCode），同时保留原生 Harness 与 LAN 边界。早期「仅原生 Harness」记录仅用于追溯。CodeX/ACP agent workspaces are available again; earlier native-Harness-only entries are historical.**
+
+## 0.2.0-beta.1 — 2026-12-10
+
+> 测试版：npm `beta` dist-tag；`latest` 仍为 `0.1.1`。Beta release on the npm `beta` dist-tag; `latest` remains `0.1.1`.
+
+### 中文
+
+- 远程工作区列表新增 Host 上的 **CodeX** 与 ACP 编码 Agent（Cursor、Claude、Antigravity、Pi、OpenCode）工作区；可浏览其会话、继续对话、发送 Prompt、处理审批，并使用其支持的文件与终端工具。
+- 插件设置新增「更多 Coding Agent」：逐后端检测可用性并启用/停用；未安装或启动失败的后端保持不可用，不影响 Harness、LAN 或其他后端。
+- CodeX/ACP 使用独立 `codex.app.*` / `agent.acp.*` 数据面与固定 allowlist；会话与执行保留在 Host，客户端仅作内存投影，不写入 DSH 会话/工作区。
+- Android 客户端同步接入上述工作区与会话能力。
+
+### English
+
+- The Remote workspace picker now lists **CodeX** and ACP coding-agent workspaces on the Host (Cursor, Claude, Antigravity, Pi and OpenCode); browse sessions, continue conversations, send prompts, answer approvals and use each backend's supported files/terminal tools.
+- Plugin settings gain **More Coding Agents**: per-backend availability checks and enable/disable switches. Missing or failing backends stay unavailable without blocking Harness, LAN or other backends.
+- CodeX/ACP use their own `codex.app.*` / `agent.acp.*` data planes and fixed allowlists. Sessions and execution stay on the Host; clients keep in-memory projections only and never write DSH session/workspace stores.
+- The Android client now supports the same agent workspaces and sessions.
 
 ## 0.1.1 — 2026-12-10
 

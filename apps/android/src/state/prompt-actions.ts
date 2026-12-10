@@ -1,12 +1,18 @@
 import * as Haptics from 'expo-haptics'
-import { friendlyError,isRecoverableTransportError,isRpcTimeoutError } from '../lib/errors'
+import { friendlyError, isRecoverableTransportError, isRpcTimeoutError } from '../lib/errors'
 import { strings as zhCN } from '../locales/i18n'
 import { createNativeRpcId } from '../services/rpc-id'
-
+import {
+  codexPermissionPresetFromResponse,
+  codexThreadId,
+  readCodexHistoryPage,
+} from '../services/codex'
+import { cursorNativeId } from '../services/cursor'
 import type { ChatItem } from '../types'
-
-import { findApproval,findQuestion,inboxRpcIds,mapApprovalOutcome,mapQuestionAnswered } from './message-helpers'
+import { withCodexPermissionState } from './codex-session-state'
+import { findApproval, findQuestion, inboxRpcIds, mapApprovalOutcome, mapQuestionAnswered } from './message-helpers'
 import type { SessionAccess } from './session-runtime'
+import { isRecord, record, stringValue, withActiveCodexTurn } from './session-state'
 import type { AppState } from './store-state'
 
 /** Prompt actions use the store's single connection/session runtime. */
@@ -20,7 +26,9 @@ export function createPromptActions({ get, set, runtime }: SessionAccess): Pick<
       const session = get().selectedSession
       const text = input.trim()
       if (session === undefined || (text.length === 0 && images.length === 0)) return 'rejected'
-
+      if (session.backend === 'codex' && (get().connection.phase !== 'connected'
+        || get().codexReadySessionId !== session.sessionId || runtime.activeCodexStream === undefined
+        || runtime.activeCodexTimeline?.session.nativeId !== codexThreadId(session))) return 'rejected'
       if ((session.backend === undefined || session.backend === 'harness') && /^\/(?:file|goal|plan|feedback|compact|export)(?:\s|$)/u.test(text)) {
         set({ busyAction: 'command', error: undefined })
         try {
@@ -44,7 +52,7 @@ export function createPromptActions({ get, set, runtime }: SessionAccess): Pick<
       const queuedAtSend = session.running === true || get().busyAction === 'send-message'
       const optimistic: ChatItem = {
         kind: 'message',
-        // `local:` identifies optimistic messages until the native echo arrives;
+        // `local:` prefix is load-bearing for mergeCodexLive's optimistic matching;
         // the rpcId suffix keeps the id unique when several prompts are queued in
         // the same millisecond (duplicate keys corrupt the merged timeline).
         id: `local:${requestRpcId}`,
@@ -69,34 +77,119 @@ export function createPromptActions({ get, set, runtime }: SessionAccess): Pick<
         error: undefined,
       }))
       try {
-        await runtime.connection.requireProxy().sessionPrompt(session.sessionId, text, requestRpcId, images)
-        // `session.prompt` acknowledges receipt only; keep busyAction until the
-        // event stream shows the turn starting. When a turn was already active
-        // the Host queued the prompt (`inbox` projection is authoritative), so
-        // the row leaves the timeline and appears in the queue dock.
-        set(state => {
-          const latest = state.selectedSession?.sessionId === session.sessionId
-            ? state.selectedSession : state.sessions.find(item => item.sessionId === session.sessionId)
-          const inInbox = inboxRpcIds(latest?.projections?.values?.inbox).has(requestRpcId)
-          return {
-            messages: {
-              ...state.messages,
-              [session.sessionId]: (state.messages[session.sessionId] ?? []).map(item =>
-                item.id === optimistic.id && item.kind === 'message' && item.sendState !== 'canceled'
-                  ? {
-                    ...item,
-                    // A projection may already have queued or released this
-                    // row while the acknowledgement was still in flight.
-                    sendState: item.queuedAdopted === true ? item.sendState
-                      : inInbox ? 'queued' : item.sendState ?? (queuedAtSend ? 'queued' : undefined),
-                    ...(inInbox ? { queuedAdopted: true as const } : {}),
-                  }
-                  : item),
-            },
+        if (session.backend === 'codex') {
+          const client = runtime.connection.requireCodex()
+          const threadId = codexThreadId(session)
+          const promptInput = [
+            ...(text.length === 0 ? [] : [{ type: 'text', text }]),
+            ...images.map(image => ({ type: 'image', mediaType: image.mediaType, data: image.data })),
+          ]
+          const activeTurnId = runtime.activeCodexTimeline?.session.nativeId === threadId
+            ? runtime.activeCodexTimeline.activeTurnId
+            : undefined
+          if (activeTurnId !== undefined) {
+            await client.request('turn/steer', { threadId, expectedTurnId: activeTurnId, input: promptInput })
+          } else {
+            const selection = get().sessionModels?.current
+            // Continuing a thread inherits its current Host policy. Permission
+            // overrides belong to selectPermission, where the user changes it.
+            const resumeResult = await client.request('thread/resume', {
+              threadId,
+              ...(selection?.provider === 'codex' ? { model: selection.model } : {}),
+            })
+            const serverPreset = codexPermissionPresetFromResponse(resumeResult)
+            if (serverPreset !== undefined) {
+              set(state => withCodexPermissionState(state, session.sessionId, serverPreset))
+            }
+            const result = record(await client.request('turn/start', {
+              threadId,
+              input: promptInput,
+              ...(selection?.provider === 'codex' ? {
+                model: selection.model,
+                ...(selection.reasoningEffort === undefined ? {} : { effort: selection.reasoningEffort }),
+              } : {}),
+            }))
+            const turnId = stringValue(record(result.turn).id)
+            if (runtime.activeCodexTimeline?.session.nativeId === threadId) {
+              runtime.activeCodexTimeline = {
+                ...runtime.activeCodexTimeline,
+                ...(turnId === undefined ? {} : { activeTurnId: turnId }),
+                session: { ...runtime.activeCodexTimeline.session, status: 'running' },
+              }
+            }
+            set(state => ({
+              sessions: state.sessions.map(item => item.sessionId === session.sessionId ? { ...item, running: true } : item),
+              selectedSession: state.selectedSession?.sessionId === session.sessionId
+                ? { ...state.selectedSession, running: true }
+                : state.selectedSession,
+            }))
           }
-        })
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-        return 'sent'
+        } else if (session.backend === 'cursor' || session.backend === 'antigravity' || session.backend === 'pi' || session.backend === 'opencode' || session.backend === 'claude') {
+          if (session.backend === 'cursor' && images.length > 0) throw new Error(zhCN.runtime.cursorTextOnly)
+          if (session.backend === 'pi' && images.length > 0) throw new Error(zhCN.runtime.piTextOnly)
+          // Always re-bind the ACP stream on the current RemoteClientCore before
+          // prompting. After WebRTC flaps / Metro reload the module-level handle
+          // can point at a dead core while RPC still works on a new one.
+          const streamGeneration = runtime.sessionLoadGeneration
+          await runtime.ensureCursorStream(session, () => streamGeneration === runtime.sessionLoadGeneration
+            && get().selectedSession?.sessionId === session.sessionId)
+          set(state => ({
+            sessions: state.sessions.map(item => item.sessionId === session.sessionId ? { ...item, running: true, blank: false, title: item.blank ? text.slice(0, 60) || zhCN.chat.unnamedImage : item.title } : item),
+            selectedSession: state.selectedSession?.sessionId === session.sessionId
+              ? { ...state.selectedSession, running: true, blank: false, title: state.selectedSession.blank ? text.slice(0, 60) || zhCN.chat.unnamedImage : state.selectedSession.title }
+              : state.selectedSession,
+          }))
+          // Host may return immediately with stopReason=in_progress so frames can
+          // interleave; keep running until prompt_completed / failure.
+          const acpClient = session.backend === 'claude' ? runtime.connection.requireClaude() : session.backend === 'opencode'
+            ? runtime.connection.requireOpencode()
+            : session.backend === 'pi'
+              ? runtime.connection.requirePi()
+              : session.backend === 'antigravity' ? runtime.connection.requireAntigravity() : runtime.connection.requireCursor()
+          const promptResult = await acpClient.prompt(cursorNativeId(session), text, undefined, images.map(image => ({
+            type: 'image' as const, mimeType: image.mediaType, data: image.data,
+          })), session.backend)
+          const inProgress = isRecord(promptResult)
+            && promptResult.accepted === true
+            && promptResult.stopReason === 'in_progress'
+          if (!inProgress) {
+            set(state => ({
+              sessions: state.sessions.map(item => item.sessionId === session.sessionId ? { ...item, running: false } : item),
+              selectedSession: state.selectedSession?.sessionId === session.sessionId
+                ? { ...state.selectedSession, running: false }
+                : state.selectedSession,
+            }))
+          }
+        } else {
+          await runtime.connection.requireProxy().sessionPrompt(session.sessionId, text, requestRpcId, images)
+          // `session.prompt` acknowledges receipt only; keep busyAction until the
+          // event stream shows the turn starting. When a turn was already active
+          // the Host queued the prompt (`inbox` projection is authoritative), so
+          // the row leaves the timeline and appears in the queue dock.
+          set(state => {
+            const latest = state.selectedSession?.sessionId === session.sessionId
+              ? state.selectedSession : state.sessions.find(item => item.sessionId === session.sessionId)
+            const inInbox = inboxRpcIds(latest?.projections?.values?.inbox).has(requestRpcId)
+            return {
+              messages: {
+                ...state.messages,
+                [session.sessionId]: (state.messages[session.sessionId] ?? []).map(item =>
+                  item.id === optimistic.id && item.kind === 'message' && item.sendState !== 'canceled'
+                    ? {
+                      ...item,
+                      // A projection may already have queued or released this
+                      // row while the acknowledgement was still in flight.
+                      sendState: item.queuedAdopted === true ? item.sendState
+                        : inInbox ? 'queued' : item.sendState ?? (queuedAtSend ? 'queued' : undefined),
+                      ...(inInbox ? { queuedAdopted: true as const } : {}),
+                    }
+                    : item),
+              },
+            }
+          })
+          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+          return 'sent'
+        }
         set({ busyAction: undefined })
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
         return 'sent'
@@ -118,6 +211,10 @@ export function createPromptActions({ get, set, runtime }: SessionAccess): Pick<
           // Only a deterministic failure may claim the agent is idle again; an
           // unconfirmed outcome leaves `running` untouched (the prompt may have
           // started on the Host).
+          ...((session.backend === 'cursor' || session.backend === 'antigravity' || session.backend === 'pi' || session.backend === 'opencode' || session.backend === 'claude') && !unconfirmed ? {
+            sessions: state.sessions.map(item => item.sessionId === session.sessionId ? { ...item, running: session.running ?? false } : item),
+            selectedSession: state.selectedSession?.sessionId === session.sessionId ? { ...state.selectedSession, running: session.running ?? false } : state.selectedSession,
+          } : {}),
           busyAction: undefined,
         }))
         return 'kept'
@@ -177,7 +274,37 @@ export function createPromptActions({ get, set, runtime }: SessionAccess): Pick<
       if (session === undefined) return
       set({ busyAction: 'stop-session' })
       try {
-        await runtime.connection.requireProxy().sessionCancel(session.sessionId)
+        if (session.backend === 'codex') {
+          const threadId = codexThreadId(session)
+          const client = runtime.connection.requireCodex()
+          let turnId = runtime.activeCodexTimeline?.session.nativeId === threadId
+            ? runtime.activeCodexTimeline.activeTurnId
+            : undefined
+          if (turnId === undefined) {
+            const history = await readCodexHistoryPage(client, threadId, undefined, 1)
+            turnId = history.activeTurnId
+            if (turnId !== undefined && runtime.activeCodexTimeline?.session.nativeId === threadId) {
+              runtime.activeCodexTimeline = withActiveCodexTurn(runtime.activeCodexTimeline, turnId)
+            }
+          }
+          if (turnId === undefined) throw new Error(zhCN.runtime.codexTurnUnavailable)
+          await client.interrupt(threadId, turnId)
+        } else if (session.backend === 'cursor' || session.backend === 'antigravity' || session.backend === 'pi' || session.backend === 'opencode' || session.backend === 'claude') {
+          const acpClient = session.backend === 'claude' ? runtime.connection.requireClaude() : session.backend === 'opencode'
+            ? runtime.connection.requireOpencode()
+            : session.backend === 'pi'
+              ? runtime.connection.requirePi()
+              : session.backend === 'antigravity' ? runtime.connection.requireAntigravity() : runtime.connection.requireCursor()
+          await acpClient.cancel(cursorNativeId(session))
+          set(state => ({
+            sessions: state.sessions.map(item => item.sessionId === session.sessionId ? { ...item, running: false } : item),
+            selectedSession: state.selectedSession?.sessionId === session.sessionId
+              ? { ...state.selectedSession, running: false }
+              : state.selectedSession,
+          }))
+        } else {
+          await runtime.connection.requireProxy().sessionCancel(session.sessionId)
+        }
       } catch (error) {
         set({ error: friendlyError(error) })
       } finally {
@@ -194,8 +321,22 @@ export function createPromptActions({ get, set, runtime }: SessionAccess): Pick<
           throw new Error(zhCN.runtime.openSessionFirst)
         }
         const session = get().sessions.find(value => value.sessionId === item.sessionId) ?? get().selectedSession
-        if (item.frameRpcId === undefined) throw new Error(zhCN.runtime.openSessionFirst)
-        await runtime.connection.requireProxy().respondApproval(item.frameRpcId, item.sessionId, item.approvalId, outcome)
+        if (session?.backend === 'codex') {
+          await runtime.connection.requireCodex().respond(item.approvalId, outcome === 'allowed-once' ? 'accept' : 'decline')
+        } else if (session?.backend === 'cursor' || session?.backend === 'antigravity' || session?.backend === 'pi' || session?.backend === 'opencode' || session?.backend === 'claude') {
+          const acpClient = session.backend === 'claude' ? runtime.connection.requireClaude() : session.backend === 'opencode'
+            ? runtime.connection.requireOpencode()
+            : session.backend === 'pi'
+              ? runtime.connection.requirePi()
+              : session.backend === 'antigravity' ? runtime.connection.requireAntigravity() : runtime.connection.requireCursor()
+          await acpClient.respond(
+            item.approvalId,
+            outcome === 'allowed-once' ? 'allow-once' : 'reject-once',
+          )
+        } else {
+          if (item.frameRpcId === undefined) throw new Error(zhCN.runtime.openSessionFirst)
+          await runtime.connection.requireProxy().respondApproval(item.frameRpcId, item.sessionId, item.approvalId, outcome)
+        }
         set(state => ({
           messages: mapApprovalOutcome(state.messages, itemId, outcome),
           busyAction: undefined,

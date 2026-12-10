@@ -4,7 +4,7 @@ import type { ImageAttachmentLimits } from '../types'
  * Chat file utilities.
  *
  * Helpers for staging files selected from the device and formatting them
- * into an `<uploaded_files>` prompt block for native Harness conversation input.
+ * into an `<uploaded_files>` prompt block compatible with Claude-style attachments.
  */
 
 export interface StagedFile {

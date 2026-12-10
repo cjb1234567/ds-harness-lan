@@ -1,7 +1,8 @@
 # DSH Remote for Android
 
 React Native / Expo SDK 57 client for controlling a trusted DeepSeek Harness host over the
-[Remote Protocol v1](../../docs/protocol.md) native Typert Remote tunnel.
+[Remote Protocol v1](../../docs/protocol.md) Typert Remote tunnel, including the optional
+CodeX App Server domain advertised by the Host.
 
 Harness `0.1.1-rc.2` ApiProxy-only Hosts are no longer supported; capability discovery and a Typert Remote carrier are required.
 
@@ -41,6 +42,12 @@ Harness `0.1.1-rc.2` ApiProxy-only Hosts are no longer supported; capability dis
 - Select PNG/JPEG/WebP/GIF images from Android's system picker, preflight the Host-projected image
   limits, preview them in the composer, and carry large native `session/prompt` envelopes through
   the bounded `harness.remote.transfer.*` path. Image processing and provider upload remain on the Host.
+- When the Host advertises `codex.appserver.v1`, merge CodeX `project/list` roots into the workspace
+  screen without creating local workspaces, show their allowlisted Threads as conversations, page
+  `dsh/sessionHistory`, reduce live reasoning/plan/tool frames, send text or system-picker image
+  prompts over `codex.app.*`, switch CodeX model/reasoning and fixed permission presets, interrupt
+  the active turn, and answer one-time command/file approvals. CodeX workspaces remain read-only in
+  Android because the Host's `project/list` is authoritative.
 - Reconnect after Android network/app lifecycle changes. The connection transport can be
   pinned in Settings (Auto / TURN first / Relay only) and is applied on reconnect.
 - Follow the system rotation setting (the app is not locked to portrait). Portrait and landscape
@@ -64,11 +71,17 @@ The app does not run in Expo Go because WebRTC includes native code. Use a devel
 
 ## Conversation browsing and local previews
 
-The conversation drawer includes title/workspace search, local favorites, running conversations and recent visits.
+The conversation drawer separates backends and includes title/workspace search, local
+favorites, running conversations and recent visits. Codex catalog pages are deduplicated by
+native thread ID, retaining the newest complete row; different threads with the same title
+remain separate.
 
 Switching conversations immediately shows any retained content while a small fresh history
 page loads. Sending stays disabled until the read and new subscription succeed. Obsolete
 reads are cancelled, and their late results cannot replace the selected conversation.
+Large Codex tool results load when expanded on supporting Hosts; older Hosts retain the
+existing bounded-transfer path.
+
 Text drafts, favorites, reading anchors and recent visits are stored encrypted and isolated by
 server/account/Host identity. Conversation text previews are no longer persisted; hydration
 removes legacy previews while preserving drafts and preferences. Image drafts remain in memory
@@ -100,7 +113,7 @@ pnpm --filter @dsh-remote/android android
 
 The Android `start`, `android`, `ios`, and `build` commands rebuild the shared protocol, crypto,
 WebRTC, and client-core packages first, then verify that the compiled client contains the
-native Typert Remote capability path. This prevents Metro or Gradle from
+Typert Remote, CodeX Remote, and Agent ACP capability paths. This prevents Metro or Gradle from
 silently packaging stale workspace `dist` files.
 
 Android Emulator reaches a server on the development machine at `http://10.0.2.2:8080`. Cleartext
@@ -129,8 +142,8 @@ cd android
 src/
   lib/       URL validation and user-facing errors
   screens/   server sign-in, devices, sessions, chat, settings
-  services/  REST, secure storage, secure transport, Remote Runtime, native Typert client
-  state/     Zustand store plus native Harness frame reducers
+  services/  REST, secure storage, secure transport, Remote Runtime, Typert and CodeX clients
+  state/     Zustand store plus Harness mux and CodeX frame reducers
   ui/        tokens and reusable mobile components
 ```
 
@@ -169,6 +182,11 @@ Further system logs on that phone identified Xiaomi's `greeze` screen-off freeze
 destroyed the app's live TCP sockets. The socket error reached JS after waking. A JS heartbeat
 cannot prevent that system action. Xiaomi's per-app unrestricted battery/background policy
 needs separate device verification; the user's existing policy was retained during these tests.
+CodeX stream updates are coalesced in order over a bounded 100 ms window. Completion and
+approval notifications drain preceding deltas, while unchanged projections retain list data
+and retired subscriptions are fenced from reopened sessions. After rebuilding, one complete
+live reply passed on the attached Android phone without the observed VirtualizedList
+update-depth error. Long-running and background validation remains pending.
 The service is stopped when the user disconnects, initial setup fails, recovery is exhausted,
 or the connection is refused/replaced. This does not
 make a force-stopped process reconnect by itself; that remains an explicit recovery path.
@@ -190,14 +208,32 @@ idle reclamation still applies.
 
 Permission options come from the legacy Session projection or the new `permissionPresets/catalog`
 endpoint. Missing catalogs remain an error, never a reason to assume a permissive preset. Update the
-Host Remote plugin as well as the app to use new catalogs.
+Host Remote plugin as well as the app to use new catalogs. CodeX keeps its existing separate controls.
 
 Run `pnpm run prepare:workspace` before invoking Gradle directly: it generates the ignored local
 terminal and PDF renderers from pinned xterm and PDF.js packages via `build:renderers`. CI and release
 APK jobs run the generators explicitly. Rebuild the APK to include both offline renderers.
 The WebView native dependency requires a new APK; a JavaScript-only update to an old APK is insufficient.
 
-Arbitrary tool RPCs remain unavailable; Host policy remains authoritative. Native keyboard, TalkBack and cross-device regression require real-device validation.
+Arbitrary tool RPCs remain unavailable. CodeX actions use separate fixed App Server schemas; Host
+policy remains authoritative. Native keyboard, TalkBack, and cross-device regression need real-device
+validation for this addition.
+
+## AGY workspaces
+
+When the Host enables the Antigravity ACP backend, Android loads its workspace roots and the latest
+100 conversations per directory from AGY's own catalog. Selecting a directory can also create a new
+blank conversation. History and live frames use `agent.acp.*`; reconnect reloads durable history and
+reopens the stream. Replies refresh the conversation title. AGY supports text and PNG/JPEG/WebP/GIF
+images (8 MiB each, four per message); image prompts and history use bounded ACP transfers. Images
+remain in the Host's private temporary cache for up to 24 hours. The live Android projection stays
+in memory and never writes DSH SessionStore or Workspace data; the separate encrypted text preview
+cache is described above. Cursor remains a separate backend.
+
+Validation: Android typecheck, 286 tests, and production Hermes export passed. An in-process test
+using the real AGY CLI verified image replies and catalog/history/image recovery after Host restart;
+it did not exercise encrypted transport or an Android UI. No Android device or Java runtime was
+available, so this change has not been validated in a newly built APK on a physical device.
 
 ## Bot mode
 

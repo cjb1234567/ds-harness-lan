@@ -78,36 +78,27 @@ describe('Remote discovery authority and lifecycle', () => {
     state.connected = ui
     const carriers: Array<{ close: ReturnType<typeof vi.fn>; rpc: ReturnType<typeof vi.fn> }> = []
     const connect = vi.spyOn(state.connection, 'connect').mockImplementation(async hostId => {
-      let onEvent: (event: unknown) => void = () => undefined
       const client = {
         close: vi.fn(async () => undefined),
-        onEvent: vi.fn(callback => { onEvent = callback; return () => undefined }),
-        onClose: vi.fn(() => () => undefined),
-        rpc: vi.fn(async (method, request) => {
-          if (method === 'harness.transport.describe') return { capabilities: [] }
-          if (method === 'harness.remote.stream.open') onEvent({ event: 'harness.remote.frame', data: {
-            streamId: request.streamId, hasValue: true, value: { type: 'baseline', value: { items: [
-              { workspaceId: `workspace-${hostId}`, path: `/${hostId}/project`, title: hostId },
-            ] } },
-          } })
-          return { opened: true }
+        rpc: vi.fn(async (_method, request) => {
+          if (request.params.backend === 'cursor') throw new Error('private backend error')
+          return [{ path: `/${hostId}/project`, title: hostId }]
         }),
       }
       carriers.push(client)
-      return { client, target: { deviceId: hostId }, features: { remoteGateway: true } } as unknown as ConnectedRemote
+      return { client, target: { deviceId: hostId }, features: { antigravity: true, cursor: true } } as unknown as ConnectedRemote
     })
     const results = await Promise.all(['host-a', 'host-b'].map(hostId => runtime.discoverToolWorkspaces(hostId, new AbortController().signal)))
     for (const [index, hostId] of ['host-a', 'host-b'].entries()) {
       expect(results[index]).toEqual({
-        workspaces: [{ backend: 'harness', workspaceId: `workspace-${hostId}`, path: `/${hostId}/project`, title: hostId }],
-        unavailable: [],
+        workspaces: [{ backend: 'antigravity', workspaceId: `antigravity:cwd:${encodeURIComponent(`/${hostId}/project`)}`, path: `/${hostId}/project`, title: hostId }],
+        unavailable: [{ backend: 'cursor', code: 'BACKEND_UNAVAILABLE' }],
       })
       expect(connect.mock.calls[index]?.[2]).toEqual({ background: true })
     }
     for (const carrier of carriers) {
       expect(carrier.close).toHaveBeenCalledOnce()
-      expect(carrier.rpc.mock.calls.some(([method, request]) => method === 'harness.remote.stream.open' && request.endpoint === 'workspace/follow')).toBe(true)
-      expect(carrier.rpc.mock.calls.every(([method]) => ['harness.transport.describe', 'harness.remote.stream.open', 'harness.remote.stream.close'].includes(method))).toBe(true)
+      expect(carrier.rpc.mock.calls.every(([method, request]) => method === 'agent.acp.call' && request.method === 'dsh/workspaceList')).toBe(true)
     }
     expect(state.connected).toBe(ui)
     expect(ui.client.close).not.toHaveBeenCalled()
@@ -127,7 +118,7 @@ describe('Remote discovery authority and lifecycle', () => {
       else await runtime.close()
       const close = vi.fn(async () => undefined)
       const rpc = vi.fn()
-      finish({ client: { close, rpc }, features: { remoteGateway: true } } as unknown as ConnectedRemote)
+      finish({ client: { close, rpc }, features: { antigravity: true } } as unknown as ConnectedRemote)
       await rejected
       expect(close).toHaveBeenCalledOnce()
       expect(rpc).not.toHaveBeenCalled()

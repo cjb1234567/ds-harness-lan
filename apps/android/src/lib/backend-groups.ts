@@ -1,11 +1,14 @@
 import { strings } from '../locales/i18n'
-import type { AgentBackend,RemoteSession,WorkspaceView } from '../types'
+import type { AgentBackend, RemoteSession, WorkspaceView } from '../types'
 import { getVisibleWorkspaceSessions } from './workspace-sessions'
 
 export function sessionBackend(session: RemoteSession): AgentBackend { return session.backend ?? 'harness' }
 
 export function browseStatus(session: RemoteSession, lifecycle?: { running: boolean }): 'running' | 'idle' | 'unknown' {
-
+  if (session.backend === 'codex') {
+    if (session.projections?.values?.remoteStatusKnown === false) return 'unknown'
+    return session.running ? 'running' : 'idle'
+  }
   return (lifecycle?.running ?? session.running) ? 'running' : 'idle'
 }
 

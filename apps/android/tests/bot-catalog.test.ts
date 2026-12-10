@@ -62,6 +62,37 @@ describe('Android Bot client authority', () => {
     expect(dispatch).toHaveBeenCalledTimes(1)
   })
 
+  it('opens only current Bot/group sessions from the same official Harness catalog', async () => {
+    await runScenarios([
+      { name: 'current Bot part', id: 'bot', sessions: [session('part-2')], expected: 'part-2' },
+      { name: 'group', id: 'room', sessions: [session('room')], expected: 'room' },
+      { name: 'old part cannot replace current', id: 'bot', sessions: [session('bot'), session('part-1')] },
+      { name: 'ACP identity collision', id: 'bot', sessions: [session('part-2', 'cursor')] },
+      { name: 'unlisted session', id: 'other', sessions: [session('other')] },
+    ].map(row => ({ name: row.name, run: async () => {
+      const client = new BotRemoteClient(vi.fn(async () => envelope(botState())), async () => row.sessions, () => {})
+      if (row.expected) await expect(client.resolveSession(row.id)).resolves.toMatchObject({ session: { sessionId: row.expected } })
+      else await expect(client.resolveSession(row.id)).rejects.toThrow()
+    } })))
+  })
+
+  it('keeps roster previews scoped to current Harness sessions and rejects stale catalog responses', async () => {
+    await runScenarios(['current', 'other-backend', 'replaced', 'aborted'].map(mode => ({ name: mode, run: async () => {
+      let current = true
+      const controller = new NativeAbortController()
+      const client = new BotRemoteClient(async () => envelope({ ...botState(), exchangeTurns: { 'part-2': [2] } }), async () => {
+        if (mode === 'replaced') current = false
+        if (mode === 'aborted') controller.abort()
+        return [{ ...session('part-2', mode === 'other-backend' ? 'cursor' : 'harness'), projections: { values: { turnOutline: [
+          { turn: 1, response: 'Visible reply' }, { turn: 2, response: 'Internal exchange' },
+        ] } } }, { ...session('part-1'), projections: { values: { turnOutline: [{ turn: 3, response: 'Old part' }] } } }]
+      }, () => { if (!current) throw new Error('replaced') })
+      const result = client.state(controller.signal as AbortSignal, true)
+      if (mode === 'replaced' || mode === 'aborted') await expect(result).rejects.toThrow()
+      else expect((await result).bots[0]?.preview).toBe(mode === 'current' ? 'Visible reply' : '')
+    } })))
+  })
+
   it('forwards native Bot answers once and rejects unreviewed operations and broad approval', async () => {
     await runScenarios([
       { name: 'aside', endpoint: 'btw', payload: { sessionId: 'bot', text: 'progress?' }, allowed: true },

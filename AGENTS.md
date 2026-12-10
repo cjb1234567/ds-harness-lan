@@ -1,5 +1,16 @@
 # Repository Guide for Agents
 
+## 当前最高优先边界：恢复 CodeX / ACP Agent 工作区（2026-12-10）
+
+按用户本轮明确要求，参考上游 `liguobao/ds-harness-remote`，重新接入远程 CodeX 与其他 ACP Agent 的工作区能力。此前 2026-12-08「仅原生 Harness」以及 2026-12-09「不恢复任何外部 Agent 接入」的边界不再是当前实现约束，历史原文仅保留追溯。
+
+- 保留在现有 Remote Plugin 内，作为独立 `packages/plugin/src/codex/` 与 `packages/plugin/src/acp/` 业务领域；使用独立 capability、RPC、stream、transfer 与事件，不进入 Harness session/workspace 持久化。
+- 客户端可在 DSH 原生 UI 中内存投影 CodeX/ACP 工作区、会话、历史、模型与审批；Android 直接消费同一 `codex.app.*` / `agent.acp.*` 数据面。
+- 远程客户端只能使用 Host 编译期固定的 allowlist；后端进程、工作区 authority、会话历史与审批句柄由 Host 校验。不得新增通用 Harness tool RPC、任意命令执行或任意文件读写。
+- CodeX / ACP 默认开启（可分别关闭）；未安装或启动失败的后端保持不可用，不得阻断 Harness、LAN 或其他后端。Agent 工具仍以 Host 用户权限执行并遵循各 Agent 审批。
+- 保留 LAN listener + token + Noise、原生 Harness 权限、受限文件/终端与 loopback 边界；清除 2026-12-08 规定的「不得恢复外部后端」限制及其对 Implementation Rules 第 8 / 10 条的覆盖。下方旧规则仅保留历史追溯。
+
+
 ## v0.1.1 发布准备（2026-12-10）
 
 - 用户要求重新发版，版本统一 `0.1.1`，npm 使用 `latest`，当前安装指导默认无版本 npm 包名 `dsh-desktop-remote`，GitHub 为备用来源，不固定 tag；历史更新记录保留版本号。

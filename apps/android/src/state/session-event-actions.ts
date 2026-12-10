@@ -1,15 +1,23 @@
-
-
-import type { ChatItem,RemoteSession } from '../types'
-import { applyMuxFrameToMessages,sessionRunningForMuxFrame } from './event-reducer'
+import { reduceCodexTimelineFrame } from '@dsh-remote/client-core'
+import { strings as zhCN } from '../locales/i18n'
+import {
+  codexItemsToChat,
+  codexPermissionPresetFromResponse,
+  mergeCodexLive,
+  updateCodexSession,
+  withCodexPermission,
+} from '../services/codex'
+import { applyCursorFrame, cursorNativeId } from '../services/cursor'
+import type { ChatItem, RemoteSession } from '../types'
+import { applyMuxFrameToMessages, sessionRunningForMuxFrame } from './event-reducer'
 import { inboxRpcIds } from './message-helpers'
 import type { SessionAccess } from './session-runtime'
-import { isHarnessPromptStarted,isRecord } from './session-state'
+import { isHarnessPromptStarted, isRecord } from './session-state'
 import type { AppState } from './store-state'
 
 /** SessionEvent actions use the store's single connection/session runtime. */
-export function createSessionEventActions({ set }: SessionAccess): Pick<AppState,
-  'handleMuxFrame'> {
+export function createSessionEventActions({ get, set, runtime }: SessionAccess): Pick<AppState,
+  'handleMuxFrame' | 'handleCodexFrame' | 'handleCodexFrames' | 'handleCursorFrame'> {
   return {
     handleMuxFrame(frame) {
       set(state => {
@@ -103,5 +111,79 @@ export function createSessionEventActions({ set }: SessionAccess): Pick<AppState
       })
     },
 
+    handleCodexFrame(frame) {
+      get().handleCodexFrames([frame])
+    },
+
+    handleCodexFrames(frames) {
+      const timeline = runtime.activeCodexTimeline
+      if (timeline === undefined) return
+      let next = timeline
+      let framePermission: ReturnType<typeof codexPermissionPresetFromResponse>
+      for (const frame of frames) {
+        framePermission = codexPermissionPresetFromResponse(frame.params) ?? framePermission
+        next = reduceCodexTimelineFrame(next, frame)
+      }
+      // Unknown notifications (usage, heartbeats, etc.) do not invalidate the
+      // list. Publish an ordered burst once rather than synchronously per delta.
+      if (next === timeline && framePermission === undefined) return
+      runtime.activeCodexTimeline = next
+      const previousItems = new Map(timeline.items.map(item => [item.id, item]))
+      const live = codexItemsToChat(next.items.filter(item => previousItems.get(item.id) !== item))
+      set(state => {
+        const current = state.sessions.find(item => item.sessionId === next.session.id)
+          ?? state.selectedSession
+        if (current === undefined || current.backend !== 'codex') return {}
+        const session = framePermission === undefined
+          ? updateCodexSession(current, next.session)
+          : withCodexPermission(updateCodexSession(current, next.session), framePermission)
+        return {
+          sessions: state.sessions.map(item => item.sessionId === session.sessionId ? session : item),
+          selectedSession: state.selectedSession?.sessionId === session.sessionId ? session : state.selectedSession,
+          ...(live.length === 0 ? {} : { messages: {
+            ...state.messages,
+            [session.sessionId]: mergeCodexLive(state.messages[session.sessionId] ?? [], live),
+          } }),
+        }
+      })
+    },
+
+    handleCursorFrame(frame) {
+      const session = get().selectedSession
+      if (session === undefined || (session.backend !== 'cursor' && session.backend !== 'antigravity' && session.backend !== 'pi' && session.backend !== 'opencode' && session.backend !== 'claude')) return
+      const params = isRecord(frame.frame.params) ? frame.frame.params : undefined
+      if (params?.sessionId !== undefined && params.sessionId !== cursorNativeId(session)) return
+      const update = params === undefined
+        ? undefined
+        : (isRecord(params.update) ? params.update : params)
+      let kind: string | undefined
+      if (update !== undefined && typeof update.sessionUpdate === 'string') {
+        kind = update.sessionUpdate
+        const catchUpCount = Array.isArray(update.catchUp) ? update.catchUp.length : 0
+        // Diagnostic only: kind + catch-up size, never prompt or tool payloads.
+        console.info('[dsh-remote] acp frame:', session.backend, kind, catchUpCount > 0 ? `catchUp=${catchUpCount}` : '')
+      }
+      set(state => ({
+        messages: {
+          ...state.messages,
+          [session.sessionId]: applyCursorFrame(state.messages[session.sessionId] ?? [], session.sessionId, frame),
+        },
+        ...(kind === 'prompt_completed' || kind === 'prompt_failed'
+          ? {
+            sessions: state.sessions.map(item => item.sessionId === session.sessionId ? { ...item, running: false } : item),
+            selectedSession: state.selectedSession?.sessionId === session.sessionId
+              ? { ...state.selectedSession, running: false }
+              : state.selectedSession,
+            ...(kind === 'prompt_failed'
+              ? { error: session.backend === 'claude' ? zhCN.runtime.claudeUnavailable : session.backend === 'opencode' ? zhCN.runtime.opencodeUnavailable : session.backend === 'pi' ? zhCN.runtime.piUnavailable : session.backend === 'antigravity' ? zhCN.runtime.antigravityUnavailable : zhCN.runtime.cursorUnavailable }
+              : {}),
+          }
+          : {}),
+      }))
+      if (session.backend === 'antigravity' && kind === 'prompt_completed') void runtime.refreshAntigravityCatalog()
+      if (session.backend === 'pi' && kind === 'prompt_completed') void runtime.refreshPiCatalog()
+      if (session.backend === 'opencode' && kind === 'prompt_completed') void runtime.refreshOpencodeCatalog()
+      if (session.backend === 'claude' && kind === 'prompt_completed') void runtime.refreshClaudeCatalog()
+    },
   }
 }

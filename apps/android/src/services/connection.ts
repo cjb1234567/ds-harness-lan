@@ -1,18 +1,18 @@
-import { HarnessAlphaClient,RemoteClientCore,RemoteTypertGateway,probeRemoteHostFeatures } from '@dsh-remote/client-core'
-import { AdaptiveTransport,type AdaptiveConnectionDetails,type RtcIceServer } from '@dsh-remote/webrtc'
+import { AgentAcpClient, CodexRemoteClient, HarnessAlphaClient, RemoteClientCore, RemoteTypertGateway, probeRemoteHostFeatures, remoteWorkspaceTypeAvailable, type RemoteHostFeatures } from '@dsh-remote/client-core'
+import { AdaptiveTransport, type AdaptiveConnectionDetails, type RtcIceServer } from '@dsh-remote/webrtc'
 import { websocketUrl } from '../lib/server-url'
 import { strings } from '../locales/i18n'
-import type { DeviceIdentity,MuxStreamFrame,RemoteDevice } from '../types'
-import { BotRemoteClient } from './bot-catalog'
+import type { DeviceIdentity, MuxStreamFrame, RemoteDevice } from '../types'
+import { AcpSessionTools, HarnessSessionTools, type SessionTools } from './session-tools'
 import { SecureTransport } from './secure-transport'
-import { HarnessSessionTools,type SessionTools } from './session-tools'
+import { BotRemoteClient } from './bot-catalog'
 
 export type MuxFrameHandler = (frame: MuxStreamFrame) => void
 export type CloseHandler = (options?: { retryable: boolean }) => void
 type RemoteHarnessClient = HarnessAlphaClient
 
 export interface AndroidConnectionOptions {
-
+  onOpencodeArchived?: (sessionId: string) => void
   preferredTransports?: Array<'lan' | 'p2p' | 'turn' | 'relay'>
   forceRelay?: boolean
   fetchIceServers?: (connectionId: string) => Promise<RtcIceServer[]>
@@ -25,10 +25,14 @@ export class AndroidRemoteConnection {
   private pluginRouteSupported = false
   private core?: RemoteClientCore
   private proxy?: RemoteHarnessClient
-
+  private codex?: CodexRemoteClient
+  private cursor?: AgentAcpClient
+  private acpBackends = new Set<string>()
+  private codexAvailable = false
   private sessionTools?: HarnessSessionTools
   private closeMux?: (notifyRemote?: boolean) => Promise<void>
   private unsubscribeClose?: () => void
+  private unsubscribeArchived?: () => void
   private muxHandler?: MuxFrameHandler
   private transport?: AdaptiveTransport
   private connectionAttempt = 0
@@ -114,7 +118,10 @@ export class AndroidRemoteConnection {
         this.closeMux = undefined
         this.core = undefined
         this.proxy = undefined
-
+        this.codex = undefined
+        this.codexAvailable = false
+        this.cursor = undefined
+        this.acpBackends.clear()
         this.sessionTools = undefined
         if (!replacingFallback) options.onClose?.({ retryable: retryableClose })
       })
@@ -153,7 +160,10 @@ export class AndroidRemoteConnection {
         this.muxHandler?.(frame)
       }
       this.compactHistorySupported = features.capabilities.includes('remote.history.compact.v1')
-      this.pluginRouteSupported = features.pluginRoute
+      this.applyBackendFeatures(core, features)
+      this.unsubscribeArchived = this.cursor?.onSessionArchived(data => {
+        if (this.core === core) options.onOpencodeArchived?.(data.sessionId)
+      })
       if (features.remoteGateway) {
         this.sessionTools = new HarnessSessionTools(new RemoteTypertGateway(core))
         const alpha = new HarnessAlphaClient(
@@ -178,12 +188,27 @@ export class AndroidRemoteConnection {
     }
   }
 
-  /** Refresh optional native capabilities without replacing the authenticated carrier. */
-  async refreshCapabilities(): Promise<void> {
+  /** Reprobe readiness on workspace refresh so Host backend switches need no reconnect. */
+  async refreshBackends(): Promise<void> {
+    if (this.core === undefined) throw new Error(strings.runtime.connectHostFirst)
     const core = this.core
-    if (core === undefined) throw new Error(strings.runtime.connectHostFirst)
     const features = await probeRemoteHostFeatures(core)
-    if (this.core === core) this.pluginRouteSupported = features.pluginRoute
+    if (this.core !== core) return
+    this.applyBackendFeatures(core, features)
+  }
+
+  private applyBackendFeatures(core: RemoteClientCore, features: RemoteHostFeatures): void {
+    this.pluginRouteSupported = features.pluginRoute
+    this.codexAvailable = features.capabilities.includes('codex.appserver.transfer.v1')
+      && remoteWorkspaceTypeAvailable(features.capabilities, features.workspaceTypes, 'codex', 'codex.appserver.v1')
+    if (this.codexAvailable) this.codex ??= new CodexRemoteClient(core, true)
+    this.acpBackends.clear()
+    for (const backend of ['cursor', 'antigravity', 'pi', 'opencode', 'claude'] as const) {
+      if (remoteWorkspaceTypeAvailable(features.capabilities, features.workspaceTypes, backend, `agent.acp.${backend}.v1`)) {
+        this.acpBackends.add(backend)
+      }
+    }
+    if (this.acpBackends.size > 0) this.cursor ??= new AgentAcpClient(core, features.capabilities)
   }
 
   /** Harness business client; only available while connected. */
@@ -225,9 +250,72 @@ export class AndroidRemoteConnection {
     )
   }
 
+  /** Optional CodeX business client; available only when the Host advertises both domain capabilities. */
+  requireCodex(): CodexRemoteClient {
+    if (this.codex === undefined || !this.codexAvailable) throw new Error(strings.runtime.codexUnavailable)
+    return this.codex
+  }
+
   requireSessionTools(sessionId?: string): SessionTools {
+    if (sessionId?.startsWith('cursor:') && this.cursor !== undefined) return new AcpSessionTools(this.cursor, 'cursor')
+    if (sessionId?.startsWith('pi:')) return new AcpSessionTools(this.requirePi(), 'pi')
+    if (sessionId?.startsWith('antigravity:') && this.cursor !== undefined) return new AcpSessionTools(this.cursor, 'antigravity')
+    if (sessionId?.startsWith('claude:')) throw new Error('Claude workspace tools are not available.')
+    if (sessionId?.startsWith('opencode:') && this.cursor !== undefined) return new AcpSessionTools(this.cursor, 'opencode')
     if (this.sessionTools === undefined) throw Object.assign(new Error('Native session tools require a compatible Host.'), { code: 'FEATURE_NOT_SUPPORTED' })
     return this.sessionTools
+  }
+
+  hasCodex(): boolean {
+    return this.codex !== undefined && this.codexAvailable
+  }
+
+  /** Optional Agent ACP client (Cursor UI backend); available when the Host advertises agent.acp.cursor.v1. */
+  requireCursor(): AgentAcpClient {
+    if (this.cursor === undefined || !this.acpBackends.has('cursor')) throw new Error(strings.runtime.cursorUnavailable)
+    return this.cursor
+  }
+
+  hasCursor(): boolean {
+    return this.cursor !== undefined && this.acpBackends.has('cursor')
+  }
+
+  /** Optional Agent ACP client (Antigravity UI backend); available when the Host advertises agent.acp.antigravity.v1. */
+  requireAntigravity(): AgentAcpClient {
+    if (this.cursor === undefined || !this.acpBackends.has('antigravity')) throw new Error(strings.runtime.antigravityUnavailable)
+    return this.cursor
+  }
+
+  hasAntigravity(): boolean {
+    return this.cursor !== undefined && this.acpBackends.has('antigravity')
+  }
+
+  requirePi(): AgentAcpClient {
+    if (this.cursor === undefined || !this.acpBackends.has('pi')) throw new Error(strings.runtime.piUnavailable)
+    return this.cursor
+  }
+
+  hasPi(): boolean {
+    return this.cursor !== undefined && this.acpBackends.has('pi')
+  }
+
+  /** Optional Agent ACP client (OpenCode UI backend); available when the Host advertises agent.acp.opencode.v1. */
+  requireOpencode(): AgentAcpClient {
+    if (this.cursor === undefined || !this.acpBackends.has('opencode')) throw new Error(strings.runtime.opencodeUnavailable)
+    return this.cursor
+  }
+
+  hasOpencode(): boolean {
+    return this.cursor !== undefined && this.acpBackends.has('opencode')
+  }
+
+  requireClaude(): AgentAcpClient {
+    if (this.cursor === undefined || !this.acpBackends.has('claude')) throw new Error(strings.runtime.claudeUnavailable)
+    return this.cursor
+  }
+
+  hasClaude(): boolean {
+    return this.cursor !== undefined && this.acpBackends.has('claude')
   }
 
   getStats() {
@@ -301,9 +389,14 @@ export class AndroidRemoteConnection {
     // add another RPC timeout before recovery begins.
     this.unsubscribeClose?.()
     this.unsubscribeClose = undefined
+    this.unsubscribeArchived?.()
+    this.unsubscribeArchived = undefined
     this.transport = undefined
     this.proxy = undefined
-
+    this.codex = undefined
+    this.codexAvailable = false
+    this.cursor = undefined
+    this.acpBackends.clear()
     this.sessionTools = undefined
     if (mux !== undefined) await mux(false).catch(() => undefined)
     if (core !== undefined) await core.close()

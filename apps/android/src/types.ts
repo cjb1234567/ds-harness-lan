@@ -2,7 +2,7 @@ import type { TransportStats } from '@dsh-remote/protocol'
 import type { AdaptiveConnectionDetails } from '@dsh-remote/webrtc'
 import { strings as zhCN } from './locales/i18n'
 
-export type AgentBackend = 'harness'
+export type AgentBackend = 'harness' | 'codex' | 'cursor' | 'antigravity' | 'pi' | 'opencode' | 'claude'
 
 export type ConnectionPhase =
   | 'disconnected'
@@ -102,7 +102,7 @@ export interface WorkspaceShortcut {
   deviceId: string
   /** Host name snapshot so the link still renders while the device is offline. */
   deviceName: string
-  /** Durable identity from `workspaceStableKey`; uses the native Harness workspace id. */
+  /** Durable identity from `workspaceStableKey`; survives CodeX project id changes. */
   key: string
   workspaceId: string
   backend: AgentBackend
@@ -241,7 +241,10 @@ export interface PermissionSelect {
   options: PermissionPresetOption[]
 }
 
-export type DefaultPermissionPreset = 'default' | 'workspace-write' | 'danger-full-access'
+export type CodexPermissionPreset = 'workspace-write' | 'danger-full-access'
+
+/** Shared presets supported by both Harness and CodeX; default preserves backend behavior. */
+export type DefaultPermissionPreset = 'default' | CodexPermissionPreset
 
 export interface HistoryEntry {
   event: NativeSessionEvent
@@ -352,6 +355,7 @@ export interface ImageAttachmentLimits {
 }
 
 export interface ToolActivity extends ChatItemBase {
+  remoteDetail?: {threadId: string; detailId: string}
   kind: 'tool'
   toolName: string
   /** Original official tool name, separate from its localized display title. */
@@ -494,10 +498,10 @@ export function transportPreferenceOptions(): TransportPreferenceOption[] {
 }
 
 export type {
-ScheduleCatalogEntry,
-ScheduleDeleteResult,
-ScheduleDeliveryHistoryResult,
-ScheduleDeliveryReceipt,
-ScheduleDeliveryRecord,
-ScheduleKind
+  ScheduleCatalogEntry,
+  ScheduleDeleteResult,
+  ScheduleDeliveryHistoryResult,
+  ScheduleDeliveryReceipt,
+  ScheduleDeliveryRecord,
+  ScheduleKind,
 } from '@dsh-remote/client-core'

@@ -1,46 +1,46 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Alert,
+  ActivityIndicator,
+  Animated,
+  PanResponder,
+  TextInput,
+  SectionList,
+  ScrollView,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native'
 import * as Haptics from 'expo-haptics'
 import {
-ArrowLeft,
-Check,
-ChevronDown,
-ChevronRight,
-Clock,
-Folder,
-FolderOpen,
-FolderPlus,
-PlusCircle,
-Puzzle,
-RefreshCw,
-Search,
-Sliders,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Puzzle,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  PlusCircle,
+  RefreshCw,
+  Search,
+  Sliders,
 } from 'lucide-react-native'
-import { useEffect,useMemo,useRef,useState } from 'react'
-import {
-ActivityIndicator,
-Alert,
-Animated,
-Modal,
-PanResponder,
-Pressable,
-ScrollView,
-SectionList,
-StyleSheet,
-Text,
-TextInput,
-View,
-useWindowDimensions,
-} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { browseStatus } from '../lib/backend-groups'
-import { clampDrawerTranslate,shouldConfirmSwipeLeftClose,shouldStartSwipeLeftToClose } from '../lib/gesture-swipe-rules'
-import { strings } from '../locales/i18n'
-import { loadHostSessionsDrawerGroups,saveHostSessionsDrawerGroup } from '../services/storage'
 import { useAppStore } from '../state/store'
-import type { AgentBackend,RemoteSession,WorkspaceView } from '../types'
-import { radius,spacing,type } from '../ui/theme'
-import { useTheme,type ThemeColors } from '../ui/theme-context'
+import type { AgentBackend, RemoteSession, WorkspaceView } from '../types'
+import { strings } from '../locales/i18n'
+import { radius, spacing, type } from '../ui/theme'
+import { useTheme, type ThemeColors } from '../ui/theme-context'
 import { useThemedStyles } from '../ui/use-themed-styles'
 import { resolveSessionDisplayTitle } from './session-title'
+import { browseStatus } from '../lib/backend-groups'
+import { loadHostSessionsDrawerGroups, saveHostSessionsDrawerGroup } from '../services/storage'
+import { clampDrawerTranslate, shouldConfirmSwipeLeftClose, shouldStartSwipeLeftToClose } from '../lib/gesture-swipe-rules'
 
 const SESSION_PAGE_SIZE = 3
 
@@ -86,7 +86,11 @@ export function HostSessionsDrawer({
   const deviceName = useAppStore(state => state.selectedDevice?.name)
   const sessions = useAppStore(state => state.sessions)
   const recentIds = useAppStore(state => state.currentWorkSessionIds)
-  const availableBackends = 'harness'
+  const availableBackends = useAppStore(state => [
+    'harness', state.codexAvailable && 'codex', state.cursorAvailable && 'cursor',
+    state.antigravityAvailable && 'antigravity', state.piAvailable && 'pi',
+    state.opencodeAvailable && 'opencode', state.claudeAvailable && 'claude',
+  ].filter(Boolean).join(','))
   const lifecycles = useAppStore(state => state.sessionLifecycles)
   const selected = useAppStore(state => state.selectedSession)
   const archivedIds = useAppStore(state => state.archivedSessionIds)
@@ -475,7 +479,7 @@ export function HostSessionsDrawer({
         {backends.map(value => <Pressable key={value} accessibilityRole="tab"
           accessibilityState={{ selected: backend === value }} onPress={() => setBackend(value)}
           style={({ pressed }) => [styles.backendTab, backend === value && styles.sessionRowSelected, pressed && styles.pressedBg]}>
-          <Text style={styles.navItemText}>{value === 'harness' ? 'DSH' : value}</Text>
+          <Text style={styles.navItemText}>{value === 'harness' ? 'DSH' : value === 'codex' ? 'Codex' : value}</Text>
         </Pressable>)}
       </ScrollView>
 

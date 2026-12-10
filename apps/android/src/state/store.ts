@@ -1,8 +1,8 @@
-import { create } from 'zustand'
-import { getActiveLanguage } from '../locales/i18n'
 import { createChatImageLoader } from '../services/chat-image-loader'
 import { loadWorkspacePreview } from '../services/workspace-file-preview'
 import type { RemoteSession } from '../types'
+import { create } from 'zustand'
+import { getActiveLanguage } from '../locales/i18n'
 import { createAccountActions } from './account-actions'
 import { createConnectionActions } from './connection-actions'
 import { createPreferenceActions } from './preference-actions'
@@ -43,13 +43,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   ...createWorkspaceActions({
     set, get, connection: runtime.connection,
     getConnectionGeneration: () => runtime.connectionGeneration,
-
+    closeActiveCursorStream: notifyRemote => runtime.closeActiveCursorStream(notifyRemote),
   }),
   bootPhase: 'loading',
   devices: [],
   connection: disconnected,
   connectionProbeOrder: [],
-
+  codexAvailable: false,
+  cursorAvailable: false,
+  antigravityAvailable: false,
+  piAvailable: false,
+  opencodeAvailable: false,
+  claudeAvailable: false,
   workspaceCatalog: undefined,
   workspaces: [],
   favoriteWorkspaces: [],
@@ -91,6 +96,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 }))
 
+export const readToolHistoryDetail = async (params: {threadId: string; detailId: string}, signal: AbortSignal): Promise<unknown> => {
+  return runtime.connection.requireCodex().request('dsh/historyDetail', params, signal)
+}
+
 export const chatImageConnectionGeneration = () => runtime.connectionGeneration
 
 /** A renderer cannot carry a Host/session image request across navigation or reconnection. */
@@ -106,12 +115,16 @@ export function sessionChatImageLoader(session: RemoteSession) {
         || state.selectedSession?.sessionId !== session.sessionId) throw new Error('Image connection expired')
     },
     attachment: (sessionId, attachmentId, signal) => {
-
+      if (session.backend === 'codex') {
+        return runtime.connection.requireCodex().request('dsh/sessionAttachment', {
+          threadId: sessionId.replace(/^codex:/u, ''), attachmentId,
+        }, signal)
+      }
       if (session.backend !== undefined && session.backend !== 'harness') throw new Error('Image attachment unavailable')
       return runtime.connection.readSessionImageAttachment(sessionId, attachmentId, signal)
     },
     workspace: (path, signal) => {
-
+      if (session.backend === 'codex' || session.backend === 'claude') throw new Error('Image preview unavailable')
       return loadWorkspacePreview(runtime.connection.requireSessionTools(session.sessionId), session.sessionId, path, 'image', signal)
     },
   })

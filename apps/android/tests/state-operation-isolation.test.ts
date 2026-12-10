@@ -7,11 +7,12 @@ import type { WorkspaceView } from '../src/types'
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), reconcile: vi.fn(), createContext: vi.fn(), signInWith: vi.fn(),
   storage: Object.fromEntries([
-    'loadTrustedHosts', 'forgetHost', 'clearDeviceCredentials',
+    'loadTrustedHosts', 'forgetHost', 'clearCodexPermissionPresets', 'clearDeviceCredentials',
     'saveServerConfig', 'clearLocalData', 'loadOrCreateIdentity', 'saveLanguagePreference',
     'saveCompactHistory', 'saveThemePreference', 'saveTypographyDensity', 'loadTypographyDensity', 'saveStatusBarVisible', 'saveDefaultPermissionPreset', 'saveFavoriteWorkspaces',
-    'saveRecentWorkspaces', 'clearLastConnectedDeviceId',
+    'saveRecentWorkspaces', 'loadCodexPermissionPresets', 'clearLastConnectedDeviceId',
   ].map(name => [name, vi.fn()])),
+  createCodex: vi.fn(), loadCodex: vi.fn(), loadAgy: vi.fn(), loadPi: vi.fn(), loadOpencode: vi.fn(), loadClaude: vi.fn(),
 }))
 vi.mock('expo-haptics', () => ({ notificationAsync: vi.fn(), NotificationFeedbackType: { Success: 'success' } }))
 vi.mock('../src/services/storage', () => mocks.storage)
@@ -22,7 +23,22 @@ vi.mock('../src/services/login', () => ({
   passwordLoginChannel: { busyAction: 'login' },
 }))
 vi.mock('../src/services/rpc-id', () => ({ createNativeRpcId: () => 'test-rpc' }))
-
+vi.mock('../src/services/codex', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/services/codex')>(),
+  createCodexWorkspace: mocks.createCodex, loadCodexCatalog: mocks.loadCodex,
+}))
+vi.mock('../src/services/antigravity', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/services/antigravity')>(), loadAntigravityCatalog: mocks.loadAgy,
+}))
+vi.mock('../src/services/claude', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/services/claude')>(), loadClaudeCatalog: mocks.loadClaude,
+}))
+vi.mock('../src/services/pi', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/services/pi')>(), loadPiCatalog: mocks.loadPi,
+}))
+vi.mock('../src/services/opencode', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/services/opencode')>(), loadOpencodeCatalog: mocks.loadOpencode,
+}))
 import { RemoteServerApi } from '../src/services/api'
 import { createAccountActions } from '../src/state/account-actions'
 import { createWorkspaceActions } from '../src/state/workspace-actions'
@@ -58,6 +74,7 @@ function accountFixture() {
 function prepare() {
   vi.resetAllMocks()
   mocks.storage.loadTrustedHosts!.mockResolvedValue([])
+  mocks.storage.loadCodexPermissionPresets!.mockResolvedValue({})
   mocks.storage.loadOrCreateIdentity!.mockResolvedValue({ deviceId: 'new-phone' })
   mocks.authenticate.mockResolvedValue({ api: { removeSelf: vi.fn() } })
   mocks.reconcile.mockResolvedValue({ devices: [], missingTrustedDeviceIds: [] })
@@ -87,6 +104,7 @@ describe('account directory operation isolation', () => {
           expect(store.get().disconnect).toHaveBeenCalledOnce()
           expect(mocks.storage.clearDeviceCredentials).toHaveBeenCalledOnce()
           expect(mocks.storage.forgetHost).toHaveBeenCalledWith('old-host')
+          expect(mocks.storage.clearCodexPermissionPresets).toHaveBeenCalledWith('old-host')
           expect(store.get()).toMatchObject({ config: { baseUrl: saved }, reauthRequired: true, devices: [] })
           expect(store.get().pendingOAuthBaseUrl).toBeUndefined()
           expect(store.get().pendingOAuthLoginMethod).toBeUndefined()
@@ -120,6 +138,7 @@ describe('account directory operation isolation', () => {
         await pending
         expect(store.get()).toEqual(expected)
         expect(mocks.storage.forgetHost).not.toHaveBeenCalled()
+        expect(mocks.storage.clearCodexPermissionPresets).not.toHaveBeenCalled()
         expect(mocks.storage.clearDeviceCredentials).not.toHaveBeenCalled()
         expect(store.get().disconnect).not.toHaveBeenCalled()
       },
@@ -168,6 +187,7 @@ describe('account directory operation isolation', () => {
         expect(mocks.storage.clearDeviceCredentials).not.toHaveBeenCalled()
         gate.resolve({ api: {} })
         await Promise.all([refreshing, changing])
+        expect(mocks.storage.clearCodexPermissionPresets).not.toHaveBeenCalled()
         expect(mocks.storage.forgetHost).toHaveBeenCalledTimes(stage === 'cleanup' ? 1 : 0)
         expect(store.get().devices).toEqual([])
         expect(store.get().account).toBe(transition === 'login' ? 'B' : undefined)
@@ -190,6 +210,8 @@ describe('account directory operation isolation', () => {
       } else {
         expect(store.get().devices).toEqual([{ deviceId: 'valid' }])
         expect(mocks.storage.forgetHost!.mock.calls).toEqual([['one'], ['two']])
+        expect(mocks.storage.clearCodexPermissionPresets!.mock.calls).toEqual([['one'], ['two']])
+        expect(mocks.storage.clearCodexPermissionPresets!.mock.invocationCallOrder[0]).toBeLessThan(mocks.storage.forgetHost!.mock.invocationCallOrder[1]!)
       }
     } })), prepare)
   })
@@ -205,20 +227,67 @@ function workspaceFixture() {
   }
   const runtime = {
     refreshBackends: vi.fn(), requireProxy: () => backend === proxy ? proxy : backend,
+    hasCodex: () => false, hasCursor: () => true, hasAntigravity: () => true, hasPi: () => true, hasOpencode: () => true, hasClaude: () => true,
+    requireCodex: () => backend, requireAntigravity: () => backend, requirePi: () => backend, requireOpencode: () => backend, requireClaude: () => backend,
   }
   backend = proxy
   const close = vi.fn(async () => undefined)
   store.set({ connection: { phase: 'connected', stats: { mode: 'Relay', connected: true } },
     selectedDevice: { deviceId: 'host-A' } as AppState['selectedDevice'], workspaces: [workspace('existing')] })
   store.set(createWorkspaceActions({ ...store, connection: runtime as unknown as AndroidRemoteRuntime,
-    getConnectionGeneration: () => generation }))
+    getConnectionGeneration: () => generation, closeActiveCursorStream: close }))
   return { ...store, proxy, close, switchHost: () => { ++generation }, replaceBackend: () => { backend = {} } }
 }
-const backendCases = ['harness'] as const
-function createRequest(fixture: ReturnType<typeof workspaceFixture>, backend: 'harness') { return fixture.proxy.workspaceCreate }
-function createResponse(backend: 'harness', id: string) { return { workspace: workspace(id, backend) } }
+const backendCases = ['harness', 'codex', 'antigravity', 'pi', 'opencode'] as const
+function createRequest(fixture: ReturnType<typeof workspaceFixture>, backend: typeof backendCases[number]) {
+  return backend === 'harness' ? fixture.proxy.workspaceCreate : backend === 'codex' ? mocks.createCodex
+    : backend === 'antigravity' ? mocks.loadAgy : backend === 'pi' ? mocks.loadPi : mocks.loadOpencode
+}
+function createResponse(backend: typeof backendCases[number], id: string) {
+  const value = workspace(id, backend)
+  return backend === 'harness' ? { workspace: value } : backend === 'codex' ? value : { workspaces: [value], sessions: [] }
+}
 
 describe('workspace operation isolation', () => {
+  it('loads only the requested backend and keeps other catalogs and failures isolated', async () => {
+    const loaders = { codex: mocks.loadCodex, antigravity: mocks.loadAgy, pi: mocks.loadPi, opencode: mocks.loadOpencode, claude: mocks.loadClaude }
+    await runScenarios((['harness', 'codex', 'cursor', 'antigravity', 'pi', 'opencode', 'claude'] as const).flatMap(backend =>
+      ['success', 'error'].map(outcome => ({ name: `${backend}/${outcome}`, run: async () => {
+        const fixture = workspaceFixture()
+        const other = workspace('other', backend === 'codex' ? 'harness' : 'codex')
+        fixture.set({ workspaces: [other], error: 'unrelated error' })
+        const loader = backend === 'harness' ? fixture.proxy.workspaceList : backend === 'cursor' ? undefined : loaders[backend]
+        if (outcome === 'error') loader?.mockRejectedValueOnce(new Error('category unavailable'))
+        else loader?.mockResolvedValueOnce(backend === 'harness'
+          ? { items: [workspace('loaded')], archivedSessionIds: [] }
+          : { workspaces: [workspace('loaded', backend)], sessions: [] })
+        await fixture.get().refreshWorkspaces(backend)
+        expect(fixture.proxy.workspaceList).toHaveBeenCalledTimes(backend === 'harness' ? 1 : 0)
+        for (const [name, load] of Object.entries(loaders)) expect(load).toHaveBeenCalledTimes(backend === name ? 1 : 0)
+        expect(fixture.get().workspaces).toContainEqual(other)
+        expect(fixture.get().error).toBe('unrelated error')
+        expect(fixture.get().workspaceCatalog).toEqual({ backend, loading: false,
+          ...(outcome === 'error' && backend !== 'cursor' ? { error: 'category unavailable' } : {}) })
+      } }))), prepare)
+  })
+
+  it('ignores catalog results and failures after another category opens', async () => {
+    await runScenarios(['success', 'error'].map(outcome => ({ name: outcome, run: async () => {
+      const fixture = workspaceFixture()
+      const old = deferred<any>()
+      mocks.loadOpencode.mockReturnValueOnce(old.promise)
+      const pending = fixture.get().refreshWorkspaces('opencode')
+      await vi.waitFor(() => expect(mocks.loadOpencode).toHaveBeenCalledOnce())
+      mocks.loadCodex.mockResolvedValueOnce({ workspaces: [workspace('selected', 'codex')], sessions: [] })
+      await fixture.get().refreshWorkspaces('codex')
+      const expected = fixture.get()
+      if (outcome === 'success') old.resolve({ workspaces: [workspace('retired', 'opencode')], sessions: [] })
+      else old.reject(new Error('retired category failure'))
+      await pending
+      expect(fixture.get()).toEqual(expected)
+      expect(fixture.get().workspaceCatalog).toEqual({ backend: 'codex', loading: false })
+    } })), prepare)
+  })
 
   it('rejects stale creation success/errors for every asynchronous backend and preserves successor state', async () => {
     await runScenarios(backendCases.flatMap(backend => ['host', 'backend', 'account', 'new-operation', 'busy', 'offline'].flatMap(change => ['success', 'error'].map(outcome => ({

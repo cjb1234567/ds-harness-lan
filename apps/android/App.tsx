@@ -175,8 +175,9 @@ function AppNavigator() {
   useEffect(() => {if (browseReady) return startBrowseTracking()}, [browseReady])
 
   const openKnownSession = async (id: string) => {
+    const backend = id.startsWith('codex:') ? 'codex' : id.startsWith('cursor:') ? 'cursor' : id.startsWith('antigravity:') ? 'antigravity' : id.startsWith('pi:') ? 'pi' : id.startsWith('opencode:') ? 'opencode' : id.startsWith('claude:') ? 'claude' : 'harness'
     const expectedScope = browseScope(useAppStore.getState())
-    await useAppStore.getState().refreshWorkspaces()
+    await useAppStore.getState().refreshWorkspaces(backend)
     if (browseScope(useAppStore.getState()) !== expectedScope || useAppStore.getState().connection.phase !== 'connected') return
     const state = useAppStore.getState(), target = state.sessions.find(item => item.sessionId === id)
     if (target === undefined) {goHomeWorkspaces(); useAppStore.setState({error: zhCN.comfort.conversationMissing}); return}

@@ -20,7 +20,7 @@ describe('LAN config', () => {
     })
     expect(config).toMatchObject({
       enabled: true, role: 'host', terminal: { enabled: true },
-      remoteTools: { enabled: true },
+      remoteTools: { enabled: true }, codex: { enabled: true },
     })
     expect(resolveConfig({ lan: { port: 59090 } }, {}).lan.port).toBe(59090)
     expect(resolveConfig({ lan: { enabled: false } }, {}).lan.accessToken).toBe('')

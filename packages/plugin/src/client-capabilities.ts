@@ -1,5 +1,5 @@
-import { RemoteClientCore } from '@dsh-remote/client-core'
-import { MAX_REMOTE_CAPABILITY_ENTRIES } from '@dsh-remote/protocol'
+import { RemoteClientCore, remoteWorkspaceTypeAvailable } from '@dsh-remote/client-core'
+import { MAX_REMOTE_CAPABILITY_ENTRIES, parseRemoteWorkspaceTypes } from '@dsh-remote/protocol'
 import type { RemoteHostFeatures } from './client-runtime-contract.js'
 import { ClientModeError, isRecord } from './client-runtime-contract.js'
 
@@ -10,6 +10,10 @@ export function remoteHostFeatures(clientVersion?: string): RemoteHostFeatures {
     fileViewer: false,
     terminal: false,
     remoteGateway: false,
+    codex: false,
+    cursor: false,
+    antigravity: false,
+    opencode: false,
     pluginRoute: false,
   }
 }
@@ -36,12 +40,20 @@ export async function probeRemoteHostFeatures(
   const remoteV1 = capabilities.has('harness.remote.v1')
   const remoteV3 = capabilities.has('harness.remote.v3')
   const terminal = capabilities.has('harness.terminal.v1')
+  const workspaceTypes = 'workspaceTypes' in value ? parseRemoteWorkspaceTypes(value.workspaceTypes) : undefined
+  const available = (id: string, capability: string) => remoteWorkspaceTypeAvailable(value.capabilities as string[], workspaceTypes, id, capability)
+  const codex = available('codex', 'codex.appserver.v1')
+  const cursor = available('cursor', 'agent.acp.cursor.v1')
+  const antigravity = available('antigravity', 'agent.acp.antigravity.v1')
+  const pi = available('pi', 'agent.acp.pi.v1')
+  const claude = available('claude', 'agent.acp.claude.v1')
+  const opencode = available('opencode', 'agent.acp.opencode.v1')
   if (remoteV1 && remoteV3) {
     throw new ClientModeError('INVALID_MESSAGE', 'The remote Host advertised conflicting Harness Session formats.')
   }
   const sessionFormat = remoteV3 ? 3 as const : undefined
   const remoteGateway = remoteV3 || remoteV1
-  if (!remoteGateway) {
+  if (!remoteGateway && !codex && !cursor && !antigravity && !pi && !opencode && !claude) {
     throw new ClientModeError('FEATURE_NOT_SUPPORTED', 'The remote Host exposes no supported Harness transport.')
   }
   return {
@@ -50,6 +62,14 @@ export async function probeRemoteHostFeatures(
     terminal,
     remoteGateway,
     ...(sessionFormat === undefined ? {} : { sessionFormat }),
+    codex,
+    cursor,
+    antigravity,
+    ...(pi ? { pi: true } : {}),
+    opencode,
+    claude,
+    ...(capabilities.has('agent.acp.antigravity.model-load.v1') ? { acpModelLoadsSession: true } : {}),
+    ...(workspaceTypes === undefined ? {} : { workspaceTypes }),
     pluginRoute: capabilities.has('plugin.route.v1'),
   }
 }

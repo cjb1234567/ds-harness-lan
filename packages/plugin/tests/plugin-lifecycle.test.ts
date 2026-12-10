@@ -11,7 +11,7 @@ import type { Config } from '../src/config.js'
 import type { ControlRouteHandler } from '../src/control-route.js'
 
 const directories: string[] = []
-const disabledAgentDomains = {}
+const disabledAgentDomains = { codex: { enabled: false }, acp: { enabled: false } }
 
 afterEach(async () => {
   vi.unstubAllEnvs()
@@ -277,7 +277,9 @@ describe('Cordis plugin lifecycle', () => {
       ctx.provide('typertGateway', gateway as never)
       const disposeControl = vi.fn(async () => undefined)
       ctx.provide('connection', { rpc: { handle: vi.fn(() => disposeControl) } } as never)
-      const fiber = await ctx.plugin(remotePlugin, {})
+      // This contract covers gateway ownership hand-off only; optional agent
+      // backends must not start their own host processes in this fixture.
+      const fiber = await ctx.plugin(remotePlugin, { codex: { enabled: false }, acp: { enabled: false } })
       const upstream = { close: vi.fn() }
       try {
         await vi.waitFor(() => expect(ctx.dshDesktopRemote.currentIdentity()).toBeDefined())

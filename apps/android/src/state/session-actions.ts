@@ -1,17 +1,40 @@
 import { isSubagentSession } from '../lib/session-kind'
-
-import { friendlyError,isRecoverableTransportError,isRpcTimeoutError,isStreamTimeoutError } from '../lib/errors'
+import { selectAcpModel } from '../services/acp-models'
+import { createCodexTimelineState, projectCodexThread } from '@dsh-remote/client-core'
+import { friendlyError, isRecoverableTransportError, isRpcTimeoutError, isStreamTimeoutError } from '../lib/errors'
 import { strings as zhCN } from '../locales/i18n'
-
+import { readAntigravityHistory } from '../services/antigravity'
+import {
+  codexPermissionPreset,
+  codexPermissionPresetFromResponse,
+  codexSession,
+  codexThreadId,
+  isCodexPermissionPreset,
+  readCodexHistoryPage,
+  readCodexSession,
+} from '../services/codex'
+import {
+  createAntigravitySession,
+  createCursorSession,
+  createOpencodeSession,
+  createClaudeSession,
+  createPiSession,
+  cursorNativeId,
+  foldAcpHistory,
+  mergeAcpHistoryAndLive,
+} from '../services/cursor'
 import { forkMessage } from '../services/message-actions'
-
-import { browseKey,browseScope } from '../services/browse-memory'
+import { readOpencodeHistory, selectOpencodeModel } from '../services/opencode'
+import { readClaudeHistory, selectClaudeModel } from '../services/claude'
+import { readPiHistory, selectPiModel } from '../services/pi'
+import { saveCodexPermissionPreset } from '../services/storage'
+import { browseKey, browseScope } from '../services/browse-memory'
 import type { RemoteSession } from '../types'
-
-import { foldHistory,settleTurnItems } from './event-reducer'
-import { inboxRpcIds,mergeHistoryAndLive,oldestSeq,prependHistory,reconcileDeliveryStates } from './message-helpers'
+import { loadSavedCodexPermissions, withBestCodexPermission, withCodexPermissionState } from './codex-session-state'
+import { foldHistory, settleTurnItems } from './event-reducer'
+import { inboxRpcIds, mergeHistoryAndLive, oldestSeq, prependHistory, reconcileDeliveryStates } from './message-helpers'
 import type { SessionAccess } from './session-runtime'
-import { applyFeedback,latestHistoryLifecycle,} from './session-state'
+import { applyFeedback, latestHistoryLifecycle, record, withActiveCodexTurn } from './session-state'
 import type { AppState } from './store-state'
 
 /** Session actions use the store's single connection/session runtime. */
@@ -72,7 +95,7 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
 
     async openSession(session) {
       runtime.flushPendingMuxFrames()
-
+      runtime.flushPendingCodexFrames()
       const compact = get().compactHistory
       const historyModeChanged = runtime.historyCompactMode !== undefined && runtime.historyCompactMode !== compact
       if (historyModeChanged) {
@@ -123,12 +146,12 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
       }
       // Reset per-session view state up front: `historyLoadingOlder` and the
       // model catalog belong to the previous session and must not leak into the
-      // new one (stuck pagination spinners, prompts sent with the previous
+      // new one (stuck pagination spinners, codex prompts sent with the previous
       // session's model).
       set(state => ({
         busyAction: `session:${session.sessionId}`,
-
-        ...((session.backend === undefined || session.backend === 'harness') ? {
+        codexReadySessionId: undefined,
+        ...((session.backend === 'codex' || session.backend === undefined || session.backend === 'harness') ? {
           selectedSession: session,
           historyHasMore: cachedPage?.historyHasMore ?? false,
           oldestLoadedSeq: cachedPage?.oldestLoadedSeq,
@@ -147,7 +170,123 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
       const load = async () => {
         await runtime.connection.configureHistory(compact)
         if (!current()) return
-
+        if (session.backend === 'codex') {
+          void runtime.closeActiveCodexStream()
+          void runtime.closeActiveCursorStream()
+          const client = runtime.connection.requireCodex()
+          const threadId = codexThreadId(session)
+          const savedPermissions = await loadSavedCodexPermissions(get().selectedDevice?.deviceId)
+          if (!current()) return
+          const sessionWithPermission = withBestCodexPermission(session, undefined, savedPermissions)
+          const permission = codexPermissionPreset(sessionWithPermission)
+          const [read, history] = await Promise.all([
+            readCodexSession(client, threadId, permission, readAbort.signal),
+            readCodexHistoryPage(client, threadId, undefined, 16, readAbort.signal),
+          ])
+          if (!current()) return
+          const timeline = createCodexTimelineState({ ...read.thread, turns: [] })
+          if (timeline === undefined) throw new Error(zhCN.runtime.codexInvalidResponse)
+          runtime.activeCodexTimeline = withActiveCodexTurn(timeline, history.activeTurnId)
+          const items = foldHistory(history.events, session.sessionId, true)
+          const nextSession = {
+            ...sessionWithPermission,
+            ...read.session,
+            ...(history.activeTurnId === undefined ? {} : { running: true }),
+          }
+          set(state => ({
+            selectedSession: nextSession,
+            sessions: state.sessions.map(item => item.sessionId === session.sessionId ? nextSession : item),
+            messages: {
+              ...state.messages,
+              [session.sessionId]: mergeHistoryAndLive(items, browseLive(items, state.messages[session.sessionId] ?? [])),
+            },
+            ...pageState(history.hasMore, oldestSeq(history.events)),
+          }))
+          let streamClosed = false
+          const stream = await client.subscribe(
+            threadId,
+            frame => { if (current()) runtime.enqueueCodexFrame(loadGeneration, frame) },
+            // History reads can abort locally. An open must retain its ACK so
+            // a superseded load can close the subscription created on the Host.
+            undefined,
+            reason => {
+              streamClosed = true
+              if (!current()) return
+              if (runtime.activeCodexTimeline?.session.nativeId !== threadId) return
+              runtime.activeCodexStream = undefined
+              runtime.activeCodexTimeline = undefined
+              set(state => ({
+                codexReadySessionId: undefined,
+                sessions: state.sessions.map(item => item.sessionId === session.sessionId ? {...item, running: false} : item),
+                selectedSession: state.selectedSession?.sessionId === session.sessionId
+                  ? state.selectedSession
+                  : state.selectedSession,
+                ...(reason === 'failed' ? { error: zhCN.runtime.codexUnavailable } : {}),
+              }))
+            },
+          )
+          if (!current()) { await stream.close().catch(() => undefined); return }
+          if (streamClosed) throw new Error(zhCN.runtime.codexUnavailable)
+          runtime.activeCodexStream = stream
+          set({ busyAction: undefined, codexReadySessionId: session.sessionId })
+          void runtime.refreshCodexModels(session.sessionId)
+          return
+        }
+        if (session.backend === 'cursor' || session.backend === 'antigravity' || session.backend === 'pi' || session.backend === 'opencode' || session.backend === 'claude') {
+          await runtime.closeActiveCodexStream()
+          await runtime.closeActiveCursorStream()
+          if (!current()) return
+          const hasHistory = session.backend === 'antigravity' || session.backend === 'pi' || session.backend === 'opencode' || session.backend === 'claude'
+          // History replaces the previous connection's projection. Start the new
+          // subscription on an empty projection, so only this subscription's
+          // deltas survive the load (and stale bubbles cannot suppress catchUp).
+          set(state => ({
+            selectedSession: session, sessionModels: undefined, historyHasMore: false,
+            ...(hasHistory && state.messages[session.sessionId] !== undefined
+              ? { messages: { ...state.messages, [session.sessionId]: [] } } : {}),
+          }))
+          const acpClient = session.backend === 'claude' ? runtime.connection.requireClaude() : session.backend === 'opencode'
+            ? runtime.connection.requireOpencode()
+            : session.backend === 'pi'
+              ? runtime.connection.requirePi()
+              : session.backend === 'antigravity' ? runtime.connection.requireAntigravity() : runtime.connection.requireCursor()
+          const [history] = await Promise.all([
+            session.backend === 'claude' ? readClaudeHistory(acpClient, cursorNativeId(session)) : session.backend === 'opencode'
+              ? readOpencodeHistory(acpClient, cursorNativeId(session))
+              : session.backend === 'pi'
+                ? readPiHistory(acpClient, cursorNativeId(session))
+                : session.backend === 'antigravity'
+                  ? readAntigravityHistory(acpClient, cursorNativeId(session))
+                  : Promise.resolve([] as unknown[]),
+            runtime.ensureCursorStream(session, current),
+          ])
+          if (!current()) return
+          const items = foldAcpHistory(history, session.sessionId)
+          set(state => ({
+            selectedSession: state.selectedSession?.sessionId === session.sessionId ? state.selectedSession : session,
+            sessions: state.sessions.some(item => item.sessionId === session.sessionId)
+              ? state.sessions
+              : [session, ...state.sessions],
+            messages: {
+              ...state.messages,
+              [session.sessionId]: hasHistory
+                ? mergeAcpHistoryAndLive(items, state.messages[session.sessionId] ?? [])
+                : mergeHistoryAndLive(items, state.messages[session.sessionId] ?? []),
+            },
+            sessionModels: undefined,
+            historyHasMore: false,
+            oldestLoadedSeq: undefined,
+            busyAction: undefined,
+          }))
+          if (session.backend === 'antigravity') void runtime.refreshAntigravityModels(session, current)
+          if (session.backend === 'pi') void runtime.refreshPiModels(session, current)
+          if (session.backend === 'opencode') void runtime.refreshOpencodeModels(session, current)
+          if (session.backend === 'claude') void runtime.refreshClaudeModels(session, current)
+          if (session.backend === 'cursor') void runtime.refreshCursorModels(session, current)
+          return
+        }
+        void runtime.closeActiveCodexStream()
+        void runtime.closeActiveCursorStream()
         const [history, feedback] = await Promise.all([
           runtime.connection.requireProxy().sessionHistory(session.sessionId, undefined, 16, isSubagentSession(session) ? session.parentSessionId : undefined),
           // Older carriers may not expose feedback; history must remain usable.
@@ -235,7 +374,7 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
     },
 
     async forkChatMessage(message) {
-      if (get().connection.phase !== 'connected' || get().busyAction !== undefined) return false
+      if (get().connection.phase !== 'connected' || get().busyAction !== undefined || get().selectedSession?.backend === 'codex') return false
       set({ busyAction: `fork:${message.id}`, error: undefined })
       try {
         const result = await forkMessage(message, runtime.connection.requireProxy())
@@ -248,7 +387,7 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
     },
 
     async rateMessage(message, rating) {
-      if (get().connection.phase !== 'connected' || get().busyAction !== undefined || message.streaming) return false
+      if (get().connection.phase !== 'connected' || get().busyAction !== undefined || get().selectedSession?.backend === 'codex' || message.streaming) return false
       set({ busyAction: `feedback:${message.id}`, error: undefined })
       try {
         const saved = await runtime.connection.requireProxy().messageFeedbackPut(message.sessionId, message.id, rating)
@@ -279,7 +418,130 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
         set({ busyAction: 'create-session', error: undefined })
         try {
           const workspace = workspaceId === undefined ? undefined : get().workspaces.find(item => item.workspaceId === workspaceId)
-
+          if (workspace?.backend === 'codex') {
+            const client = runtime.connection.requireCodex()
+            const result = record(await client.request('thread/start', {
+              cwd: workspace.path,
+              permissionPreset: defaultPermission === 'default' ? 'workspace-write' : defaultPermission,
+            }))
+            if (generation !== runtime.connectionGeneration) return false
+            const display = projectCodexThread(result.thread)
+            if (display === undefined) throw new Error(zhCN.runtime.codexInvalidResponse)
+            const effectivePreset = codexPermissionPresetFromResponse(result)
+              ?? (defaultPermission === 'default' ? 'workspace-write' : defaultPermission)
+            const created = codexSession(display, effectivePreset)
+            const hostDeviceId = get().selectedDevice?.deviceId
+            if (hostDeviceId === undefined) throw new Error(zhCN.runtime.connectHostFirst)
+            await saveCodexPermissionPreset(hostDeviceId, display.nativeId, effectivePreset)
+            if (generation !== runtime.connectionGeneration) return false
+            set(state => ({
+              sessions: [created, ...state.sessions.filter(item => item.sessionId !== created.sessionId)],
+              workspaces: state.workspaces.map(item => item.workspaceId === workspace.workspaceId
+                ? { ...item, sessionIds: [created.sessionId, ...item.sessionIds.filter(id => id !== created.sessionId)] }
+                : item),
+              busyAction: undefined,
+            }))
+            return get().openSession(created)
+          }
+          if (workspace?.backend === 'cursor') {
+            const created = await runtime.connection.requireCursor().createSession(workspace.path, 'agent', 'cursor')
+            const session = createCursorSession({
+              acpSessionId: created.sessionId,
+              cwd: workspace.path,
+              title: workspace.title,
+            })
+            set(state => ({
+              sessions: [session, ...state.sessions.filter(item => item.sessionId !== session.sessionId)],
+              workspaces: state.workspaces.map(item => item.workspaceId === workspace.workspaceId
+                ? {
+                  ...item,
+                  sessionIds: [session.sessionId, ...item.sessionIds.filter(id => id !== session.sessionId)],
+                  updatedAt: new Date().toISOString(),
+                }
+                : item),
+              busyAction: undefined,
+            }))
+            return get().openSession(session)
+          }
+          if (workspace?.backend === 'antigravity') {
+            const created = await runtime.connection.requireAntigravity().createSession(workspace.path, 'agent', 'antigravity')
+            const session = createAntigravitySession({
+              acpSessionId: created.sessionId,
+              cwd: workspace.path,
+            })
+            set(state => ({
+              sessions: [session, ...state.sessions.filter(item => item.sessionId !== session.sessionId)],
+              workspaces: state.workspaces.map(item => item.workspaceId === workspace.workspaceId
+                ? {
+                  ...item,
+                  sessionIds: [session.sessionId, ...item.sessionIds.filter(id => id !== session.sessionId)],
+                  updatedAt: new Date().toISOString(),
+                }
+                : item),
+              busyAction: undefined,
+            }))
+            return get().openSession(session)
+          }
+          if (workspace?.backend === 'pi') {
+            const created = await runtime.connection.requirePi().createSession(workspace.path, 'agent', 'pi')
+            if (generation !== runtime.connectionGeneration) return false
+            const session = createPiSession({
+              acpSessionId: created.sessionId,
+              cwd: workspace.path,
+            })
+            set(state => ({
+              sessions: [session, ...state.sessions.filter(item => item.sessionId !== session.sessionId)],
+              workspaces: state.workspaces.map(item => item.workspaceId === workspace.workspaceId
+                ? {
+                  ...item,
+                  sessionIds: [session.sessionId, ...item.sessionIds.filter(id => id !== session.sessionId)],
+                  updatedAt: new Date().toISOString(),
+                }
+                : item),
+              busyAction: undefined,
+            }))
+            return get().openSession(session)
+          }
+          if (workspace?.backend === 'opencode') {
+            const created = await runtime.connection.requireOpencode().createSession(workspace.path, 'agent', 'opencode')
+            if (generation !== runtime.connectionGeneration) return false
+            const session = createOpencodeSession({
+              acpSessionId: created.sessionId,
+              cwd: workspace.path,
+            })
+            set(state => ({
+              sessions: [session, ...state.sessions.filter(item => item.sessionId !== session.sessionId)],
+              workspaces: state.workspaces.map(item => item.workspaceId === workspace.workspaceId
+                ? {
+                  ...item,
+                  sessionIds: [session.sessionId, ...item.sessionIds.filter(id => id !== session.sessionId)],
+                  updatedAt: new Date().toISOString(),
+                }
+                : item),
+              busyAction: undefined,
+            }))
+            return get().openSession(session)
+          }
+          if (workspace?.backend === 'claude') {
+            const created = await runtime.connection.requireClaude().createSession(workspace.path, 'agent', 'claude')
+            if (generation !== runtime.connectionGeneration) return false
+            const session = createClaudeSession({
+              acpSessionId: created.sessionId,
+              cwd: workspace.path,
+            })
+            set(state => ({
+              sessions: [session, ...state.sessions.filter(item => item.sessionId !== session.sessionId)],
+              workspaces: state.workspaces.map(item => item.workspaceId === workspace.workspaceId
+                ? {
+                  ...item,
+                  sessionIds: [session.sessionId, ...item.sessionIds.filter(id => id !== session.sessionId)],
+                  updatedAt: new Date().toISOString(),
+                }
+                : item),
+              busyAction: undefined,
+            }))
+            return get().openSession(session)
+          }
           const proxy = runtime.connection.requireProxy()
           const { sessionId } = await proxy.sessionCreate(workspaceId)
           if (generation !== runtime.connectionGeneration) return false
@@ -323,7 +585,41 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
       set({ busyAction: `archive:${sessionId}`, error: undefined })
       try {
         const session = get().sessions.find(item => item.sessionId === sessionId)
-
+        if (session?.backend === 'codex') {
+          await runtime.connection.requireCodex().request('thread/archive', { threadId: codexThreadId(session) })
+          if (generation !== runtime.connectionGeneration) return false
+          if (runtime.activeCodexTimeline?.session.id === sessionId) await runtime.closeActiveCodexStream()
+          if (generation !== runtime.connectionGeneration) return false
+          set(state => ({
+            sessions: state.sessions.filter(item => item.sessionId !== sessionId),
+            workspaces: state.workspaces.map(workspace => ({
+              ...workspace,
+              sessionIds: workspace.sessionIds.filter(id => id !== sessionId),
+            })),
+            busyAction: undefined,
+            selectedSession: state.selectedSession?.sessionId === sessionId ? undefined : state.selectedSession,
+            sessionModels: state.selectedSession?.sessionId === sessionId ? undefined : state.sessionModels,
+          }))
+          return true
+        }
+        if (session?.backend === 'cursor' || session?.backend === 'antigravity' || session?.backend === 'pi' || session?.backend === 'opencode' || session?.backend === 'claude') {
+          if (session.backend !== 'opencode') throw new Error(`Native session archiving is unavailable for ${session.backend}.`)
+          await runtime.connection.requireOpencode().archiveSession(cursorNativeId(session), 'opencode')
+          if (generation !== runtime.connectionGeneration) return false
+          if (get().selectedSession?.sessionId === sessionId) await runtime.closeActiveCursorStream()
+          if (generation !== runtime.connectionGeneration) return false
+          set(state => ({
+            sessions: state.sessions.filter(item => item.sessionId !== sessionId),
+            workspaces: state.workspaces.map(workspace => ({
+              ...workspace,
+              sessionIds: workspace.sessionIds.filter(id => id !== sessionId),
+            })),
+            busyAction: undefined,
+            selectedSession: state.selectedSession?.sessionId === sessionId ? undefined : state.selectedSession,
+            sessionModels: state.selectedSession?.sessionId === sessionId ? undefined : state.sessionModels,
+          }))
+          return true
+        }
         const proxy = runtime.connection.requireProxy()
         const archivedSessionIds = await proxy.workspaceArchiveSession(sessionId)
         if (generation !== runtime.connectionGeneration) return false
@@ -349,7 +645,45 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
       if (session === undefined || get().connection.phase !== 'connected') return false
       set({ modelSelecting: true, error: undefined })
       try {
-
+        if (session.backend === 'codex') {
+          if (selection.provider !== 'codex') throw new Error(zhCN.runtime.codexInvalidResponse)
+          runtime.codexModelSelections.set(session.sessionId, selection)
+          set(state => ({
+            sessionModels: state.sessionModels === undefined ? undefined : { ...state.sessionModels, current: selection },
+            modelSelecting: false,
+          }))
+          return true
+        }
+        if (session.backend === 'pi') {
+          const models = await selectPiModel(runtime.connection.requirePi(), cursorNativeId(session), selection)
+          if (generation !== runtime.connectionGeneration || get().selectedSession?.sessionId !== session.sessionId) return false
+          set({ sessionModels: models, modelSelecting: false })
+          return true
+        }
+        if (session.backend === 'opencode') {
+          const models = await selectOpencodeModel(runtime.connection.requireOpencode(), cursorNativeId(session), selection)
+          if (generation !== runtime.connectionGeneration || get().selectedSession?.sessionId !== session.sessionId) return false
+          set({ sessionModels: models, modelSelecting: false })
+          return true
+        }
+        if (session.backend === 'claude') {
+          const models = await selectClaudeModel(runtime.connection.requireClaude(), cursorNativeId(session), selection)
+          if (generation !== runtime.connectionGeneration || get().selectedSession?.sessionId !== session.sessionId) return false
+          set({ sessionModels: models, modelSelecting: false })
+          return true
+        }
+        if (session.backend === 'antigravity') {
+          const models = await selectAcpModel(runtime.connection.requireAntigravity(), cursorNativeId(session), 'antigravity', selection)
+          if (generation !== runtime.connectionGeneration || get().selectedSession?.sessionId !== session.sessionId) return false
+          set({ sessionModels: models, modelSelecting: false })
+          return true
+        }
+        if (session.backend === 'cursor') {
+          const models = await selectAcpModel(runtime.connection.requireCursor(), cursorNativeId(session), 'cursor', selection)
+          if (generation !== runtime.connectionGeneration || get().selectedSession?.sessionId !== session.sessionId) return false
+          set({ sessionModels: models, modelSelecting: false })
+          return true
+        }
         const selected = await runtime.connection.requireProxy().sessionSelectModel(session.sessionId, selection)
         set(state => ({
           sessionModels: state.sessionModels === undefined ? undefined : { ...state.sessionModels, current: selected },
@@ -357,7 +691,7 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
         }))
         return true
       } catch (error) {
-
+        if ((session.backend === 'cursor' || session.backend === 'pi' || session.backend === 'opencode' || session.backend === 'claude' || session.backend === 'antigravity') && (generation !== runtime.connectionGeneration || get().selectedSession?.sessionId !== session.sessionId)) return false
         set({ modelSelecting: false, error: friendlyError(error) })
         return false
       }
@@ -365,12 +699,28 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
 
     async selectPermission(preset) {
       const session = get().selectedSession
-
+      if (session?.backend === 'cursor' || session?.backend === 'antigravity' || session?.backend === 'pi' || session?.backend === 'opencode' || session?.backend === 'claude') return false
       if (session === undefined || get().connection.phase !== 'connected' || get().permissionSelecting) return false
       const generation = runtime.connectionGeneration
       set({ permissionSelecting: true, error: undefined })
       try {
-
+        if (session.backend === 'codex') {
+          if (!isCodexPermissionPreset(preset)) {
+            throw new Error(zhCN.runtime.codexInvalidResponse)
+          }
+          const hostDeviceId = get().selectedDevice?.deviceId
+          if (hostDeviceId === undefined) throw new Error(zhCN.runtime.connectHostFirst)
+          const threadId = codexThreadId(session)
+          const result = await runtime.connection.requireCodex().request('thread/resume', { threadId, permissionPreset: preset })
+          if (generation !== runtime.connectionGeneration) return false
+          const effectivePreset = codexPermissionPresetFromResponse(result) ?? preset
+          await saveCodexPermissionPreset(hostDeviceId, threadId, effectivePreset)
+          set(state => ({
+            ...withCodexPermissionState(state, session.sessionId, effectivePreset),
+            permissionSelecting: false,
+          }))
+          return true
+        }
         const proxy = runtime.connection.requireProxy()
         await proxy.sessionSelectPermission(session.sessionId, preset)
         // Read back the official projection; never fabricate an accepted grant.
@@ -403,7 +753,7 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
 
     async loadAgentPresets() {
       const backend = get().selectedSession?.backend
-
+      if (backend === 'cursor' || backend === 'antigravity' || backend === 'pi' || backend === 'opencode' || backend === 'claude') return false
       if (get().connection.phase !== 'connected') return false
       if (get().agentPresetLoading) return false
       set({ agentPresetLoading: true, error: undefined })
@@ -420,7 +770,7 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
     async selectAgentPreset(preset) {
       const session = get().selectedSession
       if (session === undefined || get().connection.phase !== 'connected') return false
-
+      if (session.backend === 'codex' || session.backend === 'cursor' || session.backend === 'antigravity' || session.backend === 'pi' || session.backend === 'opencode' || session.backend === 'claude') return false
       set({ agentPresetSelecting: true, error: undefined })
       try {
         const committed = await runtime.connection.requireProxy().agentPresetSelect(session.sessionId, preset)
@@ -448,17 +798,22 @@ export function createSessionActions({ get, set, runtime }: SessionAccess): Pick
       const generation = runtime.sessionLoadGeneration
       const connectionGeneration = runtime.connectionGeneration
       const current = () => generation === runtime.sessionLoadGeneration && connectionGeneration === runtime.connectionGeneration
-
+      if (session.backend === 'cursor' || session.backend === 'antigravity' || session.backend === 'pi' || session.backend === 'opencode' || session.backend === 'claude') {
+        set({ historyHasMore: false, historyLoadingOlder: false })
+        return
+      }
       set({ historyLoadingOlder: true })
       try {
-        const page = await runtime.connection.requireProxy().sessionHistory(session.sessionId, beforeSeq, 60, isSubagentSession(session) ? session.parentSessionId : undefined)
+        const page = session.backend === 'codex'
+          ? await readCodexHistoryPage(runtime.connection.requireCodex(), codexThreadId(session), beforeSeq, 60)
+          : await runtime.connection.requireProxy().sessionHistory(session.sessionId, beforeSeq, 60, isSubagentSession(session) ? session.parentSessionId : undefined)
         if (!current()) return
         const items = foldHistory(page.events, session.sessionId, true)
         const older = oldestSeq(page.events)
         set(state => ({
           messages: {
             ...state.messages,
-            [session.sessionId]: applyFeedback(prependHistory(items, state.messages[session.sessionId] ?? []), state.feedbackBySession[session.sessionId]),
+            [session.sessionId]: applyFeedback(prependHistory(items, state.messages[session.sessionId] ?? []), session.backend === 'codex' ? undefined : state.feedbackBySession[session.sessionId]),
           },
           ...(state.selectedSession?.sessionId === session.sessionId ? {
             historyHasMore: page.hasMore,

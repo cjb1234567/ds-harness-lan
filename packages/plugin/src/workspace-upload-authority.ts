@@ -1,3 +1,4 @@
+import { parseCodexSessionId } from './codex/session-id.js'
 import { RpcError } from './safe-error.js'
 import type { LocalTypertGateway } from './typert-gateway-contract.js'
 
@@ -5,11 +6,17 @@ import type { LocalTypertGateway } from './typert-gateway-contract.js'
 export function workspaceUploadRootResolver(
   gateway: LocalTypertGateway | undefined,
   supportsHarnessSessions: () => boolean,
+  codex: (threadId: string) => Promise<string | undefined>,
+  acp: (publicId: string) => string,
 ): (sessionId: string, signal: AbortSignal) => Promise<string | undefined> {
   return async (sessionId, signal) => {
     signal.throwIfAborted()
-    // Retired external namespaces must never fall through to native authority.
-    if (/^(codex|acp|cursor|antigravity|pi|opencode|claude):/.test(sessionId)) throw unavailable()
+    if (sessionId.startsWith('codex:')) {
+      const parsed = parseCodexSessionId(sessionId)
+      if (!parsed) throw unavailable()
+      return codex(parsed.threadId)
+    }
+    if (/^(acp|cursor|pi|opencode|claude):/.test(sessionId)) return acp(sessionId)
     if (!gateway?.supportsCarrier || !supportsHarnessSessions()) throw unavailable()
     // The official authenticated Peer filters this list by session visibility.
     const result = await gateway.dispatch('session/list', { args: { _request: {} } }, signal)

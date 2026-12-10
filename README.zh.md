@@ -22,17 +22,39 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typer
 
 旧插件名称不作为别名保留：请通过原 profile 的插件管理移除旧安装，再显式安装和配置 `dsh-desktop-remote`；不自动迁移旧设置。历史更新记录保留当时的名称与版本。
 
+## 测试版渠道
+
+`0.2.0-beta.1` 恢复 CodeX 与 ACP Agent 工作区，发布在 npm 的 **`beta`** dist-tag 上；**`latest`** 仍为 `0.1.1`，因此直接安装 `dsh-desktop-remote` 不会拿到这个测试版。请显式安装 `dsh-desktop-remote@beta`，或使用 GitHub tag `v0.2.0-beta.1`，并保持两端版本一致。
+
 ## 核心能力
 
 - **原生远程工作区**：直接进入 Host 的 Harness 环境，无需另一套聊天客户端。
 - **会话与工具**：继续对话、发送 Prompt、选择模型，并使用原生权限与审批流程。
+- **Agent 工作区**：在同一个远程窗口中操作 Host 上的 **CodeX** 与 ACP 编码 Agent（Cursor、Claude、Antigravity、Pi、OpenCode）：浏览其工作区与会话、继续对话、发送 Prompt、处理审批，并使用其支持的文件与终端工具。
 - **工作区访问**：使用支持的原生文件浏览、只读预览与交互终端。
 - **Agent 协作**：原生 Harness Agent 可通过限定范围的工具发现 Host 与工作区、读取和管理远程会话，以及传输已获授权的工作区文件。
 - **开发服务预览**：通过明确授权的 loopback 端口访问 Host 本地 HTTP/WebSocket 服务。
 - **直接连接**：导入私密连接 URL，或手动输入 Host 地址、端口与 token；保存连接供下次使用。
 - **业务流量加密**：首次接触之后，通过共享 token 认证与 Noise IK 身份校验保护远程通道。
 
-本插件面向**原生 Harness**。界面能力取决于 Host 实际支持的功能和插件固定的访问边界，不是操作系统远程桌面、外部 Agent 网关或无限制文件系统／工具 RPC 服务。
+界面能力取决于 Host 实际支持的功能和插件固定的访问边界。本插件不是操作系统远程桌面，也不提供无限制的文件系统、shell 或通用工具 RPC 服务。
+
+## Agent 工作区（CodeX 与 ACP）
+
+远程工作区列表会显示 Host 的原生 Harness 工作区，并在可用时显示 Host 上已安装的 CodeX 与 ACP Agent 工作区。选择 Agent 工作区后，会在其中浏览会话；会话与执行保留在 Host，远程客户端只在内存中投影，不写入 DSH 会话数据库。
+
+支持的 Agent 由 Host 上的对应 CLI 决定：
+
+| Agent | Host 命令 |
+| --- | --- |
+| CodeX | `codex` |
+| Cursor | `agent` |
+| Claude | `claude-agent-acp` |
+| Antigravity | `agy` |
+| Pi | `pi-acp` |
+| OpenCode | `opencode` |
+
+在 **插件设置 → 更多 Coding Agent** 中检测可用性，并分别启用或停用。未安装或启动失败的后端保持不可用，不影响其他后端。CodeX 与 ACP 会话使用各自固定的 RPC／流白名单；工具调用以 Host 用户权限执行，并继续遵循对应 Agent 的审批流程。远程客户端不能添加任意后端或端点。
 
 ## 安装
 

@@ -22,17 +22,39 @@ The product is **DSH Desktop Remote**; the repository, plugin identifier and npm
 
 Earlier plugin names are not aliases: remove any earlier installation through its original profile's plugin manager, then explicitly install and configure `dsh-desktop-remote`. Existing settings are not automatically migrated. Historical changelog entries retain their original names and versions.
 
+## Beta channel
+
+`0.2.0-beta.1` restores CodeX and ACP agent workspaces and is published on npm's **`beta`** dist-tag. The **`latest`** tag stays at `0.1.1`, so a plain `dsh-desktop-remote` install does not pick up this test build. Install `dsh-desktop-remote@beta` explicitly, or use the GitHub tag `v0.2.0-beta.1`, and keep the same version on both computers.
+
 ## Features
 
 - **Native remote workspace:** enter the Host's Harness environment without a separate chat client.
 - **Sessions and tools:** continue conversations, send prompts, select models and use native permissions and approvals.
+- **Agent workspaces:** operate the Host's **CodeX** and ACP coding agents (Cursor, Claude, Antigravity, Pi and OpenCode) in the same Remote window: browse their workspaces and sessions, continue conversations, send prompts, answer approvals and use their supported file/terminal tools.
 - **Workspace access:** use supported native file browsing, read-only previews and interactive terminals.
 - **Agent-assisted remote work:** native Harness Agents can discover Hosts and workspaces, read and manage remote sessions, and transfer authorized workspace files through scoped tools.
 - **Development previews:** access Host-local HTTP/WebSocket services through explicitly authorized loopback ports.
 - **Direct connection:** import a private connection URL or enter the Host address, port and token manually; save connections for later use.
 - **Encrypted business traffic:** shared-token authentication and Noise IK identity checks protect the remote channel after initial contact.
 
-This plugin is for **native Harness**. Available UI features depend on the Host's capabilities and the plugin's fixed access boundaries. It is not an OS remote desktop, an external Agent gateway or an unrestricted filesystem/tool RPC service.
+Available UI features depend on the Host's capabilities and the plugin's fixed access boundaries. This plugin is not an OS remote desktop and does not expose an unrestricted filesystem, shell or generic tool RPC service.
+
+## Agent workspaces (CodeX and ACP)
+
+The Remote workspace picker shows the Host's native Harness workspaces and, when available, the workspaces of CodeX and ACP agents installed on the Host. Selecting an agent workspace opens its own session catalogue; sessions and execution stay on the Host, while the Remote client projects them in memory without writing them into the DSH session database.
+
+Supported backends are discovered by running the corresponding CLI on the Host:
+
+| Backend | Host command |
+| --- | --- |
+| CodeX | `codex` |
+| Cursor | `agent` |
+| Claude | `claude-agent-acp` |
+| Antigravity | `agy` |
+| Pi | `pi-acp` |
+| OpenCode | `opencode` |
+
+Open **Plugin settings → More Coding Agents** to check availability and enable or disable each backend. A backend that is not installed or fails to start stays unavailable and does not block the others. CodeX and ACP sessions use their own fixed RPC/stream allowlists; tool calls execute with the Host user's permissions and still honour each agent's approval flow. Remote clients cannot add arbitrary backends or endpoints.
 
 ## Install
 

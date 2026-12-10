@@ -3,11 +3,11 @@ import * as Application from 'expo-application'
 import * as Crypto from 'expo-crypto'
 import * as Device from 'expo-device'
 import * as SecureStore from 'expo-secure-store'
-import { isLanguagePreference,messageCatalogs,strings,type LanguagePreference } from '../locales/i18n'
+import { isLanguagePreference, messageCatalogs, strings, type LanguagePreference } from '../locales/i18n'
 import type { Messages } from '../locales/types'
 import zhCN from '../locales/zh-CN'
-import type { DefaultPermissionPreset,DeviceCredentials,DeviceIdentity,RemoteDevice,ServerConfig,WorkspaceShortcut } from '../types'
-import { isThemePreference,isTypographyDensity,type ThemePreference,type TypographyDensity } from '../ui/theme'
+import { isThemePreference, isTypographyDensity, type ThemePreference, type TypographyDensity } from '../ui/theme'
+import type { AgentBackend, CodexPermissionPreset, DefaultPermissionPreset, DeviceCredentials, DeviceIdentity, RemoteDevice, ServerConfig, WorkspaceShortcut } from '../types'
 
 const KEYS = {
   config: 'dshremote.server.v1',
@@ -25,7 +25,8 @@ const KEYS = {
   defaultPermissionPreset: 'dshremote.default-permission-preset.v1',
   collapsedWorkspaces: 'dshremote.collapsed-workspaces.v1',
   hostSessionsDrawer: 'dshremote.host-sessions-drawer.v1',
-
+  workspaceBackends: 'dshremote.workspace-backends.v1',
+  codexPermissionPresets: 'dshremote.codex-permission-presets.v1',
   favoriteWorkspaces: 'dshremote.favorite-workspaces.v1',
   recentWorkspaces: 'dshremote.recent-workspaces.v1',
   customPrompts: 'dshremote.custom-prompts.v1',
@@ -179,7 +180,7 @@ export async function saveThemePreference(value: ThemePreference): Promise<void>
 
 export async function loadDefaultPermissionPreset(): Promise<DefaultPermissionPreset> {
   const stored = await readJson<{ value: unknown }>(KEYS.defaultPermissionPreset)
-  return (stored?.value === 'workspace-write' || stored?.value === 'danger-full-access' ? stored.value : undefined) ?? 'default'
+  return codexPermissionPreset(stored?.value) ?? 'default'
 }
 
 export async function saveDefaultPermissionPreset(value: DefaultPermissionPreset): Promise<void> {
@@ -235,6 +236,55 @@ export function saveHostSessionsDrawerGroup(deviceId: string, groupKey: string, 
   return nextWrite
 }
 
+export async function loadWorkspaceBackend(deviceId: string): Promise<AgentBackend | undefined> {
+  const stored = await readJson<{ byDevice?: Record<string, unknown> }>(KEYS.workspaceBackends)
+  const value = stored?.byDevice?.[deviceId]
+  return value === 'harness' || value === 'codex' || value === 'cursor' || value === 'antigravity' || value === 'pi' || value === 'opencode' || value === 'claude' ? value : undefined
+}
+
+let workspaceBackendsWrite = Promise.resolve()
+
+export function saveWorkspaceBackend(deviceId: string, backend: AgentBackend): Promise<void> {
+  workspaceBackendsWrite = workspaceBackendsWrite.catch(() => undefined).then(async () => {
+    const stored = await readJson<{ byDevice?: Record<string, unknown> }>(KEYS.workspaceBackends)
+    await writeJson(KEYS.workspaceBackends, {
+      byDevice: { ...stored?.byDevice, [deviceId]: backend },
+    })
+  })
+  return workspaceBackendsWrite
+}
+
+export async function loadCodexPermissionPresets(hostDeviceId: string): Promise<Record<string, CodexPermissionPreset>> {
+  const stored = await readJson<{ byHost?: Record<string, unknown> }>(KEYS.codexPermissionPresets)
+  const byHost = isRecord(stored?.byHost) ? stored.byHost : {}
+  const raw = isRecord(byHost[hostDeviceId]) ? byHost[hostDeviceId] : {}
+  return Object.fromEntries(Object.entries(raw).flatMap(([threadId, value]) => {
+    const preset = codexPermissionPreset(value)
+    return preset === undefined ? [] : [[threadId, preset]]
+  }))
+}
+
+export async function saveCodexPermissionPreset(
+  hostDeviceId: string,
+  threadId: string,
+  preset: CodexPermissionPreset,
+): Promise<void> {
+  const stored = await readJson<{ byHost?: Record<string, unknown> }>(KEYS.codexPermissionPresets)
+  const byHost = isRecord(stored?.byHost) ? { ...stored.byHost } : {}
+  const current = await loadCodexPermissionPresets(hostDeviceId)
+  current[threadId] = preset
+  byHost[hostDeviceId] = current
+  await writeJson(KEYS.codexPermissionPresets, { byHost })
+}
+
+export async function clearCodexPermissionPresets(hostDeviceId: string): Promise<void> {
+  const stored = await readJson<{ byHost?: Record<string, unknown> }>(KEYS.codexPermissionPresets)
+  const byHost = isRecord(stored?.byHost) ? { ...stored.byHost } : {}
+  if (!(hostDeviceId in byHost)) return
+  delete byHost[hostDeviceId]
+  await writeJson(KEYS.codexPermissionPresets, { byHost })
+}
+
 export async function clearLocalData(): Promise<void> {
   await Promise.all(Object.values(KEYS).map(key => SecureStore.deleteItemAsync(key, secureOptions)))
 }
@@ -254,10 +304,13 @@ async function writeJson(key: string, value: unknown): Promise<void> {
   await SecureStore.setItemAsync(key, JSON.stringify(value), secureOptions)
 }
 
+function codexPermissionPreset(value: unknown): CodexPermissionPreset | undefined {
+  return value === 'workspace-write' || value === 'danger-full-access' ? value : undefined
+}
+
 function workspaceShortcut(value: unknown): WorkspaceShortcut | undefined {
   if (!isRecord(value)) return undefined
   const { deviceId, deviceName, key, workspaceId, backend, title, path, addedAt } = value
-  if (backend !== undefined && backend !== 'harness') return undefined
   if (typeof deviceId !== 'string' || deviceId.trim() === '') return undefined
   if (typeof key !== 'string' || key.trim() === '') return undefined
   if (typeof workspaceId !== 'string' || typeof title !== 'string' || typeof path !== 'string') return undefined
@@ -266,11 +319,15 @@ function workspaceShortcut(value: unknown): WorkspaceShortcut | undefined {
     deviceName: typeof deviceName === 'string' ? deviceName : '',
     key,
     workspaceId,
-    backend: 'harness',
+    backend: agentBackend(backend),
     title,
     path,
     addedAt: typeof addedAt === 'number' && Number.isFinite(addedAt) ? addedAt : 0,
   }
+}
+
+function agentBackend(value: unknown): AgentBackend {
+  return value === 'codex' ? 'codex' : 'harness'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

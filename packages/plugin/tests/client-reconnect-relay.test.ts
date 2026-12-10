@@ -59,7 +59,8 @@ it('stops LAN recovery on identity-pin failure without replaying work', async ()
       client,
       transport: { connectionDetails: async () => ({ preferredTransports: ['lan'], negotiatedCapabilities: [], webRtcEnabled: false }) },
       target: { deviceId: id, name: 'Host', platform: 'linux', publicKey: 'pinned-key', fingerprint: 'PINNED', trustedAt: 1 },
-      features: { commandList: false, fileViewer: false, terminal: false, remoteGateway: true, pluginRoute: false },
+      features: { commandList: false, fileViewer: false, terminal: false, remoteGateway: true, codex: false,
+        cursor: false, antigravity: false, opencode: false, pluginRoute: false },
       progressRunId: 1,
     }
   })
