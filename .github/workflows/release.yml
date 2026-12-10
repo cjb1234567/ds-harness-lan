@@ -23,11 +23,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
-    env:
-      # Classic "Automation" token or a granular token with 2FA bypass.
-      # Without it the npm publish step is skipped and only the GitHub
-      # prerelease is created (the previous, manual-publish behavior).
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # Trusted publishing: npm exchanges this OIDC token for a short-lived
+      # publish credential. No NPM_TOKEN secret is required or used.
+      id-token: write
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -40,7 +38,8 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 22
+          # Node 24 ships npm >= 11.5.1, required for trusted publishing.
+          node-version: 24
           cache: pnpm
           registry-url: 'https://registry.npmjs.org'
 
@@ -93,11 +92,8 @@ jobs:
           git diff --exit-code -- packages/plugin/dist/index.js packages/plugin/dist/client.github.js
           node scripts/verify-dsh-plugin.mjs
 
-      - name: Publish to npm
-        if: env.NPM_TOKEN != ''
+      - name: Publish to npm (trusted publishing)
         working-directory: packages/plugin
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
           case "$VERSION" in
