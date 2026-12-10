@@ -21,7 +21,7 @@ export async function discoverLanDevices(
       address: `${host.host}:${host.port}`, online: false,
     }
     try {
-      const facts = await probe(lanHostEndpoint(config, host), config.connectTimeoutMs, signal)
+      const facts = await probe(lanHostAddress(host), config.connectTimeoutMs, signal)
       signal?.throwIfAborted()
       devices.push({ ...device, hostDeviceId: facts.deviceId, platform: facts.platform,
         online: true, lastSeenAt: Date.now(),
@@ -39,6 +39,12 @@ export async function discoverLanDevices(
   return devices
 }
 
+/** Public address for metadata discovery; carries no credential. */
+export function lanHostAddress(host: LanHost): { host: string; port: number } {
+  return { host: host.host, port: host.port }
+}
+
+/** Address plus the token resolved for this Host; only the transport uses it. */
 export function lanHostEndpoint(config: ResolvedLanConfig, host: LanHost): { host: string; port: number; accessToken: string } {
   return { host: host.host, port: host.port, accessToken: host.accessToken ?? config.accessToken }
 }
@@ -46,7 +52,7 @@ export function lanHostEndpoint(config: ResolvedLanConfig, host: LanHost): { hos
 export async function resolveLanHost(config: ResolvedLanConfig, id: string, signal?: AbortSignal): Promise<{ host: LanHost; facts: LanHostFacts }> {
   const host = config.hosts.find(host => host.id === id)
   if (host === undefined) throw new ClientModeError('LAN_HOST_NOT_CONFIGURED', 'The selected LAN Host is not configured locally.')
-  const facts = await fetchLanHost(lanHostEndpoint(config, host), config.connectTimeoutMs, signal)
+  const facts = await fetchLanHost(lanHostAddress(host), config.connectTimeoutMs, signal)
   signal?.throwIfAborted()
   return { host, facts }
 }

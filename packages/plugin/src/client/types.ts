@@ -20,6 +20,8 @@ export interface RemoteStatus {
   workspaceSelection?: RemoteWorkspaceSelection
   available: boolean
   controlUnavailable?: boolean
+  /** Runtime is paused because another Remote plugin owns the Harness Gateway. */
+  statusNotice?: 'UPSTREAM_CONFLICT'
   deviceName?: string
   deviceId?: string
   serverUrl?: string

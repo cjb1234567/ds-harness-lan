@@ -207,8 +207,9 @@ export class ClientConnection {
       const config = this.context.config.lan
       const { host, facts } = await resolveLanHost(config, targetDeviceId, signal)
       this.updateConnectionProgress(progressRunId, 'authorizing-peer')
-      // Token-authenticated discovery is not Server membership. Pin the real
-      // Host identity separately from the configured navigation/selection key.
+      // Discovery is unauthenticated Host metadata, not Server membership or
+      // proof of identity. Pin the real Host key separately from the configured
+      // navigation/selection key, and only after the encrypted connection.
       const existing = this.context.identities.trustedPeer(facts.deviceId)
       if (existing !== undefined && existing.publicKey !== facts.identityPublicKey) {
         throw new ClientModeError('PEER_IDENTITY_MISMATCH', 'The configured LAN Host identity key changed unexpectedly.')

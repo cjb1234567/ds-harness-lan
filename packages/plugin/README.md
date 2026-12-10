@@ -66,7 +66,7 @@ This is an **enabled example**, not the default configuration. Tokens must conta
 
 ### Security
 
-**The initial descriptor/token exchange uses plain HTTP on the LAN.** Noise IK encrypts subsequent business traffic, not first contact. Use a trusted network and narrowly scoped firewall rules; do not expose the listener through public port forwarding or a public tunnel.
+**Discovery and the WebSocket upgrade carry no credential.** `/lan/v1/host` and the upgrade expose only public Host metadata; the shared token is proved inside the Noise handshake. The first-contact Host public key is still unauthenticated discovery (TOFU), so verify the fingerprint out of band before relying on first pairing. Use a trusted network and narrowly scoped firewall rules; do not expose the listener through public port forwarding or a public tunnel.
 
 The complete connection URL is a credential even though the token is in its fragment. Saved connections retain tokens locally. Keep settings, URLs and tokens out of logs, screenshots, conversations and version control. Hiding the URL does not revoke access: rotate the Host token if exposed.
 
@@ -120,7 +120,7 @@ dsh plugin --profile web add -w github:cjb1234567/dsh-desktop-remote
 
 ### 安全边界
 
-**首次 descriptor/token 交换经过局域网明文 HTTP，Noise IK 只加密后续业务流量。** 请仅在可信网络使用，限制防火墙规则，不做公网端口映射或公共隧道暴露。
+**discovery 与 WebSocket upgrade 不携带凭据**，只暴露公开 Host 元数据；共享 token 在 Noise 握手内提交。首次 Host 公钥仍来自未认证 discovery（TOFU），依赖首次配对前应带外核对指纹。请仅在可信网络使用，限制防火墙规则，不做公网端口映射或公共隧道暴露。
 
 完整连接 URL 仍是凭据，即使令牌位于 fragment 中；保存的连接会在本机保留令牌。不要将设置、链接和令牌写入日志、截图、对话或版本控制。隐藏链接不撤销权限，泄露后应更换 Host 令牌。
 

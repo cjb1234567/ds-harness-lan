@@ -36,7 +36,15 @@ declare global {
     __ModuleLoader__: {
       load(input: { id: string; factory: (require: (id: string) => unknown) => unknown }): void
     }
-    __DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__?: boolean
+    /**
+     * Client-module id that currently owns the page-wide Remote UI.
+     *
+     * Two copies of this package can be installed side by side (for example a
+     * local link plus a registry install). Only one may contribute the footer
+     * entry; the id, rather than a boolean, keeps a late cleanup from the old
+     * owner from releasing a claim the current owner still holds.
+     */
+    __DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__?: string
   }
 }
 
@@ -103,9 +111,16 @@ window.__ModuleLoader__.load({
         register(options: Record<string, unknown>, component: unknown): unknown
       }
     }): void {
+      // A legacy build stored a boolean here, so any truthy value means another
+      // live activation already owns the page-wide entry.
       if (window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__) return
-      window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = true
-      ctx.effect(() => () => { window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = false }, 'dsh-desktop-remote: client singleton')
+      window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = clientModuleId
+      ctx.effect(() => () => {
+        // A different installed copy may own the entry now; never clear it.
+        if (window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ === clientModuleId) {
+          delete window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__
+        }
+      }, 'dsh-desktop-remote: client singleton')
       // The factory must not patch browser globals. Own this wrapper under the
       // same activation as the slots so disable/re-enable cannot leave a stale
       // Remote authority in another plugin's fetch chain.

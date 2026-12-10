@@ -13,7 +13,7 @@
 
 The plugin connects directly to the **Host IP + port** you specify. It does not provide network relays, account-based sign-in/authentication, P2P negotiation or automatic hole punching. Choose the network path according to the two computers and their network environment, then make the Host address reachable over that trusted path yourself.
 
-Fewer intermediary services means fewer account, coordination and relay dependencies—not a guarantee of connectivity or stability in every environment. Routing, firewalls, network isolation, sleep and link quality still matter. No account sign-in does **not** mean no authentication: shared tokens, Noise IK identity checks and business encryption, Host permissions and fixed endpoint allowlists remain in force. Keep the listener private; initial HTTP descriptor/token exchange is unencrypted.
+Fewer intermediary services means fewer account, coordination and relay dependencies—not a guarantee of connectivity or stability in every environment. Routing, firewalls, network isolation, sleep and link quality still matter. No account sign-in does **not** mean no authentication: shared tokens, Noise IK identity checks and business encryption, Host permissions and fixed endpoint allowlists remain in force. Keep the listener private; discovery returns only public metadata, and the shared token is proved inside Noise rather than sent over HTTP.
 
 ## Project identity and earlier installations
 
@@ -75,7 +75,7 @@ This is a plugin-import link, **not a remote website address**. Opening it in a 
 
 ## Permissions and credentials
 
-- The initial descriptor/token exchange uses **plain HTTP**. Subsequent business traffic uses Noise IK. Use only a trusted network; never expose the listener through public port forwarding or a public tunnel.
+- Discovery and the WebSocket upgrade carry **no credential**; the shared token is proved inside the Noise handshake. First-contact Host metadata is unauthenticated discovery, so use only a trusted network and verify the Host fingerprint out of band before relying on first pairing. Never expose the listener through public port forwarding or a public tunnel.
 - The full URL is a credential, and saved connections retain tokens locally. Keep these out of conversations, screenshots, logs and version control. Rotate the Host token if exposed.
 - Terminals run as the Host OS user, are enabled by default and are independent of Agent tool approvals. Disable remote terminals locally if unnecessary.
 - Development previews require an explicit `loopback.ports` allowlist, empty by default.

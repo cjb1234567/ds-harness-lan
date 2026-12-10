@@ -25,7 +25,7 @@
 
 ## 权限与安全
 
-- 初始 token 通过未加 TLS 的 HTTP/WS 发送，只在可信网络使用；Noise 不替代首次带外信任。
+- discovery 与 WebSocket upgrade 不携带 token，只暴露公开元数据；token 在 Noise 握手内提交。首次 Host 公钥仍属 TOFU，只在可信网络使用并带外核对指纹；Noise 不替代首次带外信任。
 - 文件浏览与预览只读，独立上传只到 Host 验证的当前会话工作区根，已有文件不覆盖。
 - 终端默认开启，以 Host 用户权限运行，独立于 Agent 审批；Host 可本地关闭。
 - Loopback 默认无端口，仅访问 `127.0.0.1` 明确白名单中的 HTTP/WS 服务。

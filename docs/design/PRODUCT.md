@@ -34,7 +34,7 @@
 
 ## 安全与非目标
 
-listener 默认关闭。启用时必须限制到可信网络和防火墙范围；初始 HTTP/WS token 交换没有 TLS，Noise 只保护后续业务。连接 URL 是秘密数据，不是可打开的 Host 网页。
+listener 默认关闭。启用时必须限制到可信网络和防火墙范围；discovery 与 WebSocket upgrade 不携带 token，只暴露公开元数据，token 在 Noise 握手内提交。首次 Host 公钥仍属未认证发现（TOFU），需带外核对指纹。连接 URL 是秘密数据，不是可打开的 Host 网页。
 
 文件只读 scope、仅到验证工作区根的无覆盖上传、设备归属终端和 `127.0.0.1` 端口白名单不扩展为通用 filesystem、任意 TCP 隧道、远程桌面或任意 Cordis RPC。
 

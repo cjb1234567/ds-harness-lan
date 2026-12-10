@@ -2,6 +2,26 @@
 
 > **Current scope / 当前范围（2026-12-10）：本插件重新接入 CodeX 与 ACP Agent 工作区（Cursor、Claude、Antigravity、Pi、OpenCode），同时保留原生 Harness 与 LAN 边界。早期「仅原生 Harness」记录仅用于追溯。CodeX/ACP agent workspaces are available again; earlier native-Harness-only entries are historical.**
 
+## 未发布 — Unreleased
+
+### 中文
+
+- 修复与 `ds-harness-remote` 同时启用时左下角入口消失或闪现后消失：检测到对方正在运行时，本插件改为挂起（保留入口与控制接口并显示原因），不再直接激活失败或自行退出；对方停用后约 2 秒内自动恢复，无需重新开关插件。
+- 入口在挂起或本地控制通道短暂不可用时保持挂载并显示为禁用按钮，悬停可见原因；不会再在首次状态请求返回后消失。
+- 只有真正运行的 `ds-harness-remote`（服务或活跃 Loader entry）才算占用 Gateway；仅配置、已禁用或已崩溃的条目不再阻止本插件启动。
+- 同一页面加载多份本插件时，入口归属改为模块标识令牌，旧实例的清理不会释放当前实例仍持有的入口。
+- 局域网连接不再在 HTTP discovery 或 WebSocket upgrade 中携带共享 token，只暴露公开 Host 元数据；token 改为 Noise IK 第一条握手消息内的加密证明，Host 在固定 Client 身份与开放业务之前校验。同一局域网的被动监听者无法获得 token，证明也不能跨连接重放。首次 Host 公钥仍来自未认证 discovery（TOFU），首次配对前应带外核对指纹。
+- 已知限制：两个 Remote 插件不能同时接管同一个 Harness Gateway，因此同一时间只使用其中一个。
+
+### English
+
+- Fix the bottom-left entry disappearing, or flashing and then disappearing, when `ds-harness-remote` is enabled too: while the other plugin is actually running, this plugin now suspends (keeps its entry and control route, and explains why) instead of failing activation or removing itself; it resumes automatically within about two seconds after the other plugin stops.
+- Keep the entry mounted as a disabled button while suspended or while the local control route is briefly unavailable, with the reason in its tooltip; it no longer disappears after the first status read.
+- Only a running `ds-harness-remote` (service or live Loader entry) counts as owning the Gateway; configured, disabled or crashed rows no longer block this plugin.
+- Name the page-wide entry owner by client module id, so cleaning up an older installed copy no longer releases the entry the current copy still owns.
+- LAN connections no longer send the shared token in HTTP discovery or the WebSocket upgrade; only public Host metadata is exposed, and the token is proved inside the first Noise IK handshake message and checked by the Host before pinning the Client or opening business routing. Passive LAN observers cannot obtain the token, and the proof cannot be replayed on another connection. The first-contact Host public key is still unauthenticated discovery (TOFU); verify the fingerprint out of band before first pairing.
+- Known limitation: the two Remote plugins cannot both own the same Harness Gateway, so use one at a time.
+
 ## 0.2.0-beta.1 — 2026-12-10
 
 > 测试版：npm `beta` dist-tag；`latest` 仍为 `0.1.1`。Beta release on the npm `beta` dist-tag; `latest` remains `0.1.1`.

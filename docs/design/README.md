@@ -26,6 +26,6 @@ DSH Desktop Remote 在电脑之间提供完整原生远程 DSH UI 与 Host 工�
 
 完整原生 UI 不意味着任意远程权限。Host 固定 allowlist、原生权限、只读文件 scope、受限上传、终端输入权和 loopback 白名单共同限制操作；Remote 不得修改本插件自身访问设置。
 
-初始 token 交换使用未加 TLS 的 HTTP/WS，后续业务由 Noise 加密。只应在可信网络使用；不宣称首次配对在不可信网络抵御主动中间人。
+discovery 与 WebSocket upgrade 不携带凭据，共享 token 在 Noise 握手内提交；首次 Host 公钥仍属 TOFU。只应在可信网络使用，并带外核对指纹；不宣称首次配对在不可信网络抵御主动中间人。
 
 本文档描述当前源码，不以历史记录或包版本范围代替实际两台电脑、真实平台及长期运行验收。

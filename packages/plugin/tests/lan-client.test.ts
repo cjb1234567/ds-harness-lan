@@ -34,7 +34,11 @@ describe('LAN Client authorization boundary', () => {
       { deviceId: 'selection-one', name: 'Configured one', hostDeviceId: 'host-real', online: true },
       { deviceId: 'selection-two', online: false, error: 'AUTH_INVALID' },
     ])
-    expect(probeHost.mock.calls.map(call => call[0].accessToken)).toEqual(['local-secret-1234567890', 'override-secret-1234567890'])
+    // Discovery is metadata-only: the saved tokens never leave the transport.
+    expect(probeHost.mock.calls.map(call => call[0])).toEqual([
+      { host: '127.0.0.1', port: 49121 },
+      { host: '127.0.0.1', port: 49122 },
+    ])
     expect(JSON.stringify(devices)).not.toContain('local-secret-1234567890')
     // enabled controls the local listener, not outbound Client discovery.
     probeHost.mockResolvedValue(facts)

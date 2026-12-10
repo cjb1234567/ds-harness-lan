@@ -12,7 +12,7 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typer
 
 **网络由你选择，插件负责连接两端。** 可以使用已有的可信局域网，也可以按电脑和网络环境，自行配置可信的专网或 VPN，让 Host 地址可达。路由、防火墙及底层网络服务在插件之外管理；插件不替你选择通道，也不保证这些通道的连通性。实际稳定性取决于两端电脑与所用网络，不要将监听端口直接暴露到公网。
 
-不需要账号登录，**不等于没有连接认证**：共享 token 校验、Noise IK 身份校验与业务加密，以及 Host 原生权限仍然保留。首次 HTTP 交换的风险见[安全说明](<#安全>)。
+不需要账号登录，**不等于没有连接认证**：共享 token 在 Noise 握手内证明、Noise IK 身份校验与业务加密，以及 Host 原生权限仍然保留。首次发现的风险见[安全说明](<#安全>)。
 
 项目仓库：[cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · npm 包：[`dsh-desktop-remote`](<https://www.npmjs.com/package/dsh-desktop-remote>)
 
@@ -35,7 +35,8 @@ DSH Desktop Remote（`dsh-desktop-remote`）通过可信局域网和官方 Typer
 - **Agent 协作**：原生 Harness Agent 可通过限定范围的工具发现 Host 与工作区、读取和管理远程会话，以及传输已获授权的工作区文件。
 - **开发服务预览**：通过明确授权的 loopback 端口访问 Host 本地 HTTP/WebSocket 服务。
 - **直接连接**：导入私密连接 URL，或手动输入 Host 地址、端口与 token；保存连接供下次使用。
-- **业务流量加密**：首次接触之后，通过共享 token 认证与 Noise IK 身份校验保护远程通道。
+- **业务流量加密**：通过 Noise IK 身份校验与握手内共享 token 证明保护远程通道，两者都不经过明文 HTTP。
+- **与上游插件共存**：可与 `ds-harness-remote` 同时安装。对方正在运行时，本插件保留左下角入口但挂起 Host 运行时，并在对方停止后自动恢复；两者不能同时接管同一个 Harness Gateway。
 
 界面能力取决于 Host 实际支持的功能和插件固定的访问边界。本插件不是操作系统远程桌面，也不提供无限制的文件系统、shell 或通用工具 RPC 服务。
 
@@ -91,7 +92,7 @@ Desktop 的保留 `desktop` profile 请使用其自带插件管理或官方 laun
 
 ## 安全
 
-- **首次接触经过局域网明文 HTTP。** 初始 Host descriptor 与 token 交换不受 Noise 保护。Noise IK 加密后续业务流量，不代表可以在不可信网络中安全配对。
+- **首次接触使用未认证发现。** `GET /lan/v1/host` 与 WebSocket upgrade 不携带凭据，只暴露公开 Host 元数据；共享 token 在 Noise 握手内提交，同一局域网的被动监听者看不到它。首次 Host 公钥仍来自未认证 discovery（TOFU）：依赖首次配对前应带外核对 Host 指纹，discovery 不代表可以在不可信网络中安全配对。
 - **token 与完整连接 URL 都是凭据。** URL fragment 可减少误发 HTTP 请求时的泄漏，但不代表可以公开分享。不得写入日志、截图、公开消息或版本库；泄露后请更换 Host token。
 - **使用可信网络与防火墙。** 不要通过公网端口转发或公开隧道暴露 LAN 监听。优先绑定具体可信网卡，而非所有网卡。
 - **原生权限保持生效。** 远程访问仍受 Host 校验的工作区／会话归属和固定端点白名单约束；LAN 连接不提供无限制访问。

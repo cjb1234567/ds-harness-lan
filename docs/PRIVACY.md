@@ -26,7 +26,7 @@
 
 ## 网络传输
 
-当前插件直接连接指定 Host，不需要账号发现或协调中继服务。**首次 descriptor/token 交换通过局域网明文 HTTP 进行**；后续业务数据经 Noise IK 通道加密。业务加密不能保护首次接触时的令牌免于窃听或中间人攻击。请仅在可信网络使用，并用防火墙限制访问。
+当前插件直接连接指定 Host，不需要账号发现或协调中继服务。**Host discovery 与 WebSocket upgrade 不携带凭据，只暴露公开设备元数据；共享 token 在 Noise IK 握手内提交。** 首次 Host 公钥仍来自未认证发现（TOFU），主动中间人可影响首次信任，请仅在可信网络使用、带外核对指纹并用防火墙限制访问。
 
 令牌放在连接 URL 的 fragment 中，能减少误用浏览器时被普通 HTTP 请求发送的机会，但完整链接仍然是访问凭据。不要公开链接或将其写入 Issue、日志、截图和对话。泄露后在 Host 更换令牌。
 
@@ -58,7 +58,7 @@ Remote UI access is not metadata-only: source code, files and conversations may 
 
 Connection settings and tokens are stored in the local Harness configuration; identities and trust information use the plugin's local identity storage. This notice does not claim OS-keychain encryption for those credentials. Authoritative project/session data and execution remain on the Host. Files you download, upload or copy may leave persistent copies on the corresponding device.
 
-The current plugin connects directly to the selected Host without an account-discovery or relay service. **The initial descriptor/token exchange is plain HTTP on the LAN.** Noise IK encrypts subsequent business traffic, not first contact. Use only a trusted network and restrict access with a firewall.
+The current plugin connects directly to the selected Host without an account-discovery or relay service. **Host discovery and the WebSocket upgrade carry no credential and expose only public device metadata; the shared token is proved inside the Noise IK handshake.** The first-contact Host public key is still unauthenticated discovery (TOFU), so first trust can be affected by an active intermediary: use only a trusted network, verify the fingerprint out of band, and restrict access with a firewall.
 
 The token fragment reduces accidental HTTP-request leakage when a URL is opened in a browser; it does not make the full URL safe to publish. Keep credentials out of issues, logs, screenshots and conversations, and rotate an exposed token on the Host.
 

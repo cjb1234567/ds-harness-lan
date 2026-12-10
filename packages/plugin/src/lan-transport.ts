@@ -1,6 +1,7 @@
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import WebSocket from 'ws'
 import { z } from 'zod'
-import { fromBase64Url, toBase64Url } from '@dsh-remote/crypto'
+import { createNoisePrologue, fromBase64Url, toBase64Url } from '@dsh-remote/crypto'
 import type { TransportStats } from '@dsh-remote/protocol'
 import { waitForRelayCapacity, type SecureHandshakeTransport } from '@dsh-remote/webrtc'
 
@@ -28,22 +29,48 @@ export interface LanTransportOptions {
   heartbeatIntervalMs: number
 }
 export const LAN_MAX_FRAME_BYTES = 1024 * 1024
+const LAN_AUTH_LABEL = 'DSH-LAN-AUTH\0v=1\0'
+/** 32-byte HMAC-SHA256 of the Noise prologue, keyed by the shared token. */
+export const LAN_AUTH_PROOF_BYTES = 32
+
+/**
+ * The shared token no longer travels in an HTTP header. It is proved inside the
+ * first Noise message, which is encrypted to the Host static key the client
+ * verified. Binding the proof to the exact prologue (connectionId and both
+ * device ids) also stops it from being replayed on another connection.
+ */
+export function lanAuthProof(accessToken: string, connectionId: string, hostDeviceId: string, clientDeviceId: string): Uint8Array {
+  const prologue = createNoisePrologue(connectionId, hostDeviceId, clientDeviceId)
+  return new Uint8Array(createHmac('sha256', accessToken).update(LAN_AUTH_LABEL).update(prologue).digest())
+}
+
+export function verifyLanAuthProof(
+  proof: Uint8Array,
+  accessToken: string,
+  connectionId: string,
+  hostDeviceId: string,
+  clientDeviceId: string,
+): boolean {
+  if (proof.byteLength !== LAN_AUTH_PROOF_BYTES || accessToken.length === 0) return false
+  const expected = lanAuthProof(accessToken, connectionId, hostDeviceId, clientDeviceId)
+  return timingSafeEqual(Buffer.from(proof), Buffer.from(expected))
+}
+
 export function lanUrl(host: string, port: number, path: string, ws = false): string {
   // Addresses, not arbitrary URLs: never let credentials escape to a supplied origin/path.
   if (!host || /[\s/@?#\\]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid LAN address.')
   const address = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
   return `${ws ? 'ws' : 'http'}://${address}:${port}${path}`
 }
-export async function fetchLanHost(host: { host: string; port: number; accessToken?: string }, timeoutMs: number, signal?: AbortSignal): Promise<LanHostFacts> {
+/** Public Host metadata only; no credential is sent on this request. */
+export async function fetchLanHost(host: { host: string; port: number }, timeoutMs: number, signal?: AbortSignal): Promise<LanHostFacts> {
   const abort = new AbortController()
   const cancel = () => abort.abort(signal?.reason)
   signal?.addEventListener('abort', cancel, { once: true })
   const timer = setTimeout(() => abort.abort(), timeoutMs)
   try {
     signal?.throwIfAborted()
-    const response = await fetch(lanUrl(host.host, host.port, '/lan/v1/host'), {
-      headers: host.accessToken ? { authorization: `Bearer ${host.accessToken}` } : {}, signal: abort.signal, redirect: 'error',
-    })
+    const response = await fetch(lanUrl(host.host, host.port, '/lan/v1/host'), { signal: abort.signal, redirect: 'error' })
     if (!response.ok) throw lanError(response.status === 401 ? 'AUTH_INVALID' : 'CONNECTION_FAILED')
     const reader = response.body?.getReader()
     if (!reader) throw lanError('INVALID_MESSAGE')
@@ -89,8 +116,10 @@ export class LanTransport implements SecureHandshakeTransport {
   constructor(private readonly options: LanTransportOptions) {}
   async connect(): Promise<void> {
     if (this.socket) throw lanError('CONNECTION_FAILED')
+    // The Host rejects an empty proof anyway; fail locally before the upgrade.
+    if (!this.options.accessToken) throw lanError('AUTH_INVALID')
     const socket = new WebSocket(lanUrl(this.options.host, this.options.port, '/lan/v1/connect', true), {
-      headers: this.options.accessToken ? { authorization: `Bearer ${this.options.accessToken}` } : {},
+      // No credential on the upgrade: the token is proved inside Noise below.
       maxPayload: LAN_MAX_FRAME_BYTES, perMessageDeflate: false, handshakeTimeout: this.options.connectTimeoutMs,
     })
     this.socket = socket
@@ -148,6 +177,12 @@ export class LanTransport implements SecureHandshakeTransport {
   connectionInfo() {
     if (!this.connectionId || !this.connected) throw lanError('TRANSPORT_CLOSED')
     return { connectionId: this.connectionId, localDeviceId: this.options.localDeviceId, remoteDeviceId: this.options.targetDeviceId }
+  }
+  /** Encrypted proof the Host verifies before any business message is routed. */
+  handshakePayload(): Uint8Array {
+    const token = this.options.accessToken
+    if (!this.connectionId || !this.connected || !token) throw lanError('AUTH_INVALID')
+    return lanAuthProof(token, this.connectionId, this.options.targetDeviceId, this.options.localDeviceId)
   }
   async connectionDetails(): Promise<{ preferredTransports: ['lan']; negotiatedCapabilities: ['transport.lan']; webRtcEnabled: false }> {
     return { preferredTransports: ['lan'], negotiatedCapabilities: ['transport.lan'], webRtcEnabled: false }

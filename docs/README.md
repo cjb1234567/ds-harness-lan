@@ -26,10 +26,10 @@ DSH Desktop Remote 在已有 DeepSeek Harness 中提供远程工作环境入口�
 ## 安全与隐私
 
 - [网络与传输](<network.md>)：LAN 监听、连接流程、可达性及恢复边界。
-- [端到端加密](<end-to-end-encryption.md>)：Noise IK、身份固定、令牌与首次明文交换风险。
+- [端到端加密](<end-to-end-encryption.md>)：Noise IK、身份固定、握手内令牌证明与首次发现风险。
 - [隐私说明](<PRIVACY.md>)：连接设置、身份、传输数据和删除边界。
 
-**首次 descriptor/token 交换为局域网明文 HTTP，Noise IK 保护后续业务流量。** 连接 URL 是秘密凭据；仅在可信网络使用，不做公网端口转发或公共隧道暴露。监听默认关闭，终端以 Host 系统用户权限运行，开发预览默认不放行任何端口。
+**discovery 与 WebSocket upgrade 不携带凭据，共享 token 只在 Noise IK 握手内提交；首次 Host 公钥仍属未认证发现（TOFU）。** 连接 URL 是秘密凭据；仅在可信网络使用，首次配对前应带外核对 Host 指纹，不做公网端口转发或公共隧道暴露。监听默认关闭，终端以 Host 系统用户权限运行，开发预览默认不放行任何端口。
 
 ## 实现与维护
 

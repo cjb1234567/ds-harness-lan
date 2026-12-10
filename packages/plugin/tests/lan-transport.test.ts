@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RemoteClientCore } from '@dsh-remote/client-core'
 import { createRpcResponse } from '@dsh-remote/protocol'
 import { generateKeyPair } from '@dsh-remote/crypto'
-import { LanTransport, fetchLanHost } from '../src/lan-transport.js'
+import { LanTransport, fetchLanHost, lanAuthProof, verifyLanAuthProof } from '../src/lan-transport.js'
 import { LanHostListener } from '../src/lan-host.js'
 import { ClientSecureTransport } from '../src/client-secure-transport.js'
 import { ConnectionController } from '../src/connection-controller.js'
@@ -68,11 +68,15 @@ describe('direct LAN authenticated socket carrier', () => {
     expect(s.listener.status().connections).toBe(0)
     expect(s.closed).toHaveBeenCalledTimes(2)
   })
-  it('rejects bad HTTP/upgrade tokens and changed client or host Noise keys without RPC', async () => {
+  it('keeps discovery token-free and rejects a wrong shared-token proof before pinning', async () => {
     const s = await setup()
-    await expect(fetchLanHost({ ...s.address, accessToken: 'bad' }, 1000)).rejects.toMatchObject({ code: 'AUTH_INVALID' })
+    // Public metadata needs no credential and reveals no token.
+    await expect(fetchLanHost(s.address, 1000)).resolves.toMatchObject({ deviceId: s.host.deviceId })
     const badToken = s.connect(s.identity, 'bad')
     await expect(badToken.client.connect()).rejects.toMatchObject({ code: 'AUTH_INVALID' })
+    expect(s.hostStore.listTrustedPeers()).toHaveLength(0)
+    const missingToken = s.connect(s.identity, '')
+    await expect(missingToken.client.connect()).rejects.toMatchObject({ code: 'AUTH_INVALID' })
     expect(s.hostStore.listTrustedPeers()).toHaveLength(0)
     const good = s.connect()
     await good.client.connect()
@@ -103,7 +107,7 @@ describe('direct LAN authenticated socket carrier', () => {
     for (const headers of cases) {
       const response = await new Promise<{ status: number; body: string }>((resolve, reject) => {
         const req = request({ hostname: s.address.host, port: s.address.port, path: '/lan/v1/host',
-          headers: { authorization: `Bearer ${s.address.accessToken}`, ...headers } }, res => {
+          headers: { ...headers } }, res => {
           let body = ''
           res.on('data', chunk => { body += chunk })
           res.on('end', () => resolve({ status: res.statusCode!, body }))
@@ -114,7 +118,7 @@ describe('direct LAN authenticated socket carrier', () => {
       expect(response, JSON.stringify(headers)).toEqual({ status: 403, body: '' })
       const status = await new Promise<number>((resolve, reject) => {
         const socket = new WebSocket(`ws://${s.address.host}:${s.address.port}/lan/v1/connect`, {
-          headers: { authorization: `Bearer ${s.address.accessToken}`, ...headers },
+          headers: { ...headers },
         })
         socket.on('error', reject)
         socket.once('open', () => { socket.terminate(); reject(new Error('Unexpected upgrade')) })
@@ -132,7 +136,7 @@ describe('direct LAN authenticated socket carrier', () => {
       if (bindAddress === '::') {
         const status = await new Promise<number>((resolve, reject) => {
           const req = request({ hostname: '127.0.0.1', port: s.address.port, path: '/lan/v1/host',
-            headers: { authorization: `Bearer ${s.address.accessToken}`, host: `[::ffff:127.0.0.1]:${s.address.port}` } }, res => {
+            headers: { host: `[::ffff:127.0.0.1]:${s.address.port}` } }, res => {
             res.resume()
             res.on('end', () => resolve(res.statusCode!))
           })
@@ -201,13 +205,27 @@ describe('direct LAN authenticated socket carrier', () => {
     await expect(fetchLanHost({ host: '127.0.0.1', port: 1 }, 1000)).rejects.toMatchObject({ code: 'FRAME_TOO_LARGE' })
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(facts)))
     await expect(fetchLanHost({ host: '127.0.0.1', port: 1 }, 1000)).resolves.toEqual(facts)
+    // Discovery is public metadata: no bearer token is ever attached.
+    expect(fetchMock.mock.calls.at(-1)?.[1]).not.toHaveProperty('headers')
+  })
+  it('binds the Noise-carried token proof to one connection and the configured token', () => {
+    const token = 'lan-shared-token-1234'
+    const proof = lanAuthProof(token, 'conn-1', 'host', 'client')
+    expect(proof.byteLength).toBe(32)
+    expect(verifyLanAuthProof(proof, token, 'conn-1', 'host', 'client')).toBe(true)
+    // A captured proof cannot be replayed on another connection or device pair.
+    expect(verifyLanAuthProof(proof, token, 'conn-2', 'host', 'client')).toBe(false)
+    expect(verifyLanAuthProof(proof, token, 'conn-1', 'host', 'other-client')).toBe(false)
+    expect(verifyLanAuthProof(proof, 'other-token-1234567890', 'conn-1', 'host', 'client')).toBe(false)
+    expect(verifyLanAuthProof(new Uint8Array(31), token, 'conn-1', 'host', 'client')).toBe(false)
+    expect(Buffer.from(proof).toString('utf8')).not.toContain(token)
   })
   it('bounds pending connections and expires unauthenticated Noise sessions', async () => {
     const s = await setup()
     const sockets: WebSocket[] = []
     cleanups.push(async () => { for (const socket of sockets) socket.terminate() })
     const open = () => new Promise<WebSocket>((resolve, reject) => {
-      const socket = new WebSocket(`ws://${s.address.host}:${s.address.port}/lan/v1/connect`, { headers: { authorization: `Bearer ${s.address.accessToken}` } })
+      const socket = new WebSocket(`ws://${s.address.host}:${s.address.port}/lan/v1/connect`)
       sockets.push(socket)
       socket.on('error', reject)
       socket.once('open', () => resolve(socket))

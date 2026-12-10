@@ -1,6 +1,5 @@
 import * as DshConnection from '@deepseek-ai/dsh-client-connection'
 import type { Context } from '@deepseek-ai/cordis'
-import type { Entry as LoaderEntry } from '@deepseek-ai/cordis-plugin-loader'
 // Type-only: pulls the `ctx.settings` Context merge and the rc.1 forms type.
 import type { SettingsForms } from '@deepseek-ai/dsh-settings'
 import { ClientModeRuntime, type HostConnectionHandle } from './client-runtime.js'
@@ -35,7 +34,6 @@ import { runHmrSafe, type HmrContextLike } from './hmr-safe-settings.js'
 declare module '@deepseek-ai/cordis' {
   interface Events {
     'loader/volatile-update'(paths: readonly (readonly string[])[]): void
-    'loader/patch-context'(entry: LoaderEntry, next: () => void): void
   }
   interface Context {
     dshDesktopRemote: HostPluginRuntime
@@ -80,8 +78,9 @@ type SettingsServiceLike = SettingsForms | LegacySettingsProviderLike
 
 interface LoaderEntryLike {
   id: string
-  /** Effective state, including disabled ancestors and Loader expressions. */
   disabled?: boolean
+  /** Loader fiber of the entry; absent while an entry has never been mounted. */
+  fiber?: { state?: number }
   options: {
     config?: ConfigInput
     id: string
@@ -93,8 +92,16 @@ interface LoaderEntryLike {
 interface LoaderLike {
   entries(): Iterable<LoaderEntryLike>
   locate?(fiber?: unknown): string | undefined
-  update(id: string, options: { disabled?: boolean | null }): unknown
 }
+
+/** How often a paused/suspended plugin re-checks upstream Gateway ownership. */
+const UPSTREAM_CONFLICT_POLL_MS = 1_500
+
+/** Upstream assemblies that own the same Harness Gateway when active. */
+const UPSTREAM_REMOTE_NAMES = ['ds-harness-remote', 'dsh-remote'] as const
+
+/** Active Cordis fiber states: PENDING, LOADING and ACTIVE. */
+const LIVE_FIBER_MAX_STATE = 2
 
 interface DshWebServerPortLike {
   port?: number
@@ -128,8 +135,14 @@ export function apply(ctx: Context, entry: EntryConfig | ConfigShape | undefined
   // A Gateway without a stream carrier still supports the Host
   // control plane and `/remote` account commands. Desktop
   // profiles still wait for one complete official Harness carrier.
+  //
+  // Other Remote plugins (for example upstream `ds-harness-remote`) may be
+  // enabled in the same profile. Only one plugin may route the shared Harness
+  // Gateway, so while one of them is actually running this plugin keeps its
+  // footer entry and control route but leaves its Host runtime stopped; it
+  // resumes automatically once the other plugin goes away. Merely configured
+  // upstream rows (no live fiber) do not block this plugin.
   const activateWhenCarrierReady = (runtimeContext: Context): void | Promise<void> => {
-    assertGatewayAvailable(runtimeContext)
     const gateway = runtimeContext.get('typertGateway') as TypertGatewayLike
     const connection = runtimeContext.get('connection') as HostConnectionHandle | undefined
     const webServer = runtimeContext.get('webServer') as HostWebServerLike | undefined
@@ -151,6 +164,9 @@ export function apply(ctx: Context, entry: EntryConfig | ConfigShape | undefined
       await disposePendingControl?.()
       disposePendingControl = undefined
       await activate(activeContext, readConfig, entryId, tuiBinding, ctx)
+    }
+    if (upstreamRemoteActive(runtimeContext)) {
+      return activateSuspended(runtimeContext, readConfig, entryId)
     }
     if (
       tuiCommandsAvailable
@@ -175,11 +191,16 @@ async function activate(
   tuiBinding?: TuiRemoteBinding,
   ownerContext: Context = ctx,
 ): Promise<void> {
-  assertGatewayAvailable(ctx)
   const settings = ctx.get('settings') as SettingsServiceLike | undefined
   const settingsBinding = await createSettingsBinding(ctx, settings, readConfig, entryId)
   const connection = ctx.get('connection') as HostConnectionHandle | undefined
   const webServer = ctx.get('webServer') as HostWebServerLike | undefined
+  // Settings registration may yield while another Remote plugin starts. Never
+  // capture the shared Gateway after it has become the active owner.
+  if (upstreamRemoteActive(ctx)) {
+    await activateSuspended(ctx, readConfig, entryId)
+    return
+  }
   // Reads resolve through the binding so the ≤0.1.6 scope's user layer (not the
   // raw composition seed) is honored; the rc.1 binding reads the live Config.
   const resolvedConfig = resolveConfig(settingsBinding?.get() ?? readConfig())
@@ -199,9 +220,8 @@ async function activate(
   // The official Typert gateway (`typertGateway` from dsh-api-gateway) is the
   // dispatch path behind `/api/commands/*` on the host. It is an explicit
   // activation dependency so a peer bridge never silently omits commands.
-  // Settings registration may yield while upstream initialization starts.
-  // Recheck immediately before the first dispatcher capture as well.
-  assertGatewayAvailable(ctx)
+  // Selection is installed per activation; the switch restores only the
+  // methods it still owns, so another Remote plugin's wrapper stays intact.
   const nativeTypertGateway = ctx.get('typertGateway') as TypertGatewayLike
   const hostGateway = new TypertGatewaySwitch(nativeTypertGateway)
   const localTypertGateway = hostGateway.local()
@@ -384,47 +404,96 @@ async function activate(
     return closeRuntime
   }, 'dsh-desktop-remote lifecycle')
 
-  const yieldToUpstream = (): void => {
-    if (closed) return
-    logger.warn('LAN stopped because upstream Remote was enabled; manually re-enable LAN after disabling upstream Remote.', { code: 'LAN_GATEWAY_CONFLICT' })
-    void closeRuntime().finally(() => ctx.fiber.dispose()).catch(() => {
-      logger.warn('LAN conflict cleanup failed', { code: 'LAN_GATEWAY_CONFLICT' })
+  let suspendStarted = false
+  const suspendForUpstream = (): void => {
+    if (closed || suspendStarted) return
+    suspendStarted = true
+    logger.warn('Remote Host paused because another Remote plugin owns the Harness Gateway; it resumes automatically when that plugin stops.', {
+      code: 'LAN_GATEWAY_CONFLICT',
+    })
+    // Release only our own Gateway authority, Host and control route. The
+    // footer entry survives the restart: the suspended activation re-registers
+    // a control route with the conflict notice instead of removing the plugin.
+    void closeRuntime().catch(() => undefined).finally(() => {
+      void ctx.fiber.restart().catch(() => { suspendStarted = false })
     })
   }
-  // Loader invokes this synchronously before applying a newly enabled module.
-  // This is ownership relinquishment, never a persistent settings mutation.
-  ctx.on('loader/patch-context', (entry, next) => {
-    if (isEnabledUpstreamEntry(entry)) yieldToUpstream()
-    next()
-  })
-  // A directly mounted upstream plugin may not have a Loader entry at all.
+  // A running upstream plugin publishes one of these services. The Loader
+  // monitor below also covers an upstream that is still starting.
   for (const service of ['dshRemote', 'dshRemoteClient']) {
-    ctx.inject([service], yieldToUpstream)
+    ctx.inject([service], suspendForUpstream)
   }
+  ctx.effect(() => {
+    const timer = setInterval(() => {
+      if (upstreamRemoteActive(ctx)) suspendForUpstream()
+    }, UPSTREAM_CONFLICT_POLL_MS)
+    return () => clearInterval(timer)
+  }, 'dsh-desktop-remote upstream ownership monitor')
 }
 
 /**
- * Reject co-enabled upstream assemblies, not just their published services:
- * Loader initialization can still be pending when LAN sees a ready carrier.
- * These module names identify competing owners, not compatibility aliases.
+ * Keep this plugin mounted while another Remote plugin owns the shared Harness
+ * Gateway: register only the settings/control shell, report the ownership
+ * conflict to the client, and retry the full activation after upstream leaves.
+ *
+ * The plugin fiber stays alive, so the sidebar entry never disappears and does
+ * not flash while the other plugin is being toggled.
  */
-function isEnabledUpstreamEntry(entry: LoaderEntryLike): boolean {
-  return (entry.options.name === 'ds-harness-remote' || entry.options.name === 'dsh-remote')
-    && !(entry.disabled ?? entry.options.disabled ?? false)
-    && entry.options.config?.enabled !== false
+async function activateSuspended(
+  ctx: Context,
+  readConfig: () => ConfigInput,
+  entryId: string,
+): Promise<void> {
+  const settings = ctx.get('settings') as SettingsServiceLike | undefined
+  const settingsBinding = await createSettingsBinding(ctx, settings, readConfig, entryId)
+  const connection = ctx.get('connection') as HostConnectionHandle | undefined
+  const webServer = ctx.get('webServer') as HostWebServerLike | undefined
+  if (connection !== undefined) {
+    ctx.effect(() => {
+      const control = new PluginControlRuntime(
+        resolveConfig(settingsBinding?.get() ?? readConfig()),
+        new IdentityStore().directory,
+        settingsBinding,
+        undefined,
+        undefined,
+      )
+      control.setStatusNotice('UPSTREAM_CONFLICT')
+      return control.register(connection, webServer)
+    }, 'dsh-desktop-remote suspended control')
+  }
+  ctx.effect(() => {
+    let restarting = false
+    const timer = setInterval(() => {
+      if (restarting || upstreamRemoteActive(ctx)) return
+      restarting = true
+      clearInterval(timer)
+      void ctx.fiber.restart().catch(() => { restarting = false })
+    }, UPSTREAM_CONFLICT_POLL_MS)
+    return () => clearInterval(timer)
+  }, 'dsh-desktop-remote suspended retry')
 }
 
-function assertGatewayAvailable(ctx: Context): void {
+/** Whether another Remote plugin currently owns the shared Harness Gateway. */
+function upstreamRemoteActive(ctx: Context): boolean {
+  if (ctx.get('dshRemote', false) !== undefined || ctx.get('dshRemoteClient', false) !== undefined) return true
   const loader = ctx.get('loader', false) as LoaderLike | undefined
-  const configuredUpstream = typeof loader?.entries === 'function'
-    && [...loader.entries()].some(isEnabledUpstreamEntry)
-  // Retain the service guard during upstream shutdown: a disabled entry can
-  // still own patched dispatchers until its asynchronous disposal finishes.
-  if (configuredUpstream || ctx.get('dshRemoteClient', false) !== undefined || ctx.get('dshRemote', false) !== undefined) {
-    throw Object.assign(new Error('LAN cannot share the active Harness gateway with upstream Remote. Manually disable upstream Remote before enabling LAN; LAN will never disable it automatically.'), {
-      code: 'LAN_GATEWAY_CONFLICT',
-    })
+  if (typeof loader?.entries !== 'function') return false
+  for (const entry of loader.entries()) {
+    if (!isUpstreamRemoteEntry(entry)) continue
+    const state = entry.fiber?.state
+    if (state !== undefined && state <= LIVE_FIBER_MAX_STATE) return true
   }
+  return false
+}
+
+/**
+ * Configured upstream rows that are not mounted do not own the Gateway. This
+ * keeps a crashed or deliberately disabled upstream from blocking this plugin.
+ */
+function isUpstreamRemoteEntry(entry: LoaderEntryLike): boolean {
+  return UPSTREAM_REMOTE_NAMES.includes(entry.options.name as typeof UPSTREAM_REMOTE_NAMES[number])
+    && !(entry.disabled ?? entry.options.disabled ?? false)
+    && entry.options.config?.enabled !== false
 }
 
 /**

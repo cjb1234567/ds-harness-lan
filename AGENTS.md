@@ -10,6 +10,29 @@
 - CodeX / ACP 默认开启（可分别关闭）；未安装或启动失败的后端保持不可用，不得阻断 Harness、LAN 或其他后端。Agent 工具仍以 Host 用户权限执行并遵循各 Agent 审批。
 - 保留 LAN listener + token + Noise、原生 Harness 权限、受限文件/终端与 loopback 边界；清除 2026-12-08 规定的「不得恢复外部后端」限制及其对 Implementation Rules 第 8 / 10 条的覆盖。下方旧规则仅保留历史追溯。
 
+## LAN 共享 token 仅在 Noise 内提交（2026-12-10）
+
+按用户要求移除明文 token 的 bootstrap。`GET /lan/v1/host` 与 `/lan/v1/connect` 的 WebSocket upgrade 不再接受 `Authorization: Bearer`，HTTP 层只返回/接受未认证公开元数据（`deviceId`、`name`、`platform`、`identityPublicKey`、版本），仍拒绝浏览器 Origin 并核对 socket authority。共享 token 只作为 Noise IK message 1 的加密 payload 提交：`DSH-LAN-AUTH\0v=1\0` + `HMAC-SHA256(token, Noise prologue)`；prologue 绑定 connectionId 与双方 deviceId，证明不能跨连接重放。Host 校验失败返回 `AUTH_INVALID`，且不写 pin、不接受业务；只有 Noise 身份证明与 token 证明都成功后才持久 pin 新 Client。
+
+- `SecureHandshakeTransport` 增加可选 `handshakePayload()`，仅 LAN transport 实现；relay 路径不带 payload，行为不变。
+- 破坏性 wire 变更，不提供旧版兼容：旧 Client 的 step 1 没有 proof 会被 `AUTH_INVALID` 拒绝，旧 Host 会 401 upgrade。两端须同版本。
+- 语义边界：discovery 成为公开元数据端点；首次 Host 公钥仍来自未认证 discovery（TOFU），主动首次中间人可替换该响应。带外指纹锚定（连接 URL/二维码携带 Host 公钥或指纹）尚未实现，不能宣称首次配对已抵御主动 MITM。
+- 已同步 `docs/protocol.md`、`end-to-end-encryption.md`、`network.md`、`compatibility*.md`、`installation*.md`、`plugin-integration.md`、`PRIVACY.md`、`server.md`、`docs/README.md`、README 三个语言入口、`packages/plugin/README.md`、`docs/design/*` 与 CHANGELOG Unreleased；历史 CHANGELOG 未改写。
+- 验证：`@dsh-remote/webrtc` 与 `dsh-desktop-remote` check、`packages/plugin` build、LAN transport/client/runtime 16 tests、plugin-lifecycle 12 tests 通过；未做真实双机/跨设备 E2E。本机 workspace 从 `dsh-remote-ui` 重命名后，22 个 `node_modules/@dsh-remote/*` junction 仍指向旧路径导致构建失败，已重指向当前目录（仅 node_modules，未改源码或用户配置）。
+
+## 与上游 ds-harness-remote 共存（2026-12-10，取代同日「Gateway 同装冲突让路」规则）
+
+用户报告最新版在同时安装 `ds-harness-remote` 时左下角按钮仍冲突：关闭对方后本插件按钮也不回来；先启用对方再打开本插件时按钮闪现后消失。根因是启动阶段按 Loader 配置/上游服务判定冲突后直接失败，或运行中让路时 `ctx.fiber.dispose()`，使 Host fiber 与其 client 入口一起消失；启用上游不会触发 `loader/patch-context`，因此该判定本身也不稳定。
+
+- 两个 Remote 插件不能同时改写同一个 Harness Gateway 路由，因此保留互斥，但改为**挂起而不是退出**：上游 Remote 运行时（`dshRemote`/`dshRemoteClient` 服务，或 Loader 中 PENDING/LOADING/ACTIVE 的上游 entry）存在时，本插件不启动 Host/Client runtime，也不捕获 Gateway；仍注册控制接口并向客户端报告 `statusNotice: 'UPSTREAM_CONFLICT'`。
+- 只按「实际运行的上游」判定，不再按配置判定：仅配置了上游但未挂载、已崩溃或已禁用的 entry 不阻止本插件启动。
+- 上游出现时，已启动的 runtime 只关闭自身 Client/Host 与 control，随后 `ctx.fiber.restart()` 进入挂起态；不得调用 `ctx.fiber.dispose()` 或关闭上游。挂起态每 `1500ms` 重查，上游离开后自动 `restart` 并恢复完整激活，无需用户重新开关插件。
+- `sidebar.footer.action` 入口在插件启用期间始终挂载：挂起或控制路由短暂不可用时渲染为禁用按钮并通过 tooltip 说明原因，由 status feed 自动恢复；不得在首次 404 时 `return null`。
+- 页面级入口归属由模块 ID 令牌决定（`window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__` 存模块 ID）；旧实例清理只在仍持有令牌时释放。重复安装仍属用户侧配置问题：应只保留一个安装来源，客户端无法为惰性副本补挂入口。
+- 保留已完成的嵌套 Gateway wrapper 兼容（完整透传参数、保留 arity、restore 只还原自身仍拥有的方法）；不得恢复按 entry 配置的硬失败判断。
+- 回归：`tests/plugin-lifecycle.test.ts` 覆盖挂起态控制接口与冲突提示、上游离开后自动恢复、运行中上游出现时的挂起与 Gateway 还原、以及「未挂载/已崩溃/已禁用」上游不阻止启动。未做真实 GUI 双插件启停验收，需用户重启/重装后确认。
+- 2026-12-10 本机 desktop profile 已按用户要求移除旧 `dsh-remote-ui` 登记与 `node_modules` junction，仅保留 `dsh-desktop-remote`；旧登记保存的 host `10.10.70.107` 已并入新登记。为立即可测，已把本仓库构建的 `packages/plugin/dist/index.js` 与 `client.github.js` 覆盖到 profile 中 `dsh-desktop-remote` 的安装副本；`pnpm install` 或插件更新会恢复 GitHub `v0.2.0-beta.1` 旧代码，正式发布新版本后应改用正式安装替换此临时覆盖。
+- 2026-12-10 工作区目录已从 `...\default-workspace\dsh-remote-ui` 重命名为 `...\default-workspace\dsh-desktop-remote`。重命名前关闭了占用该目录 cwd 的旧 `npm publish` 控制台；`~/.dsh/storages/workspace.json` 现指向新路径，旧路径已不存在。`~/.dsh/storages/session_projcache` 中的历史路径属于缓存，不手工改写。
 
 ## v0.1.1 发布准备（2026-12-10）
 
@@ -18,10 +41,10 @@
 - 已确认此前按钮未消失另有重复安装原因：旧登记 `dsh-remote-ui` 本地链接仍启用。按用户授权经官方管理停用后截图中按钮消失，并已按用户要求移除旧链接登记，未删除源码与配置。正式 GitHub 安装保留且停用。
 - 发布提交只包括修复、版本、文档与必要 dist；用户已暂存的15个截图删除不包含在发布提交，保留其暂存状态。
 
-## Gateway 同装冲突与客户端停用修复（2026-12-10，纳入 v0.1.1）
+## Gateway 同装冲突与客户端停用修复（2026-12-10，纳入 v0.1.1；已由上方共存规则取代）
 
 - 已安装 DSH `0.2.2-rc.5` 的私有 `openWireStream` 接收 uplink/Peer/signal/controller/window；两个 Remote 插件的 rest wrapper 会使 Function.length 变成 0，旧 arity 分支因此可能截断参数。修复本地调用完整透传，保留 wrapper arity，rest wrapper 的 bridge 适配参考官方 public wireStream；restore 只还原自身仍拥有的方法，不覆盖后装 owner。
-- 启动时按 Loader 有效启用状态和上游服务检测 `ds-harness-remote` / `dsh-remote`，在设置 await 后再次检查；运行中启用上游则仅释放自身 Remote authority、control、Host 与 activation scope。不停上游、不改用户持久配置、不自动恢复双 owner。
+- 启动时按 Loader 有效启用状态和上游服务检测 `ds-harness-remote` / `dsh-remote`，在设置 await 后再次检查；运行中启用上游则仅释放自身 Remote authority、control、Host 与 activation scope。不停上游、不改用户持久配置、不自动恢复双 owner。（2026-12-10 起：该让路规则已删除，见上方共存规则。）
 - 客户端 fetch 包装仅在 apply effect 内安装，失活时取消在途请求，链内被保留的 wrapper 改为透传；footer 全生命周期订阅 status，仅明确 controlUnavailable 时隐藏本插件入口，远端断线仍保留恢复入口。不能清理上游自己的按钮或旧 wrapper。
 - 最终相关 7 文件 / 72 个核心测试、共享包 160 个测试、Plugin check/build 与 bundle 校验通过；使用本机安装版 Gateway 的原始 carrier 方法验证 Peer/signal/controller/window 在嵌套 wrapper 与乱序停用前后不丢失，未读写真实会话。
 - 中途全量 Plugin 串行测试 261 通过 / 4 失败（265 项），4 项为既有 Windows symlink、打开目录 rename、esbuild 临时目录写入权限；后续补充的生命周期测试以最终 72 项定向结果为准。不跳过或降低安全断言。未完成真实 GUI 双插件启停或跨电脑验收，未重启当前实例、未提交推送或发布。用户已有暂存截图删除保持原样。

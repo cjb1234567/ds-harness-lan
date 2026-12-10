@@ -167,11 +167,12 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
     }, [props.control, props.statusFeed])
 
     React.useEffect(() => {
-      if (status?.controlUnavailable !== true) return
+      const unavailable = status?.controlUnavailable === true || status?.statusNotice === 'UPSTREAM_CONFLICT'
+      if (!unavailable) return
       setOpen(false)
       setDevicesOpen(false)
       progressRun.current += 1
-    }, [status?.controlUnavailable])
+    }, [status?.controlUnavailable, status?.statusNotice])
 
     React.useEffect(() => {
       const remoteActive = status?.mode === 'remote'
@@ -634,19 +635,29 @@ export function createRemoteWorkspaceAction(React: ClientReact) {
       : null
 
 
-    // A missing local control route means this plugin no longer owns an entry
-    // point. Keep remote-disconnected states visible so recovery stays usable.
-    if (status?.controlUnavailable === true) return null
+    // A missing local control route is a transient startup/teardown state, not
+    // a reason to unmount the footer entry: registering the entry and dropping
+    // it again as soon as the first status read 404s is the "flash and vanish"
+    // behavior users see while another Remote plugin is being enabled. Keep the
+    // seat mounted and disabled; the status feed polls until the route returns.
+    const controlUnavailable = status?.controlUnavailable === true
+    // Another Remote plugin owns the shared Harness Gateway: keep the entry and
+    // explain why remote mode is paused instead of removing or flashing it.
+    const upstreamConflict = status?.statusNotice === 'UPSTREAM_CONFLICT'
+    const blocked = controlUnavailable || upstreamConflict
+    const entryLabel = controlUnavailable
+      ? t('remoteControlUnavailable')
+      : upstreamConflict ? t('remoteUpstreamConflict') : remoteActionLabel
 
     return React.createElement(React.Fragment, null,
-      React.createElement('div', { className: `dshDesktopRemoteSidebarEntry${status?.mode === 'remote' ? ' isActive' : ''}${props.wide ? ' isWide' : ' isRail'}` },
+      React.createElement('div', { className: `dshDesktopRemoteSidebarEntry${status?.mode === 'remote' ? ' isActive' : ''}${props.wide ? ' isWide' : ' isRail'}${blocked ? ' isUnavailable' : ''}` },
         React.createElement('button', {
           type: 'button',
-          disabled: busy || panelBusy,
-          onClick: () => void show(),
+          disabled: busy || panelBusy || blocked,
+          onClick: () => { if (!blocked) void show() },
           className: 'dshDesktopRemoteModeButton',
-          title: remoteActionLabel,
-          'aria-label': remoteActionLabel,
+          title: entryLabel,
+          'aria-label': entryLabel,
         }, React.createElement('svg', {
           className: 'dshDesktopRemoteComputerIcon',
           viewBox: '0 0 24 24',

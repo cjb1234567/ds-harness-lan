@@ -13,6 +13,12 @@ export interface SecureHandshakeTransport extends RemoteTransport {
   connectionInfo(): { connectionId: string; localDeviceId: string; remoteDeviceId: string }
   sendHandshake(step: number, data: Uint8Array): Promise<void>
   onHandshake(cb: (step: number, data: Uint8Array) => void): () => void
+  /**
+   * Optional proof authenticated inside the first Noise message, so it is
+   * readable only by the peer whose static key the client pinned. The LAN
+   * carrier uses it for the shared-token proof; relay transports omit it.
+   */
+  handshakePayload?(): Uint8Array
 }
 
 type MessageHandler = (data: Uint8Array) => void

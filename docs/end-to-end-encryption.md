@@ -12,12 +12,13 @@ DSH Desktop Remote 在本机插件与 Host 插件之间建立 Noise 安全通道
 
 LAN 使用**共享 token 加固定的 Noise identity**授权，不依赖账号 membership。
 
-1. 本机插件以 Bearer token 请求 Host 信息。
-2. 通过带 token 的 WebSocket upgrade 建立连接，双方交换设备标识与握手信息。
-3. Client 核对 Host key，在 Noise 身份证明和加密 capability 探测成功后固定新 Host key；Host 在 Noise 身份证明成功后才固定新 Client key。
-4. 已知设备的 key 改变时拒绝，不以设备名或在线状态替代信任。
+1. 本机插件请求 Host 公开信息（未认证的 `deviceId`、公钥与版本元数据），HTTP 层不发送 token。
+2. 通过无凭据的 WebSocket upgrade 建立连接，双方交换设备标识并开始 Noise IK。
+3. Client 在第一条 Noise 握手消息的加密 payload 中提交共享 token 证明；Host 在固定 Client 身份与接受业务之前校验它。
+4. Client 核对 Host 静态公钥，在 Noise 身份证明和加密 capability 探测成功后固定新 Host key；Host 在 Noise 身份证明与 token 证明成功后固定新 Client key。
+5. 已知设备的 key 改变时拒绝，不以设备名或在线状态替代信任。
 
-**初始 HTTP 请求与 WS upgrade 没有 TLS，token 以明文 HTTP header 发送。Host 描述及首次公钥交换也没有独立的安全带外认证。** 因此不能宣称不可信网络上的首次配对能抵御主动中间人；能窃听 token 的人也可能获得连接授权。Noise 不补救 token 泄漏或已被攻击者影响的首次信任。
+共享 token 不进入 HTTP header 或 WebSocket upgrade，同一局域网的被动监听者看不到它；证明绑定 connectionId 与双方 deviceId，不能在其他连接重放。但**首次连接的 Host 公钥仍来自未认证 discovery（TOFU）**：主动中间人若在首次配对时替换该响应，仍可能骗取 token（随后会因 Host 身份 pin 不一致被发现）。因此不能宣称不可信网络上的首次配对能抵御主动中间人；需要带外核对 Host 指纹后才算完成认证。
 
 请在可信网络使用，通过可信渠道交换 token，限制 listener 防火墙范围，不将端口暴露公网。连接 URL 包含 token，即使 token 位于 fragment，整个链接仍应作为秘密处理。
 

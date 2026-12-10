@@ -39,7 +39,7 @@
 
 ## 设置与安全反馈
 
-LAN、终端和 loopback 访问设置仅在 Host 本地可写。终端开关即时保存并更新拦截，loopback 保存只提交明确白名单。授权初始交换是未加 TLS 的 HTTP/WS，界面不能只展示“加密”而掩盖首次 token 交换风险。
+LAN、终端和 loopback 访问设置仅在 Host 本地可写。终端开关即时保存并更新拦截，loopback 保存只提交明确白名单。discovery 与 WebSocket upgrade 不携带 token，界面不能只展示“加密”而掩盖首次 Host 公钥仍属 TOFU 的风险。
 
 对错误提供与当前阶段匹配的恢复动作：检查 listener、防火墙、IP/端口、token、identity 或 carrier。不要在错误、日志或反馈中显示完整 token、连接 URL、Prompt 或文件内容。
 

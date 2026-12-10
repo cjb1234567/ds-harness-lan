@@ -30113,20 +30113,20 @@ var require_dns_packet = __commonJS({
       return 8 + record11.salt.length + record11.nextDomain.length + typebitmap.encodingLength(record11.rrtypes);
     };
     var rds = exports.ds = {};
-    rds.encode = function(digest2, buf, offset) {
-      if (!buf) buf = Buffer9.alloc(rds.encodingLength(digest2));
+    rds.encode = function(digest, buf, offset) {
+      if (!buf) buf = Buffer9.alloc(rds.encodingLength(digest));
       if (!offset) offset = 0;
       const oldOffset = offset;
-      const digestdata = digest2.digest;
+      const digestdata = digest.digest;
       if (!Buffer9.isBuffer(digestdata)) {
         throw new Error("Digest must be a Buffer");
       }
       offset += 2;
-      buf.writeUInt16BE(digest2.keyTag, offset);
+      buf.writeUInt16BE(digest.keyTag, offset);
       offset += 2;
-      buf.writeUInt8(digest2.algorithm, offset);
+      buf.writeUInt8(digest.algorithm, offset);
       offset += 1;
-      buf.writeUInt8(digest2.digestType, offset);
+      buf.writeUInt8(digest.digestType, offset);
       offset += 1;
       digestdata.copy(buf, offset, 0, digestdata.length);
       offset += digestdata.length;
@@ -30138,23 +30138,23 @@ var require_dns_packet = __commonJS({
     rds.decode = function(buf, offset) {
       if (!offset) offset = 0;
       const oldOffset = offset;
-      var digest2 = {};
+      var digest = {};
       var length = buf.readUInt16BE(offset);
       offset += 2;
-      digest2.keyTag = buf.readUInt16BE(offset);
+      digest.keyTag = buf.readUInt16BE(offset);
       offset += 2;
-      digest2.algorithm = buf.readUInt8(offset);
+      digest.algorithm = buf.readUInt8(offset);
       offset += 1;
-      digest2.digestType = buf.readUInt8(offset);
+      digest.digestType = buf.readUInt8(offset);
       offset += 1;
-      digest2.digest = buf.slice(offset, oldOffset + length + 2);
-      offset += digest2.digest.length;
+      digest.digest = buf.slice(offset, oldOffset + length + 2);
+      offset += digest.digest.length;
       rds.decode.bytes = offset - oldOffset;
-      return digest2;
+      return digest;
     };
     rds.decode.bytes = 0;
-    rds.encodingLength = function(digest2) {
-      return 6 + Buffer9.byteLength(digest2.digest);
+    rds.encodingLength = function(digest) {
+      return 6 + Buffer9.byteLength(digest.digest);
     };
     var rsshfp = exports.sshfp = {};
     rsshfp.getFingerprintLengthForHashType = function getFingerprintLengthForHashType(hashType) {
@@ -31050,7 +31050,7 @@ import * as net from "node:net";
 import * as tls from "node:tls";
 import { connect as connect2 } from "node:net";
 import { createSign, randomBytes as randomBytes22, webcrypto as webcrypto3 } from "crypto";
-import { createHash as createHash3, createHmac } from "crypto";
+import { createHash as createHash3, createHmac as createHmac2 } from "crypto";
 import { randomBytes as randomBytes32 } from "crypto";
 import { setTimeout as setTimeout2 } from "timers/promises";
 import { createCipheriv, createDecipheriv } from "crypto";
@@ -31058,8 +31058,8 @@ import { createCipheriv as createCipheriv4, createHmac as createHmac3 } from "cr
 import {
   createCipheriv as createCipheriv2,
   createDecipheriv as createDecipheriv2,
-  createHmac as createHmac2,
-  timingSafeEqual
+  createHmac as createHmac22,
+  timingSafeEqual as timingSafeEqual2
 } from "crypto";
 import { createCipheriv as createCipheriv3, createDecipheriv as createDecipheriv3 } from "crypto";
 import { setTimeout as setTimeout3 } from "timers/promises";
@@ -31374,7 +31374,7 @@ function prfPreMasterSecret(publicKey, privateKey, curve) {
   }
 }
 function hmac3(algorithm, secret, data2) {
-  const hash22 = createHmac(algorithm, secret);
+  const hash22 = createHmac2(algorithm, secret);
   hash22.update(data2);
   return hash22.digest();
 }
@@ -31905,7 +31905,7 @@ function finalizeSrtpRtpHeader(header, packet, message = "Failed to authenticate
   return header;
 }
 function assertAuthTag(actual, expected, message) {
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+  if (actual.length !== expected.length || !timingSafeEqual2(actual, expected)) {
     throw new SrtpAuthenticationError(message);
   }
 }
@@ -37219,7 +37219,7 @@ var init_lib = __esm({
         return [out, header];
       }
       generateSrtcpAuthTag(buf) {
-        const srtcpSessionAuth = createHmac2("sha1", this.srtcpSessionAuthTag);
+        const srtcpSessionAuth = createHmac22("sha1", this.srtcpSessionAuthTag);
         return srtcpSessionAuth.update(buf).digest().slice(0, 10);
       }
       generateCounter(sequenceNumber, rolloverCounter, ssrc, sessionSalt) {
@@ -37233,7 +37233,7 @@ var init_lib = __esm({
         return counter;
       }
       generateSrtpAuthTag(roc, ...buffers) {
-        const srtpSessionAuth = createHmac2("sha1", this.srtpSessionAuthTag);
+        const srtpSessionAuth = createHmac22("sha1", this.srtpSessionAuthTag);
         const rocRaw = Buffer.alloc(4);
         rocRaw.writeUInt32BE(roc);
         for (const buf of buffers) {
@@ -44164,8 +44164,8 @@ var init_lib = __esm({
               if (!this.isServer) return;
               const data2 = chunk;
               const cookie = data2.body;
-              const digest2 = createHmac5("sha1", this.hmacKey).update(cookie.slice(0, 4)).digest();
-              if (cookie?.length != COOKIE_LENGTH || !cookie.slice(4).equals(digest2)) {
+              const digest = createHmac5("sha1", this.hmacKey).update(cookie.slice(0, 4)).digest();
+              if (cookie?.length != COOKIE_LENGTH || !cookie.slice(4).equals(digest)) {
                 log30("x State cookie is invalid");
                 return;
               }
@@ -85903,13 +85903,21 @@ async function waitForResponder(inner, noise, signal) {
       onAbort();
       return;
     }
-    void inner.sendHandshake(1, noise.writeHandshake()).catch((error62) => {
+    let payload;
+    try {
+      payload = inner.handshakePayload?.() ?? new Uint8Array();
+    } catch (error62) {
+      finish(error62 instanceof Error ? error62 : Object.assign(new Error("The shared token proof is unavailable."), { code: "AUTH_INVALID" }));
+      return;
+    }
+    void inner.sendHandshake(1, noise.writeHandshake(new Uint8Array(payload))).catch((error62) => {
       finish(error62 instanceof Error ? error62 : new Error("Noise IK handshake failed."));
     });
   });
 }
 
 // src/lan-transport.ts
+import { createHmac, timingSafeEqual } from "node:crypto";
 import WebSocket2 from "ws";
 var lanHostFactsSchema = external_exports.object({
   deviceId: external_exports.string().min(1).max(128),
@@ -85926,6 +85934,17 @@ var lanHostFactsSchema = external_exports.object({
   harnessVersion: external_exports.string().min(1).max(128).optional()
 }).strict();
 var LAN_MAX_FRAME_BYTES = 1024 * 1024;
+var LAN_AUTH_LABEL = "DSH-LAN-AUTH\0v=1\0";
+var LAN_AUTH_PROOF_BYTES = 32;
+function lanAuthProof(accessToken, connectionId, hostDeviceId, clientDeviceId) {
+  const prologue = createNoisePrologue(connectionId, hostDeviceId, clientDeviceId);
+  return new Uint8Array(createHmac("sha256", accessToken).update(LAN_AUTH_LABEL).update(prologue).digest());
+}
+function verifyLanAuthProof(proof, accessToken, connectionId, hostDeviceId, clientDeviceId) {
+  if (proof.byteLength !== LAN_AUTH_PROOF_BYTES || accessToken.length === 0) return false;
+  const expected = lanAuthProof(accessToken, connectionId, hostDeviceId, clientDeviceId);
+  return timingSafeEqual(Buffer.from(proof), Buffer.from(expected));
+}
 function lanUrl(host, port, path, ws = false) {
   if (!host || /[\s/@?#\\]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid LAN address.");
   const address2 = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
@@ -85938,11 +85957,7 @@ async function fetchLanHost(host, timeoutMs, signal) {
   const timer2 = setTimeout(() => abort.abort(), timeoutMs);
   try {
     signal?.throwIfAborted();
-    const response = await fetch(lanUrl(host.host, host.port, "/lan/v1/host"), {
-      headers: host.accessToken ? { authorization: `Bearer ${host.accessToken}` } : {},
-      signal: abort.signal,
-      redirect: "error"
-    });
+    const response = await fetch(lanUrl(host.host, host.port, "/lan/v1/host"), { signal: abort.signal, redirect: "error" });
     if (!response.ok) throw lanError(response.status === 401 ? "AUTH_INVALID" : "CONNECTION_FAILED");
     const reader = response.body?.getReader();
     if (!reader) throw lanError("INVALID_MESSAGE");
@@ -85997,8 +86012,9 @@ var LanTransport = class {
   closes = /* @__PURE__ */ new Set();
   async connect() {
     if (this.socket) throw lanError("CONNECTION_FAILED");
+    if (!this.options.accessToken) throw lanError("AUTH_INVALID");
     const socket = new WebSocket2(lanUrl(this.options.host, this.options.port, "/lan/v1/connect", true), {
-      headers: this.options.accessToken ? { authorization: `Bearer ${this.options.accessToken}` } : {},
+      // No credential on the upgrade: the token is proved inside Noise below.
       maxPayload: LAN_MAX_FRAME_BYTES,
       perMessageDeflate: false,
       handshakeTimeout: this.options.connectTimeoutMs
@@ -86059,6 +86075,12 @@ var LanTransport = class {
   connectionInfo() {
     if (!this.connectionId || !this.connected) throw lanError("TRANSPORT_CLOSED");
     return { connectionId: this.connectionId, localDeviceId: this.options.localDeviceId, remoteDeviceId: this.options.targetDeviceId };
+  }
+  /** Encrypted proof the Host verifies before any business message is routed. */
+  handshakePayload() {
+    const token = this.options.accessToken;
+    if (!this.connectionId || !this.connected || !token) throw lanError("AUTH_INVALID");
+    return lanAuthProof(token, this.connectionId, this.options.targetDeviceId, this.options.localDeviceId);
   }
   async connectionDetails() {
     return { preferredTransports: ["lan"], negotiatedCapabilities: ["transport.lan"], webRtcEnabled: false };
@@ -86132,7 +86154,7 @@ async function discoverLanDevices(config2, signal, probe = fetchLanHost) {
       online: false
     };
     try {
-      const facts = await probe(lanHostEndpoint(config2, host), config2.connectTimeoutMs, signal);
+      const facts = await probe(lanHostAddress(host), config2.connectTimeoutMs, signal);
       signal?.throwIfAborted();
       devices.push({
         ...device,
@@ -86151,13 +86173,16 @@ async function discoverLanDevices(config2, signal, probe = fetchLanHost) {
   }
   return devices;
 }
+function lanHostAddress(host) {
+  return { host: host.host, port: host.port };
+}
 function lanHostEndpoint(config2, host) {
   return { host: host.host, port: host.port, accessToken: host.accessToken ?? config2.accessToken };
 }
 async function resolveLanHost(config2, id6, signal) {
   const host = config2.hosts.find((host2) => host2.id === id6);
   if (host === void 0) throw new ClientModeError("LAN_HOST_NOT_CONFIGURED", "The selected LAN Host is not configured locally.");
-  const facts = await fetchLanHost(lanHostEndpoint(config2, host), config2.connectTimeoutMs, signal);
+  const facts = await fetchLanHost(lanHostAddress(host), config2.connectTimeoutMs, signal);
   signal?.throwIfAborted();
   return { host, facts };
 }
@@ -102280,8 +102305,13 @@ var PluginControlRuntime = class {
   settingsWrites = 0;
   suppressedSettingsUpdate = false;
   scheduleExternalSettings;
+  statusNotice;
   setExternalSettingsScheduler(schedule) {
     this.scheduleExternalSettings = schedule;
+  }
+  /** Explain a temporarily suspended runtime (another Remote plugin owns the Gateway). */
+  setStatusNotice(notice) {
+    this.statusNotice = notice;
   }
   /** Loader notifications fire synchronously inside replace; that write already owns application. */
   acceptsExternalSettingsUpdate() {
@@ -102759,6 +102789,7 @@ var PluginControlRuntime = class {
       deviceName: hostname4(),
       hostAuthorizationAvailable: this.host !== void 0,
       ...this.lanConfigError === void 0 ? {} : { error: this.lanConfigError },
+      ...this.statusNotice === void 0 ? {} : { statusNotice: this.statusNotice },
       ...this.host === void 0 ? {} : { host: this.host.hostStatus() }
     };
   }
@@ -102860,7 +102891,6 @@ function redact(value, key = "") {
 }
 
 // src/lan-host.ts
-import { createHash as createHash6, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import { createServer as createServer4 } from "node:http";
 import { isIP as isIP4 } from "node:net";
 import { platform as platform2 } from "node:os";
@@ -102897,18 +102927,12 @@ var LanHostListener = class {
       this.error = "LAN_TOKEN_REQUIRED";
       throw new Error(this.error);
     }
-    const tokenDigest = digest(`Bearer ${this.config.accessToken}`);
-    const authorized = (header) => timingSafeEqual2(tokenDigest, digest(header ?? ""));
     const facts = () => {
       const identity3 = this.identities.current();
       return { deviceId: identity3.deviceId, name: identity3.name, platform: platform2(), identityPublicKey: identity3.publicKey, ...this.versions };
     };
     const server = createServer4((request, response) => {
       response.setHeader("cache-control", "no-store");
-      if (!authorized(request.headers.authorization)) {
-        response.writeHead(401).end();
-        return;
-      }
       if (!validRequestAuthority(request)) {
         response.writeHead(403).end();
         return;
@@ -102928,10 +102952,6 @@ var LanHostListener = class {
     this.server = server;
     this.wss = wss;
     server.on("upgrade", (request, socket, head) => {
-      if (!authorized(request.headers.authorization)) {
-        socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
-        return;
-      }
       if (!validRequestAuthority(request)) {
         socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
         return;
@@ -103061,7 +103081,14 @@ var LanHostListener = class {
           });
           socket.send(JSON.stringify({ type: "hello.ack", connectionId: session2.connectionId, deviceId: identity3.deviceId, targetDeviceId: frame.deviceId }));
         } else if (frame.type === "handshake" && session2.noise && !session2.channel && frame.step === 1 && typeof frame.data === "string") {
-          session2.noise.readHandshake(fromBase64Url2(frame.data));
+          const proof = session2.noise.readHandshake(fromBase64Url2(frame.data));
+          if (!verifyLanAuthProof(
+            proof,
+            this.config.accessToken,
+            session2.connectionId,
+            this.identities.current().deviceId,
+            session2.peerDeviceId
+          )) throw new Error("AUTH_INVALID");
           const reply = session2.noise.writeHandshake();
           if (!session2.noise.complete) throw new Error("SECURE_CHANNEL_FAILED");
           const pin = this.pinQueue.then(async () => {
@@ -103208,9 +103235,6 @@ function normalizedIp(address2) {
   const high = parseInt(mapped[1], 16);
   const low = parseInt(mapped[2], 16);
   return `${high >>> 8}.${high & 255}.${low >>> 8}.${low & 255}`;
-}
-function digest(token) {
-  return createHash6("sha256").update(token).digest();
 }
 
 // src/workspace-upload.ts
@@ -107265,6 +107289,9 @@ var name = "dsh-desktop-remote";
 var pluginSettingsNamespace = "dsh-desktop-remote";
 var DEFAULT_ENTRY_ID = "dsh-desktop-remote";
 var INCLUDE_ENTRY_PREFIX = "include:";
+var UPSTREAM_CONFLICT_POLL_MS = 1500;
+var UPSTREAM_REMOTE_NAMES = ["ds-harness-remote", "dsh-remote"];
+var LIVE_FIBER_MAX_STATE = 2;
 function apply(ctx, entry = void 0) {
   const readConfig = () => readEntryConfig(entry);
   const entryId = locateEntryId(ctx);
@@ -107277,7 +107304,6 @@ function apply(ctx, entry = void 0) {
   const tuiBinding = tuiCommandsAvailable ? {} : void 0;
   if (tuiBinding !== void 0) installTuiRemoteCommand(ctx, () => tuiBinding.target);
   const activateWhenCarrierReady = (runtimeContext) => {
-    assertGatewayAvailable(runtimeContext);
     const gateway = runtimeContext.get("typertGateway");
     const connection = runtimeContext.get("connection");
     const webServer = runtimeContext.get("webServer");
@@ -107300,6 +107326,9 @@ function apply(ctx, entry = void 0) {
       disposePendingControl = void 0;
       await activate(activeContext, readConfig, entryId, tuiBinding, ctx);
     };
+    if (upstreamRemoteActive(runtimeContext)) {
+      return activateSuspended(runtimeContext, readConfig, entryId);
+    }
     if (tuiCommandsAvailable || new TypertGatewaySwitch(gateway).supportsCarrier()) {
       return startActiveRuntime(runtimeContext);
     }
@@ -107312,11 +107341,14 @@ function apply(ctx, entry = void 0) {
   }
 }
 async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx) {
-  assertGatewayAvailable(ctx);
   const settings = ctx.get("settings");
   const settingsBinding = await createSettingsBinding(ctx, settings, readConfig, entryId);
   const connection = ctx.get("connection");
   const webServer = ctx.get("webServer");
+  if (upstreamRemoteActive(ctx)) {
+    await activateSuspended(ctx, readConfig, entryId);
+    return;
+  }
   const resolvedConfig = resolveConfig(settingsBinding?.get() ?? readConfig());
   const config2 = { ...resolvedConfig, serverUrl: void 0 };
   const defaultIdentityDirectory = new IdentityStore().directory;
@@ -107338,7 +107370,6 @@ async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx
       console.error(message);
     }
   }, config2.logLevel);
-  assertGatewayAvailable(ctx);
   const nativeTypertGateway = ctx.get("typertGateway");
   const hostGateway = new TypertGatewaySwitch(nativeTypertGateway);
   const localTypertGateway = hostGateway.local();
@@ -107502,32 +107533,73 @@ async function activate(ctx, readConfig, entryId, tuiBinding, ownerContext = ctx
     }
     return closeRuntime;
   }, "dsh-desktop-remote lifecycle");
-  const yieldToUpstream = () => {
-    if (closed) return;
-    logger2.warn("LAN stopped because upstream Remote was enabled; manually re-enable LAN after disabling upstream Remote.", { code: "LAN_GATEWAY_CONFLICT" });
-    void closeRuntime().finally(() => ctx.fiber.dispose()).catch(() => {
-      logger2.warn("LAN conflict cleanup failed", { code: "LAN_GATEWAY_CONFLICT" });
-    });
-  };
-  ctx.on("loader/patch-context", (entry, next) => {
-    if (isEnabledUpstreamEntry(entry)) yieldToUpstream();
-    next();
-  });
-  for (const service of ["dshRemote", "dshRemoteClient"]) {
-    ctx.inject([service], yieldToUpstream);
-  }
-}
-function isEnabledUpstreamEntry(entry) {
-  return (entry.options.name === "ds-harness-remote" || entry.options.name === "dsh-remote") && !(entry.disabled ?? entry.options.disabled ?? false) && entry.options.config?.enabled !== false;
-}
-function assertGatewayAvailable(ctx) {
-  const loader = ctx.get("loader", false);
-  const configuredUpstream = typeof loader?.entries === "function" && [...loader.entries()].some(isEnabledUpstreamEntry);
-  if (configuredUpstream || ctx.get("dshRemoteClient", false) !== void 0 || ctx.get("dshRemote", false) !== void 0) {
-    throw Object.assign(new Error("LAN cannot share the active Harness gateway with upstream Remote. Manually disable upstream Remote before enabling LAN; LAN will never disable it automatically."), {
+  let suspendStarted = false;
+  const suspendForUpstream = () => {
+    if (closed || suspendStarted) return;
+    suspendStarted = true;
+    logger2.warn("Remote Host paused because another Remote plugin owns the Harness Gateway; it resumes automatically when that plugin stops.", {
       code: "LAN_GATEWAY_CONFLICT"
     });
+    void closeRuntime().catch(() => void 0).finally(() => {
+      void ctx.fiber.restart().catch(() => {
+        suspendStarted = false;
+      });
+    });
+  };
+  for (const service of ["dshRemote", "dshRemoteClient"]) {
+    ctx.inject([service], suspendForUpstream);
   }
+  ctx.effect(() => {
+    const timer2 = setInterval(() => {
+      if (upstreamRemoteActive(ctx)) suspendForUpstream();
+    }, UPSTREAM_CONFLICT_POLL_MS);
+    return () => clearInterval(timer2);
+  }, "dsh-desktop-remote upstream ownership monitor");
+}
+async function activateSuspended(ctx, readConfig, entryId) {
+  const settings = ctx.get("settings");
+  const settingsBinding = await createSettingsBinding(ctx, settings, readConfig, entryId);
+  const connection = ctx.get("connection");
+  const webServer = ctx.get("webServer");
+  if (connection !== void 0) {
+    ctx.effect(() => {
+      const control = new PluginControlRuntime(
+        resolveConfig(settingsBinding?.get() ?? readConfig()),
+        new IdentityStore().directory,
+        settingsBinding,
+        void 0,
+        void 0
+      );
+      control.setStatusNotice("UPSTREAM_CONFLICT");
+      return control.register(connection, webServer);
+    }, "dsh-desktop-remote suspended control");
+  }
+  ctx.effect(() => {
+    let restarting = false;
+    const timer2 = setInterval(() => {
+      if (restarting || upstreamRemoteActive(ctx)) return;
+      restarting = true;
+      clearInterval(timer2);
+      void ctx.fiber.restart().catch(() => {
+        restarting = false;
+      });
+    }, UPSTREAM_CONFLICT_POLL_MS);
+    return () => clearInterval(timer2);
+  }, "dsh-desktop-remote suspended retry");
+}
+function upstreamRemoteActive(ctx) {
+  if (ctx.get("dshRemote", false) !== void 0 || ctx.get("dshRemoteClient", false) !== void 0) return true;
+  const loader = ctx.get("loader", false);
+  if (typeof loader?.entries !== "function") return false;
+  for (const entry of loader.entries()) {
+    if (!isUpstreamRemoteEntry(entry)) continue;
+    const state = entry.fiber?.state;
+    if (state !== void 0 && state <= LIVE_FIBER_MAX_STATE) return true;
+  }
+  return false;
+}
+function isUpstreamRemoteEntry(entry) {
+  return UPSTREAM_REMOTE_NAMES.includes(entry.options.name) && !(entry.disabled ?? entry.options.disabled ?? false) && entry.options.config?.enabled !== false;
 }
 function readEntryConfig(entry) {
   if (entry === void 0) return {};

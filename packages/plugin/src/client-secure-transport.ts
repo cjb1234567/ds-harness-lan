@@ -147,7 +147,17 @@ async function waitForResponder(inner: SecureHandshakeTransport, noise: NoiseIkS
     unsubscribeClose = inner.onClose?.(error => finish(error ?? new Error('Control channel closed during Noise IK handshake.'))) ?? (() => {})
     signal.addEventListener('abort', onAbort, { once: true })
     if (signal.aborted) { onAbort(); return }
-    void inner.sendHandshake(1, noise.writeHandshake()).catch(error => {
+    // The LAN carrier proves the shared token here: inside Noise message 1,
+    // encrypted to the Host static key the client already pins or discovered.
+    let payload: Uint8Array
+    try {
+      payload = inner.handshakePayload?.() ?? new Uint8Array()
+    } catch (error) {
+      finish(error instanceof Error ? error : Object.assign(new Error('The shared token proof is unavailable.'), { code: 'AUTH_INVALID' }))
+      return
+    }
+    // Copy so the Noise writer receives a plain ArrayBuffer-backed view.
+    void inner.sendHandshake(1, noise.writeHandshake(new Uint8Array(payload))).catch(error => {
       finish(error instanceof Error ? error : new Error('Noise IK handshake failed.'))
     })
   })

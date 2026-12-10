@@ -26,7 +26,7 @@ DSH Desktop Remote 的主要电脑入口是原生 DSH UI。Host 的原生 Harnes
 - 找不到 `/remote`：检查是否安装在当前 profile，以及 profile 是否提供终端命令服务。
 - 有状态界面但无法进入工作区：检查官方 carrier、stream 支持和加密 capability，不要只看进程启动成功。
 - 另一台电脑连接失败：检查 listener、IP、端口、防火墙、token 和固定 identity。
-- 不要公开 token 或连接 URL；初始 HTTP/WS 没有 TLS，适用[可信网络限制](<end-to-end-encryption.md>)。
+- 不要公开 token 或连接 URL；discovery 与 HTTP/WS upgrade 不携带凭据，token 在 Noise 握手内提交，首次 Host 公钥仍属 TOFU，适用[可信网络限制](<end-to-end-encryption.md>)。
 
 本页描述源码接入条件，不宣称当前终端 profile 已完成跨电脑、跨平台或完整 UI 验收。
 

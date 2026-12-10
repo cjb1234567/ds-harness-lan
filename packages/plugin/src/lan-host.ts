@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { isIP } from 'node:net'
 import { platform } from 'node:os'
@@ -12,7 +11,7 @@ import type { ConnectionController } from './connection-controller.js'
 import type { SafeLogger } from './logging.js'
 import type { AuthenticatedPeerChannel } from './types.js'
 import { uuidV7 } from './ids.js'
-import { LAN_MAX_FRAME_BYTES, type LanHostFacts } from './lan-transport.js'
+import { LAN_MAX_FRAME_BYTES, verifyLanAuthProof, type LanHostFacts } from './lan-transport.js'
 
 interface Session {
   socket: WebSocket
@@ -31,7 +30,11 @@ interface Session {
 }
 export interface LanHostStatus { listening: boolean; address?: string; port?: number; connections: number; lastActiveAt?: number; error?: string }
 
-/** LAN authorization is possession of the local shared token plus a pinned Noise identity, not account membership. */
+/**
+ * LAN authorization is a shared token proved inside the authenticated Noise
+ * channel plus a pinned Noise identity, never account membership. The HTTP
+ * discovery and WebSocket upgrade carry no credential.
+ */
 export class LanHostListener {
   private server?: Server
   private wss?: WebSocketServer
@@ -58,16 +61,15 @@ export class LanHostListener {
     return operation
   }
   private async listen(generation: number): Promise<void> {
+    // The token is verified only inside the Noise handshake; the HTTP routes
+    // below stay unauthenticated so no credential ever crosses plain HTTP/WS.
     if (!this.config.accessToken) { this.error = 'LAN_TOKEN_REQUIRED'; throw new Error(this.error) }
-    const tokenDigest = digest(`Bearer ${this.config.accessToken}`)
-    const authorized = (header: string | undefined) => timingSafeEqual(tokenDigest, digest(header ?? ''))
     const facts = (): LanHostFacts => {
       const identity = this.identities.current()
       return { deviceId: identity.deviceId, name: identity.name, platform: platform(), identityPublicKey: identity.publicKey, ...this.versions }
     }
     const server = createServer((request, response) => {
       response.setHeader('cache-control', 'no-store')
-      if (!authorized(request.headers.authorization)) { response.writeHead(401).end(); return }
       if (!validRequestAuthority(request)) { response.writeHead(403).end(); return }
       if (request.method !== 'GET' || request.url !== '/lan/v1/host') { response.writeHead(404).end(); return }
       response.setHeader('content-type', 'application/json')
@@ -81,7 +83,6 @@ export class LanHostListener {
     this.server = server
     this.wss = wss
     server.on('upgrade', (request, socket, head) => {
-      if (!authorized(request.headers.authorization)) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return }
       if (!validRequestAuthority(request)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return }
       if (generation !== this.generation || request.url !== '/lan/v1/connect' || request.method !== 'GET') {
         socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return
@@ -172,7 +173,12 @@ export class LanHostListener {
             remotePublicKey: frame.identityPublicKey, prologue: createNoisePrologue(session.connectionId, identity.deviceId, frame.deviceId) })
           socket.send(JSON.stringify({ type: 'hello.ack', connectionId: session.connectionId, deviceId: identity.deviceId, targetDeviceId: frame.deviceId }))
         } else if (frame.type === 'handshake' && session.noise && !session.channel && frame.step === 1 && typeof frame.data === 'string') {
-          session.noise.readHandshake(fromBase64Url(frame.data))
+          // Noise IK message 1 proves the client static key and carries the
+          // shared-token proof as an encrypted payload. The token is checked
+          // before the Host pins anything or opens business routing.
+          const proof = session.noise.readHandshake(fromBase64Url(frame.data))
+          if (!verifyLanAuthProof(proof, this.config.accessToken, session.connectionId,
+            this.identities.current().deviceId, session.peerDeviceId!)) throw new Error('AUTH_INVALID')
           const reply = session.noise.writeHandshake()
           if (!session.noise.complete) throw new Error('SECURE_CHANNEL_FAILED')
           // Serialize the post-proof check + durable pin: two concurrent valid
@@ -294,4 +300,3 @@ function normalizedIp(address: string): string {
   const low = parseInt(mapped[2]!, 16)
   return `${high >>> 8}.${high & 255}.${low >>> 8}.${low & 255}`
 }
-function digest(token: string): Buffer { return createHash('sha256').update(token).digest() }

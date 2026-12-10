@@ -59,8 +59,12 @@ export class PluginControlRuntime {
   private settingsWrites = 0
   private suppressedSettingsUpdate = false
   private scheduleExternalSettings?: () => void
+  private statusNotice?: 'UPSTREAM_CONFLICT'
 
   setExternalSettingsScheduler(schedule: () => void): void { this.scheduleExternalSettings = schedule }
+
+  /** Explain a temporarily suspended runtime (another Remote plugin owns the Gateway). */
+  setStatusNotice(notice: 'UPSTREAM_CONFLICT' | undefined): void { this.statusNotice = notice }
 
   /** Loader notifications fire synchronously inside replace; that write already owns application. */
   acceptsExternalSettingsUpdate(): boolean {
@@ -605,6 +609,7 @@ export class PluginControlRuntime {
       deviceName: hostname(),
       hostAuthorizationAvailable: this.host !== undefined,
       ...(this.lanConfigError === undefined ? {} : { error: this.lanConfigError }),
+      ...(this.statusNotice === undefined ? {} : { statusNotice: this.statusNotice }),
       ...(this.host === undefined ? {} : { host: this.host.hostStatus() }),
     }
   }

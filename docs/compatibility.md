@@ -25,7 +25,7 @@ The plugin reuses native workspace, session, conversation, history, model and pe
 
 The current connection is direct HTTP/WS LAN transport with a shared token and Noise IK. The Host listener defaults to disabled; when enabled, its default bind address and port are `0.0.0.0:59290`. The firewall must allow the intended local network. There is no automatic public relay fallback.
 
-The initial token exchange is plain HTTP, without TLS; Noise protects subsequent business payloads, not the confidentiality or independent authentication of the first exchange. Use a trusted network and a trusted token-delivery channel. See [network](<network.md>) and [encryption](<end-to-end-encryption.md>).
+Discovery and the WebSocket upgrade carry no credential; the shared token is proved inside the Noise handshake, so passive LAN observers cannot read it. The Host public key used on first contact is still unauthenticated discovery metadata (TOFU), so active first-contact interception is not prevented until the fingerprint is verified out of band. Use a trusted network and a trusted token-delivery channel. See [network](<network.md>) and [encryption](<end-to-end-encryption.md>).
 
 ## Validation boundaries
 

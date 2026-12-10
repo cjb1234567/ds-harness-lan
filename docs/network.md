@@ -31,14 +31,14 @@ Host 显式启用 LAN listener 后接受入站连接。默认监听地址为 `0.
 
 | 阶段 | 传输与校验 |
 | --- | --- |
-| Host 信息 | `GET /lan/v1/host`，Bearer token，返回设备标识、公钥与可用版本信息 |
-| 建立连接 | `GET /lan/v1/connect` 升级为 WebSocket，同样校验 token |
-| 安全握手 | 校验目标设备、固定的 peer identity，完成 Noise IK |
+| Host 信息 | `GET /lan/v1/host`，无需凭据，只返回公开设备标识、公钥与可用版本信息 |
+| 建立连接 | `GET /lan/v1/connect` 升级为 WebSocket，同样无需凭据 |
+| 安全握手 | 校验目标设备与固定的 peer identity，完成 Noise IK；共享 token 证明在第一条握手消息的加密 payload 中提交 |
 | 业务 | 加密 RPC、事件、stream 和受限 transfer，通过官方 Harness 固定 allowlist |
 
 这条 IP + 端口直连路径使用 HTTP/WS，不是 WebRTC，也不进行 P2P 连接协商；不需要 ICE、STUN 或 TURN。listener 拒绝带浏览器 Origin 的请求，并检查请求 authority 与实际目标 socket，因此不能把浏览器直接当作 LAN transport 客户端。
 
-**HTTP/WS 初始请求中的 token 和 Host 信息没有 TLS 保护。** Noise 保护握手完成后的业务内容，不能使首次交换变成安全的带外配对。只在可信网络使用，并通过可信渠道交付 token；完整威胁边界见[端到端加密](<end-to-end-encryption.md>)。
+**共享 token 不进入 HTTP header 或 WebSocket upgrade**，只在 Noise 握手内提交，因此同一局域网的被动监听者看不到它。但 discovery 返回的 Host 公钥没有独立认证，首次配对仍属 TOFU：主动中间人可在首次连接时替换该公钥，需要带外核对指纹才能完成认证。只在可信网络使用，并通过可信渠道交付 token；完整威胁边界见[端到端加密](<end-to-end-encryption.md>)。
 
 ## 超时、状态与恢复
 

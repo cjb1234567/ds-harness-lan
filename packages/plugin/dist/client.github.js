@@ -128,6 +128,7 @@
     signedOut: "Signed out and disconnected from Remote.",
     remoteRequestFailed: "Remote mode request failed.",
     remoteControlUnavailable: "Remote plugin control is still starting. Restart DSH if it stays unavailable.",
+    remoteUpstreamConflict: "Another Remote plugin (ds-harness-remote) is using the Harness Gateway. Disable it to use this plugin; this entry recovers automatically.",
     switchTarget: "Switch Local / Remote Harness target",
     harnessTarget: "Harness target",
     close: "Close",
@@ -472,6 +473,7 @@
     signedOut: "\u5DF2\u9000\u51FA\u8D26\u53F7\u5E76\u65AD\u5F00 Remote \u8FDE\u63A5\u3002",
     remoteRequestFailed: "\u8FDC\u7A0B\u6A21\u5F0F\u8BF7\u6C42\u5931\u8D25\u3002",
     remoteControlUnavailable: "Remote \u63D2\u4EF6\u63A7\u5236\u901A\u9053\u4ECD\u5728\u542F\u52A8\uFF1B\u5982\u679C\u4E00\u76F4\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u542F DSH\u3002",
+    remoteUpstreamConflict: "\u53E6\u4E00\u4E2A Remote \u63D2\u4EF6\uFF08ds-harness-remote\uFF09\u6B63\u5728\u4F7F\u7528 Harness Gateway\u3002\u505C\u7528\u5B83\u5373\u53EF\u4F7F\u7528\u672C\u63D2\u4EF6\uFF1B\u672C\u5165\u53E3\u4F1A\u81EA\u52A8\u6062\u590D\u3002",
     switchTarget: "\u5207\u6362\u672C\u5730\u6216\u8FDC\u7A0B Harness",
     harnessTarget: "Harness \u76EE\u6807",
     close: "\u5173\u95ED",
@@ -1994,8 +1996,8 @@
           disposed = !0, unsubscribe();
         };
       }, [props.control, props.statusFeed]), React.useEffect(() => {
-        status?.controlUnavailable === !0 && (setOpen(!1), setDevicesOpen(!1), progressRun.current += 1);
-      }, [status?.controlUnavailable]), React.useEffect(() => {
+        (status?.controlUnavailable === !0 || status?.statusNotice === "UPSTREAM_CONFLICT") && (setOpen(!1), setDevicesOpen(!1), progressRun.current += 1);
+      }, [status?.controlUnavailable, status?.statusNotice]), React.useEffect(() => {
         let remoteActive = status?.mode === "remote";
         return document.documentElement.classList.toggle("dshDesktopRemoteTargetActive", remoteActive), () => {
           remoteActive && document.documentElement.classList.remove("dshDesktopRemoteTargetActive");
@@ -2202,20 +2204,22 @@
             ))
           )
         ) : null
-      ) : null;
-      return status?.controlUnavailable === !0 ? null : React.createElement(
+      ) : null, controlUnavailable = status?.controlUnavailable === !0, upstreamConflict = status?.statusNotice === "UPSTREAM_CONFLICT", blocked = controlUnavailable || upstreamConflict, entryLabel = controlUnavailable ? t("remoteControlUnavailable") : upstreamConflict ? t("remoteUpstreamConflict") : remoteActionLabel;
+      return React.createElement(
         React.Fragment,
         null,
         React.createElement(
           "div",
-          { className: `dshDesktopRemoteSidebarEntry${status?.mode === "remote" ? " isActive" : ""}${props.wide ? " isWide" : " isRail"}` },
+          { className: `dshDesktopRemoteSidebarEntry${status?.mode === "remote" ? " isActive" : ""}${props.wide ? " isWide" : " isRail"}${blocked ? " isUnavailable" : ""}` },
           React.createElement("button", {
             type: "button",
-            disabled: busy || panelBusy,
-            onClick: () => void show(),
+            disabled: busy || panelBusy || blocked,
+            onClick: () => {
+              blocked || show();
+            },
             className: "dshDesktopRemoteModeButton",
-            title: remoteActionLabel,
-            "aria-label": remoteActionLabel
+            title: entryLabel,
+            "aria-label": entryLabel
           }, React.createElement(
             "svg",
             {
@@ -3148,8 +3152,8 @@
       ];
       function apply(ctx) {
         if (window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__) return;
-        window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = !0, ctx.effect(() => () => {
-          window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = !1;
+        window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ = clientModuleId, ctx.effect(() => () => {
+          window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__ === clientModuleId && delete window.__DSH_DESKTOP_REMOTE_CLIENT_ACTIVE__;
         }, "dsh-desktop-remote: client singleton"), typeof window.fetch == "function" && typeof document < "u" && ctx.effect(() => installClientPluginRouteFetch(window, document.baseURI, ctx.sessions), "dsh-desktop-remote: plugin route fetch");
         let t = ctx.locale.bind(localeNamespace), remoteOpenListeners = /* @__PURE__ */ new Set(), openRemote = () => {
           for (let listener of remoteOpenListeners) listener();

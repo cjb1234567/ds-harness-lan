@@ -25,7 +25,7 @@ DSH Desktop Remote 通过官方 Typert Remote carrier 进入另一台电脑的�
 
 当前连接为直接 HTTP/WS LAN transport，使用共享 token 与 Noise IK。Host listener 默认关闭，启用后的默认绑定为 `0.0.0.0:59290`。防火墙须允许预期局域网访问，不自动回落公共中继。
 
-首次 token 交换是没有 TLS 的明文 HTTP；Noise 保护后续业务 payload，不保护首次交换的机密性，也不提供独立带外认证。请使用可信网络和可信 token 交付渠道。详见[网络](<network.md>)和[加密](<end-to-end-encryption.md>)。
+discovery 与 WebSocket upgrade 不携带凭据；共享 token 仅在 Noise 握手内提交，被动监听同一局域网看不到它。但首次连接使用的 Host 公钥仍是未认证 discovery 元数据（TOFU），主动首次拦截要等带外核对指纹后才能排除。请使用可信网络和可信 token 交付渠道。详见[网络](<network.md>)和[加密](<end-to-end-encryption.md>)。
 
 ## 验证边界
 

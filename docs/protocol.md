@@ -9,8 +9,8 @@
 ```text
 本机原生 DSH UI / Remote 工具
   → 本机插件控制面（DSH Connection 鉴权）
-  → LAN HTTP discovery + WebSocket（Bearer token）
-  → Noise IK 加密通道
+  → LAN HTTP discovery + WebSocket（无凭据，仅公开元数据）
+  → Noise IK 加密通道（共享 token 在握手内提交）
   → Remote v1 RPC / event envelope
   → 固定 allowlist 的官方 Typert carrier / 文件 provider / upload / loopback
   → Host 原生 DSH 工作区、会话、权限和工具
@@ -43,24 +43,28 @@
 | `heartbeatIntervalMs` | 25,000 ms |
 | `maxConnections` | 32，包含尚在握手的 socket |
 
-只探测显式配置的 IP/端口，不做网络扫描、DNS 发现或账号设备列表查询。单目标 token 优先于公共 `lan.accessToken`。本地配置的 `host.id` 是导航标识，不是远端认证身份；认证必须使用 discovery 返回且通过 Noise 证明的真实 `deviceId`/公钥。
+只探测显式配置的 IP/端口，不做网络扫描、DNS 发现或账号设备列表查询。单目标 token 优先于公共 `lan.accessToken`。本地配置的 `host.id` 是导航标识，不是远端认证身份；discovery 只提供未认证公开元数据，认证必须使用通过 Noise 证明的真实 `deviceId`/公钥（已固定时以本地 pin 为准）。
 
-### 2.2 明文 bootstrap 的边界
+### 2.2 令牌在 Noise 内提交的边界
 
-LAN listener 是 **HTTP/WS，不是 HTTPS/WSS**。discovery 和 WebSocket Upgrade 都在 HTTP `Authorization: Bearer <token>` 头中发送共享 token；首次 Host 元数据、公钥和握手外层字段也不是 TLS 加密。Noise 只保护完成握手后的业务数据，不能追溯保护已经暴露的 token 或首次公钥交换。
+LAN listener 是 **HTTP/WS，不是 HTTPS/WSS**。`GET /lan/v1/host` 和 `/lan/v1/connect` 的 WebSocket Upgrade 都不要求、也不校验 `Authorization: Bearer`；HTTP 层只暴露未认证的 Host 公开元数据（`deviceId`、`name`、`platform`、`identityPublicKey` 与版本），不携带共享 token 或其他凭据。
 
-因此仅应在可信网络中使用，不要将 listener 暴露到公网。共享 token 的持有者具有配对资格，首次信任不是带外人工核验。首次交换被主动中间人控制、或 token 泄漏时，不能仅凭“启用了 Noise”宣称安全。
+共享 token 只作为 Noise IK **第一条握手消息的加密 payload** 提交：`DSH-LAN-AUTH\0v=1\0` 加上 `HMAC-SHA256(token, Noise prologue)`。prologue 绑定 connectionId 与双方 deviceId，所以证明不能在另一条连接重放；payload 的 AEAD key 由 `es` DH 与 transcript 派生，只有持有 Host 静态私钥的一方能解开。Host 在固定 Client 身份和接受业务连接之前校验该证明，失败返回 `AUTH_INVALID`。
+
+这使局域网被动监听者无法获得 token，也使伪造 Host 的主动中间人无法在不持有 Host 静态私钥时读取 token；已知 Host key 改变会直接握手失败。但首次连接使用的 Host 公钥仍来自未认证 discovery（TOFU），首次配对不能仅凭本机制抵御主动中间人替换 discovery 响应，必须带外核对 Host 指纹后才算完成认证。
+
+因此仍应在可信网络中使用，不要将 listener 暴露到公网。共享 token 的持有者具有配对资格；首次信任不是带外人工核验，不能用“启用了 Noise”代替该步骤。
 
 ### 2.3 HTTP / WS 路由
 
-两个路由都先验证 Bearer，再验证请求 authority：
+两个路由都不校验凭据，只验证请求 authority；token 证明在 Noise 握手内完成：
 
 | 请求 | 返回 / 行为 |
 | --- | --- |
 | `GET /lan/v1/host` | JSON Host facts，`Cache-Control: no-store` |
 | `GET /lan/v1/connect` + WebSocket Upgrade | 分配 connectionId，开始 hello / Noise |
 
-- 无效 token 返回 401。Host 对 token 头的 SHA-256 摘要执行 timing-safe comparison。
+- HTTP 层没有 401 token 分支。缺失或错误的 token 证明在 Noise 握手阶段以 `AUTH_INVALID` 拒绝，且发生在固定 Client 身份与接受业务连接之前；discovery 成功只表示公开元数据可读，不表示已获授权。
 - 拒绝任何带 `Origin` 的请求；这是 Node transport 入口，不能作为浏览器直连网页或 CORS API。
 - `Host` 必须是带正确本地端口的 IP 字面地址，并与 socket 的实际本地目的 IP 一致（含 IPv4-mapped IPv6 归一化）；拒绝 hostname、DNS/rebinding authority 和错误端口。
 - 其他方法/路径返回 404；连接数达到上限时 Upgrade 返回 503。Client discovery 拒绝重定向。
@@ -70,7 +74,7 @@ LAN listener 是 **HTTP/WS，不是 HTTPS/WSS**。discovery 和 WebSocket Upgrad
 
 Client 先检查本地已固定的真实 Host deviceId：同 ID 出现不同公钥立即拒绝。新 Host 只有在完成 Noise 私钥证明、且加密 `harness.transport.describe` 成功后才写入信任。
 
-Host 对 hello 中已有 ID 的不同公钥提前拒绝，但**不会仅凭 hello 写入信任**。收到有效 Noise step 1、验证 Client static key 后，Host 串行执行再次检查及持久化 pin，避免并发握手覆盖同一 ID 的另一公钥，之后才接受业务连接。
+Host 对 hello 中已有 ID 的不同公钥提前拒绝，但**不会仅凭 hello 写入信任**。收到有效 Noise step 1、验证 Client static key 与加密 token 证明后，Host 才串行执行再次检查及持久化 pin，避免并发握手覆盖同一 ID 的另一公钥；之后才接受业务连接。
 
 LAN channel 的安全上下文为 `kind: "local-pairing"`；它不要求账号 membership。ConnectionController 仍要求正确 Noise 协议、非空 connectionId，以及本机已信任的 deviceId/公钥。不同设备可同时连接；同设备的新连接替换其旧连接，不影响其他设备。router、stream、transfer、upload 和 loopback handle 均按 connectionId 隔离，旧异步结果不能关闭或污染后继连接。
 
@@ -102,7 +106,7 @@ LAN 控制帧**不使用**旧协调 Server 的 `{v,id,timestamp,payload}` envelo
 {"type":"pong"}
 ```
 
-Client 发送 hello 与 step 1，Host 发送 ack 与 step 2。hello 必须指向当前 Host，Client ID 非空、不超过 128 字符且不能等于 Host ID，公钥须解码为 32 bytes。未知帧、错误阶段/step、错误目标或握手前 binary 数据均拒绝。`ping`/`pong` 不携带业务数据；当前 timeout 依据最近收到帧的时间，不应误写成只计算有效 pong。
+Client 发送 hello 与 step 1，Host 发送 ack 与 step 2。hello、hello.ack 都不携带 token；step 1 的 Noise IK message 1 payload 是加密 token 证明，Host 校验失败时不写 pin、不接受业务，并以 `AUTH_INVALID` 关闭。hello 必须指向当前 Host，Client ID 非空、不超过 128 字符且不能等于 Host ID，公钥须解码为 32 bytes。未知帧、错误阶段/step、错误目标或握手前 binary 数据均拒绝。`ping`/`pong` 不携带业务数据；当前 timeout 依据最近收到帧的时间，不应误写成只计算有效 pong。
 
 WS 禁用 per-message deflate，单帧上限 1 MiB，text 控制帧上限 16 KiB；Host 排队输入累计超过 2 MiB 即关闭。Host 从 socket 接受时启动握手超时；Client 分开管理连接和握手超时。默认每 25 s 发送 ping，超过 3 倍间隔没有收到帧则断开。Host 失败时用 WS close code 4000 及安全错误码说明原因，并终止 socket。
 
@@ -114,7 +118,7 @@ WS 禁用 per-message deflate，单帧上限 1 MiB，text 控制帧上限 16 KiB
 DSH-REMOTE\0v=1\0connection=<connectionId>\0host=<Host deviceId>\0client=<Client deviceId>
 ```
 
-ID 必须非空且不包含 NUL。加密/解密交给 Noise 库维护双方向独立 nonce；重放、乱序或篡改导致认证失败并关闭通道，不接受调用方提供 nonce。当前 wrapper 没有自动 rekey 协商，不能把自动轮换写成已实现能力。确定性基线见 [Noise 向量](<../fixtures/crypto/v1/noise-ik.json>)。
+ID 必须非空且不包含 NUL。加密/解密交给 Noise 库维护双方向独立 nonce；重放、乱序或篡改导致认证失败并关闭通道，不接受调用方提供 nonce。IK message 1 的 payload 承载共享 token 证明，和其他握手 payload 一样由 Noise AEAD 保护；只有持有 Host 静态私钥的一方能解开或替换它。当前 wrapper 没有自动 rekey 协商，不能把自动轮换写成已实现能力。确定性基线见 [Noise 向量](<../fixtures/crypto/v1/noise-ik.json>)。
 
 ### 3.3 Binary 数据面与 fragmentation
 
@@ -410,8 +414,8 @@ approval-answer stop-member-work
 
 所有当前实现须保持以下边界：
 
-1. token 配对、Noise 私钥证明、固定身份与 connection 绑定同时生效；未经认证业务不进入 Host。
-2. 业务只经加密通道，首次 HTTP token/公钥 bootstrap 的局限必须明确披露，不以 Noise 代替 TLS 声明。
+1. 共享 token 证明只在 Noise IK message 1 的加密 payload 中提交，Host 在 pin 与接受业务之前校验；Noise 私钥证明、固定身份与 connection 绑定同时生效；未经认证业务不进入 Host。
+2. 业务只经加密通道，HTTP discovery 只有未认证公开元数据；首次 Host 公钥仍属 TOFU，带外指纹核对的局限必须明确披露，不以 Noise 代替 TLS 声明。
 3. 固定 Remote 方法和 endpoint allowlist 不能由 registry、namespace wildcard、任意 service 名、plugin route 或 Client payload 动态扩张。
 4. 原生审批/问答必须属于当前官方请求与 Peer，默认 fail closed，不伪造永久/会话授权，不重放输入或回答。
 5. 文件只读、终端、工作区创建、upload 与 loopback 各守自己的授权边界，不能互相借道扩权。

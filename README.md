@@ -12,7 +12,7 @@ The plugin connects directly to the Host's **IP address and listening port**. It
 
 **You choose the network; the plugin connects the endpoints.** Use your existing trusted LAN, or a trusted private network/VPN you configure separately to make the Host address reachable. Routing, firewall rules and any underlying network service are managed outside the plugin. The plugin neither selects nor guarantees those channels; connection stability depends on the computers and network you use. Do not expose the listener directly to the public Internet.
 
-No account login does **not** mean unauthenticated access: the connection still checks a shared token, performs Noise IK identity verification and encryption, and preserves native Host permissions. First-contact HTTP risks are described under [Security](<#security>).
+No account login does **not** mean unauthenticated access: the connection still proves a shared token inside the Noise handshake, performs Noise IK identity verification and encryption, and preserves native Host permissions. First-contact discovery risks are described under [Security](<#security>).
 
 Repository: [cjb1234567/dsh-desktop-remote](<https://github.com/cjb1234567/dsh-desktop-remote>) · npm package: [`dsh-desktop-remote`](<https://www.npmjs.com/package/dsh-desktop-remote>)
 
@@ -35,7 +35,8 @@ Earlier plugin names are not aliases: remove any earlier installation through it
 - **Agent-assisted remote work:** native Harness Agents can discover Hosts and workspaces, read and manage remote sessions, and transfer authorized workspace files through scoped tools.
 - **Development previews:** access Host-local HTTP/WebSocket services through explicitly authorized loopback ports.
 - **Direct connection:** import a private connection URL or enter the Host address, port and token manually; save connections for later use.
-- **Encrypted business traffic:** shared-token authentication and Noise IK identity checks protect the remote channel after initial contact.
+- **Encrypted business traffic:** identity-proved Noise IK plus a shared-token proof carried inside the handshake protect the remote channel; neither travels over plain HTTP.
+- **Coexistence:** installs alongside the upstream `ds-harness-remote` plugin. If that plugin is running, this one keeps its sidebar entry visible but suspends its Host runtime, and resumes automatically when the other one stops; the two cannot own the same Harness Gateway at once.
 
 Available UI features depend on the Host's capabilities and the plugin's fixed access boundaries. This plugin is not an OS remote desktop and does not expose an unrestricted filesystem, shell or generic tool RPC service.
 
@@ -91,7 +92,7 @@ The connection URL imports plugin settings; it is **not a remote website to open
 
 ## Security
 
-- **First contact is plain HTTP on the LAN.** The initial Host descriptor and token exchange is not protected by Noise. Noise IK encrypts subsequent business traffic; it does not make an untrusted network safe for pairing.
+- **First contact uses unauthenticated discovery.** `GET /lan/v1/host` and the WebSocket upgrade carry no credential and expose only public Host metadata. The shared token is proved inside the Noise handshake, so passive LAN observers cannot read it. The first-contact Host public key is still unauthenticated discovery (TOFU): verify the Host fingerprint out of band before relying on first pairing; discovery does not make an untrusted network safe for pairing.
 - **Treat the token and full connection URL as credentials.** The URL fragment reduces accidental HTTP leakage but does not make sharing safe. Keep them out of logs, screenshots, public messages and version control; rotate the Host token if exposed.
 - **Use a trusted network and firewall.** Do not expose the LAN listener through public port forwarding or a public tunnel. Prefer a specific trusted interface over listening on all interfaces.
 - **Native permissions remain in force.** Host-validated workspace/session authority and fixed endpoint allowlists apply to remote access; a LAN connection does not grant unrestricted access.
