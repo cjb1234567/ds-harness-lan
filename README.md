@@ -24,7 +24,7 @@ Earlier plugin names are not aliases: remove any earlier installation through it
 
 ## Beta channel
 
-`0.2.0-beta.1` restores CodeX and ACP agent workspaces and is published on npm's **`beta`** dist-tag. The **`latest`** tag stays at `0.1.1`, so a plain `dsh-desktop-remote` install does not pick up this test build. Install `dsh-desktop-remote@beta` explicitly, or use the GitHub tag `v0.2.0-beta.1`, and keep the same version on both computers.
+`0.2.0-beta.2` hardens the LAN channel: the shared token is proved inside the Noise handshake, and connection URLs can carry the Host key fingerprint so imported URLs anchor first contact. It stays on npm's **`beta`** dist-tag; **`latest`** remains `0.1.1`, so a plain `dsh-desktop-remote` install does not pick up this test build. Install `dsh-desktop-remote@beta` explicitly, or use the GitHub tag `v0.2.0-beta.2`, and keep the same version on both computers.
 
 ## Features
 

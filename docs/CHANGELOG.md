@@ -4,6 +4,10 @@
 
 ## 未发布 — Unreleased
 
+## 0.2.0-beta.2 — 2026-12-10
+
+> 测试版：npm `beta` dist-tag；`latest` 仍为 `0.1.1`。Beta release on the npm `beta` dist-tag; `latest` remains `0.1.1`.
+
 ### 中文
 
 - 修复与 `ds-harness-remote` 同时启用时左下角入口消失或闪现后消失：检测到对方正在运行时，本插件改为挂起（保留入口与控制接口并显示原因），不再直接激活失败或自行退出；对方停用后约 2 秒内自动恢复，无需重新开关插件。
