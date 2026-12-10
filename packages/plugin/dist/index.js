@@ -86755,7 +86755,7 @@ function safeErrorCode(error62) {
   if (error62 instanceof RpcError) return error62.code;
   if (error62 instanceof external_exports.ZodError) return "INVALID_MESSAGE";
   const code = typeof error62 === "object" && error62 !== null && "code" in error62 ? error62.code : void 0;
-  if (typeof code === "string" && /^[A-Z][A-Z0-9_]{2,63}$/.test(code)) return code;
+  if (typeof code === "string" && /^(?:OPENCODE|ACP|CURSOR|PI|CLAUDE|CODEX)_[A-Z0-9_]{2,63}$/.test(code)) return code;
   return "INTERNAL_ERROR";
 }
 

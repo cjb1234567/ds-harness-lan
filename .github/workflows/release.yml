@@ -17,7 +17,7 @@ env:
 
 jobs:
   release:
-    name: Verify and create Remote UI GitHub prerelease
+    name: Verify and publish Remote UI release
     if: github.repository == 'cjb1234567/dsh-desktop-remote'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -102,11 +102,11 @@ jobs:
           esac
           npm publish --tag "$TAG" --access public
 
-      - name: Create GitHub prerelease
+      - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: dsh-desktop-remote ${{ github.ref_name }}
-          prerelease: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           body_path: .github/release-notes.md
           generate_release_notes: false

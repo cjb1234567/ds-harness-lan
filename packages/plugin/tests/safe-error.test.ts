@@ -7,6 +7,8 @@ describe('safeErrorCode', () => {
   it('returns stable codes without reading error messages', () => {
     expect(safeErrorCode(new RpcError('METHOD_NOT_ALLOWED', 'prompt=secret'))).toBe('METHOD_NOT_ALLOWED')
     expect(safeErrorCode(Object.assign(new Error('prompt=secret'), { code: 'ENOENT' }))).toBe('INTERNAL_ERROR')
+    expect(safeErrorCode(Object.assign(new Error('prompt=secret'), { code: 'OPENCODE_HISTORY_BUSY' }))).toBe('OPENCODE_HISTORY_BUSY')
+    expect(safeErrorCode(Object.assign(new Error('prompt=secret'), { code: 'ERR_INTERNAL_ASSERTION' }))).toBe('INTERNAL_ERROR')
   })
 
   it('classifies schema and unknown errors', () => {
