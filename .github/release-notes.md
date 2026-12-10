@@ -1,31 +1,23 @@
-# DSH Desktop Remote v0.1.1
+**测试版 / Beta**：`latest` 仍为 `0.1.1`；这是独立的 beta 构建。
 
 ## 中文
 
-- 修复嵌套 Remote Gateway 包装可能丢失历史流参数，导致历史会话加载出现 `Cannot read properties of undefined (reading 'signal')` 的问题。
-- 加强与上游 Remote 插件的接管互斥，检测到同时启用时不再继续争用 Gateway；停用时不覆盖后装插件的处理器。
-- 修复本地控制接口停用后，本插件入口和弹窗未及时跟随状态更新的问题，并清理客户端请求包装及在途请求。
-- 安装文档默认使用 npm 包名，不固定版本；保留 GitHub 作为可选安装来源。
-
-## 安装 / Install
-
-在 DSH 插件管理中输入 npm 包名 `dsh-desktop-remote`。已有 CLI 的 `web` profile 可使用：
-
-```sh
-dsh plugin --profile web add -w dsh-desktop-remote
-```
-
-Install `dsh-desktop-remote` from npm using DSH's plugin manager or the CLI command above. Install the same version on both computers and restart Harness. Use Desktop's own plugin manager or official launcher for its reserved profile. GitHub remains an alternative source: `github:cjb1234567/dsh-desktop-remote`.
+- 共享 token 不再经明文 HTTP/WS 传输，改为在 Noise 握手内提交，并绑定 Noise 实际证明的客户端静态公钥；Host 在固定身份与开放业务前校验。
+- 连接 URL 可携带 Host 身份指纹（SHA-256）；客户端在出示 token 证明前核对，导入可信 URL 时首次配对可抵御冒充，中间人只剩 DoS。手动输入或不带指纹的旧链接仍为 TOFU。
+- 与上游 `ds-harness-remote` 共存：对方运行时本插件挂起而非退出，保留入口并自动恢复。
+- 移除仓库中过时的 Android 截图（本地文件保留）。
+- 兼容性：LAN 认证为破坏性变更，两端需同时升级。
 
 ## English
 
-- Fix nested Remote Gateway wrappers dropping history-stream arguments and causing history loads to fail with `Cannot read properties of undefined (reading 'signal')`.
-- Strengthen Gateway ownership checks against the upstream Remote plugin and avoid overwriting a newer owner's handlers during disposal.
-- Update this plugin's entry and picker when its local control route becomes unavailable, and clean up client request wrappers and in-flight operations.
-- Make npm the default documented installation source without pinning an installation version; retain GitHub as an alternative.
+- The shared token no longer travels over plain HTTP/WS; it is proved inside the Noise handshake and bound to the client key Noise actually verified. The Host checks it before pinning or opening business routing.
+- Connection URLs can carry the Host key fingerprint (SHA-256); the client verifies it before revealing the token proof, so a URL from a trusted channel anchors first contact and an on-path attacker can only cause DoS. Manual entry or older URLs without the fingerprint remain TOFU.
+- Coexist with upstream `ds-harness-remote`: suspend instead of failing activation, keep the entry and resume automatically.
+- Remove outdated Android screenshots from the repository (local files are kept).
+- Compatibility: this LAN authentication change is breaking; upgrade both ends together.
 
-## 安全 / Security
+## 安装 / Install
 
-The plugin connects to an explicit IP and port, without an account login, relay service or P2P negotiation. The network path is configured by the user. Shared-token checks, Noise IK and native Host permissions still apply. The initial HTTP descriptor/token exchange is unencrypted; use only trusted private networks and do not publicly expose the listener. Terminals run as the Host OS user independently of Agent approvals.
+在 DSH 插件管理中选择 `dsh-desktop-remote@beta`（npm beta tag），或使用本仓库 tag `v0.2.0-beta.2`。两端保持同一版本。
 
-感谢 / Thanks to [liguobao/ds-harness-remote](https://github.com/liguobao/ds-harness-remote) and its contributors. Original attribution and the MIT license are retained. DSH Desktop Remote is an independent community project, not an official DeepSeek product.
+Install `dsh-desktop-remote@beta` from npm (beta dist-tag), or use this repository tag `v0.2.0-beta.2`. Keep the same version on both computers.
