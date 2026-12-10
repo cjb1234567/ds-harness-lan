@@ -23,6 +23,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+    env:
+      # Classic "Automation" token or a granular token with 2FA bypass.
+      # Without it the npm publish step is skipped and only the GitHub
+      # prerelease is created (the previous, manual-publish behavior).
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -37,6 +42,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+          registry-url: 'https://registry.npmjs.org'
 
       - name: Validate Remote UI version and repository
         run: |
@@ -86,6 +92,19 @@ jobs:
         run: |
           git diff --exit-code -- packages/plugin/dist/index.js packages/plugin/dist/client.github.js
           node scripts/verify-dsh-plugin.mjs
+
+      - name: Publish to npm
+        if: env.NPM_TOKEN != ''
+        working-directory: packages/plugin
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          case "$VERSION" in
+            *-*) TAG=beta ;;
+            *) TAG=latest ;;
+          esac
+          npm publish --tag "$TAG" --access public
 
       - name: Create GitHub prerelease
         uses: softprops/action-gh-release@v2
