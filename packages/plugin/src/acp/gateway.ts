@@ -465,13 +465,23 @@ export class AcpRemoteGateway {
       }
       this.requireAcp(backend)
       if (backend === 'pi' || backend === 'claude' || backend === 'opencode') {
+        const started = Date.now()
         const cwd = await this.catalogSessionCwd(backend, conversationId)
+        const catalogMs = Date.now() - started
         // History uses an isolated reader and must neither require nor claim
         // the live session's control ownership.
         const client = this.requireAcp(backend) as CursorAcpLike & { history?: (sessionId: string, cwd: string) => Promise<unknown[]> }
         if (!client.history) throw new RpcError('METHOD_NOT_ALLOWED', 'The ACP backend does not support history.')
         const preset = this.sessionPermissions.get(conversationId)
-        return { events: await client.history(conversationId, cwd), ...(preset ? { permissionPreset: preset } : {}) }
+        const events = await client.history(conversationId, cwd)
+        this.logger.info('ACP session history fetched', {
+          backend,
+          sessionId: shortSessionId(rawSessionId),
+          eventCount: events.length,
+          durationMs: Date.now() - started,
+          catalogMs,
+        })
+        return { events, ...(preset ? { permissionPreset: preset } : {}) }
       }
       if (backend !== 'antigravity') return { events: [] }
       const events = await loadTranscriptEvents(conversationId, rawSessionId)
@@ -1206,6 +1216,15 @@ export class AcpRemoteGateway {
   private async listCatalogSessions(backend: 'pi' | 'claude' | 'opencode', cwd?: string): Promise<Array<{ sessionId: string; cwd: string; title?: string; updatedAt?: string }>> {
     const { client, assertCurrent } = this.captureCatalogClient(backend)
     const items: Array<{ sessionId: string; cwd: string; title?: string; updatedAt?: string }> = []
+    // Many sessions share one workspace. Resolve each directory once per page set
+    // instead of running realpath/stat for every session (network drives are slow).
+    const canonicalByPath = new Map<string, string | undefined>()
+    const canonicalPath = async (path: string): Promise<string | undefined> => {
+      if (!canonicalByPath.has(path)) {
+        canonicalByPath.set(path, await this.requireExistingDirectory(path).catch(() => undefined))
+      }
+      return canonicalByPath.get(path)
+    }
     let cursor: string | undefined
     const seen = new Set<string>()
     for (let page = 0; page < 100; page++) {
@@ -1219,7 +1238,7 @@ export class AcpRemoteGateway {
         if (!isRecord(item) || typeof item.sessionId !== 'string' || typeof item.cwd !== 'string') continue
         // Directory I/O can outlive a backend restart/reconfiguration. Only the
         // directory failure is skippable; a stale generation must reject the RPC.
-        const canonical = await this.requireExistingDirectory(item.cwd).catch(() => undefined)
+        const canonical = await canonicalPath(item.cwd)
         assertCurrent()
         if (!canonical || (cwd && canonical !== cwd)) continue
         if (this.sessionBackends.has(item.sessionId) && this.sessionBackends.get(item.sessionId) !== backend) continue
@@ -1241,9 +1260,52 @@ export class AcpRemoteGateway {
     return items
   }
 
+  /**
+   * Resolve one Session's workspace without stat-ing every catalog entry. A
+   * restored conversation can be opened before its workspace list was loaded;
+   * scanning and realpath-ing an entire large catalog was the main cold-open cost.
+   */
+  private async findCatalogSession(
+    backend: 'pi' | 'claude' | 'opencode',
+    sessionId: string,
+  ): Promise<string | undefined> {
+    const { client, assertCurrent } = this.captureCatalogClient(backend)
+    let cursor: string | undefined
+    const seen = new Set<string>()
+    for (let page = 0; page < 100; page++) {
+      const result = await client.call('session/list', { ...(cursor ? { cursor } : {}) })
+      assertCurrent()
+      if (!isRecord(result) || !Array.isArray(result.sessions)
+        || (result.nextCursor != null && (typeof result.nextCursor !== 'string' || result.nextCursor.length === 0))) {
+        throw new RpcError('INVALID_MESSAGE', 'The ACP session catalog response is invalid.')
+      }
+      const item = result.sessions.find(candidate => isRecord(candidate)
+        && candidate.sessionId === sessionId
+        && typeof candidate.cwd === 'string')
+      if (isRecord(item) && typeof item.cwd === 'string') {
+        if (this.sessionBackends.has(sessionId) && this.sessionBackends.get(sessionId) !== backend) return undefined
+        const canonical = await this.requireExistingDirectory(item.cwd)
+        assertCurrent()
+        this.sessionCwds.set(sessionId, { backend, cwd: canonical })
+        this.sessionBackends.set(sessionId, backend)
+        return canonical
+      }
+      if (result.nextCursor == null) return undefined
+      if (seen.has(result.nextCursor) || page === 99) {
+        throw new RpcError('INVALID_MESSAGE', 'The ACP session catalog pagination did not complete.')
+      }
+      cursor = result.nextCursor
+      seen.add(cursor)
+    }
+    return undefined
+  }
+
   private async catalogSessionCwd(backend: 'pi' | 'claude' | 'opencode', sessionId: string): Promise<string> {
     const { assertCurrent } = this.captureCatalogClient(backend)
-    if (!this.sessionCwds.has(sessionId)) await this.listCatalogSessions(backend)
+    if (!this.sessionCwds.has(sessionId)) {
+      const found = await this.findCatalogSession(backend, sessionId)
+      if (found === undefined) throw new RpcError('ACP_WORKSPACE_UNAVAILABLE', 'The ACP session has no trusted workspace.')
+    }
     assertCurrent()
     const session = this.sessionCwds.get(sessionId)
     if (!session || session.backend !== backend) throw new RpcError('ACP_WORKSPACE_UNAVAILABLE', 'The ACP session has no trusted workspace.')

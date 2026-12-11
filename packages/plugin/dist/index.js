@@ -91824,7 +91824,7 @@ function normalizeServerUrl(value) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = "0.2.1-beta.1";
+var PLUGIN_VERSION = "0.2.1-beta.2";
 
 // src/server-api.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
@@ -101513,11 +101513,21 @@ var AcpRemoteGateway = class {
       }
       this.requireAcp(backend);
       if (backend === "pi" || backend === "claude" || backend === "opencode") {
+        const started = Date.now();
         const cwd2 = await this.catalogSessionCwd(backend, conversationId);
+        const catalogMs = Date.now() - started;
         const client = this.requireAcp(backend);
         if (!client.history) throw new RpcError("METHOD_NOT_ALLOWED", "The ACP backend does not support history.");
         const preset2 = this.sessionPermissions.get(conversationId);
-        return { events: await client.history(conversationId, cwd2), ...preset2 ? { permissionPreset: preset2 } : {} };
+        const events2 = await client.history(conversationId, cwd2);
+        this.logger.info("ACP session history fetched", {
+          backend,
+          sessionId: shortSessionId(rawSessionId),
+          eventCount: events2.length,
+          durationMs: Date.now() - started,
+          catalogMs
+        });
+        return { events: events2, ...preset2 ? { permissionPreset: preset2 } : {} };
       }
       if (backend !== "antigravity") return { events: [] };
       const events = await loadTranscriptEvents(conversationId, rawSessionId);
@@ -102191,6 +102201,13 @@ var AcpRemoteGateway = class {
   async listCatalogSessions(backend, cwd2) {
     const { client, assertCurrent } = this.captureCatalogClient(backend);
     const items = [];
+    const canonicalByPath = /* @__PURE__ */ new Map();
+    const canonicalPath = async (path) => {
+      if (!canonicalByPath.has(path)) {
+        canonicalByPath.set(path, await this.requireExistingDirectory(path).catch(() => void 0));
+      }
+      return canonicalByPath.get(path);
+    };
     let cursor3;
     const seen = /* @__PURE__ */ new Set();
     for (let page = 0; page < 100; page++) {
@@ -102201,7 +102218,7 @@ var AcpRemoteGateway = class {
       }
       for (const item of result.sessions) {
         if (!isRecord18(item) || typeof item.sessionId !== "string" || typeof item.cwd !== "string") continue;
-        const canonical = await this.requireExistingDirectory(item.cwd).catch(() => void 0);
+        const canonical = await canonicalPath(item.cwd);
         assertCurrent();
         if (!canonical || cwd2 && canonical !== cwd2) continue;
         if (this.sessionBackends.has(item.sessionId) && this.sessionBackends.get(item.sessionId) !== backend) continue;
@@ -102226,9 +102243,45 @@ var AcpRemoteGateway = class {
     }
     return items;
   }
+  /**
+   * Resolve one Session's workspace without stat-ing every catalog entry. A
+   * restored conversation can be opened before its workspace list was loaded;
+   * scanning and realpath-ing an entire large catalog was the main cold-open cost.
+   */
+  async findCatalogSession(backend, sessionId) {
+    const { client, assertCurrent } = this.captureCatalogClient(backend);
+    let cursor3;
+    const seen = /* @__PURE__ */ new Set();
+    for (let page = 0; page < 100; page++) {
+      const result = await client.call("session/list", { ...cursor3 ? { cursor: cursor3 } : {} });
+      assertCurrent();
+      if (!isRecord18(result) || !Array.isArray(result.sessions) || result.nextCursor != null && (typeof result.nextCursor !== "string" || result.nextCursor.length === 0)) {
+        throw new RpcError("INVALID_MESSAGE", "The ACP session catalog response is invalid.");
+      }
+      const item = result.sessions.find((candidate) => isRecord18(candidate) && candidate.sessionId === sessionId && typeof candidate.cwd === "string");
+      if (isRecord18(item) && typeof item.cwd === "string") {
+        if (this.sessionBackends.has(sessionId) && this.sessionBackends.get(sessionId) !== backend) return void 0;
+        const canonical = await this.requireExistingDirectory(item.cwd);
+        assertCurrent();
+        this.sessionCwds.set(sessionId, { backend, cwd: canonical });
+        this.sessionBackends.set(sessionId, backend);
+        return canonical;
+      }
+      if (result.nextCursor == null) return void 0;
+      if (seen.has(result.nextCursor) || page === 99) {
+        throw new RpcError("INVALID_MESSAGE", "The ACP session catalog pagination did not complete.");
+      }
+      cursor3 = result.nextCursor;
+      seen.add(cursor3);
+    }
+    return void 0;
+  }
   async catalogSessionCwd(backend, sessionId) {
     const { assertCurrent } = this.captureCatalogClient(backend);
-    if (!this.sessionCwds.has(sessionId)) await this.listCatalogSessions(backend);
+    if (!this.sessionCwds.has(sessionId)) {
+      const found = await this.findCatalogSession(backend, sessionId);
+      if (found === void 0) throw new RpcError("ACP_WORKSPACE_UNAVAILABLE", "The ACP session has no trusted workspace.");
+    }
     assertCurrent();
     const session2 = this.sessionCwds.get(sessionId);
     if (!session2 || session2.backend !== backend) throw new RpcError("ACP_WORKSPACE_UNAVAILABLE", "The ACP session has no trusted workspace.");

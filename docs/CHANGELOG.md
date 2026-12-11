@@ -2,6 +2,20 @@
 
 > **Current scope / 当前范围（2026-12-10）：本插件重新接入 CodeX 与 ACP Agent 工作区（Cursor、Claude、Antigravity、Pi、OpenCode），同时保留原生 Harness 与 LAN 边界。早期「仅原生 Harness」记录仅用于追溯。CodeX/ACP agent workspaces are available again; earlier native-Harness-only entries are historical.**
 
+## 0.2.1-beta.2 — 2026-12-11
+
+> 测试版：npm `beta` dist-tag；`latest` 仍为 `0.2.0`。
+
+### 中文
+
+- 加速直接打开/恢复 OpenCode 会话：只解析目标会话的工作区，不再为整个会话目录的每一条会话执行 `realpath`/`stat`；同一目录在一次目录扫描中只解析一次。
+- ACP 历史读取日志新增 `durationMs` 与 `catalogMs`，可区分“工作区 authority 查找”和“历史回放”耗时。
+
+### English
+
+- Speed up opening or restoring an OpenCode Session directly: resolve only the target Session's workspace instead of running `realpath`/`stat` for every catalog entry, and canonicalize each directory once per scan.
+- Log `durationMs` and `catalogMs` for ACP history reads to separate workspace-authority lookup from transcript replay.
+
 ## 0.2.1-beta.1 — 2026-12-11
 
 > 测试版：npm `beta` dist-tag；`latest` 仍为 `0.2.0`。Beta release; `latest` remains `0.2.0`.
