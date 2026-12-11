@@ -2,6 +2,22 @@
 
 > **Current scope / 当前范围（2026-12-10）：本插件重新接入 CodeX 与 ACP Agent 工作区（Cursor、Claude、Antigravity、Pi、OpenCode），同时保留原生 Harness 与 LAN 边界。早期「仅原生 Harness」记录仅用于追溯。CodeX/ACP agent workspaces are available again; earlier native-Harness-only entries are historical.**
 
+## 0.2.1-beta.1 — 2026-12-11
+
+> 测试版：npm `beta` dist-tag；`latest` 仍为 `0.2.0`。Beta release; `latest` remains `0.2.0`.
+
+### 中文
+
+- 加速 OpenCode 会话打开：会话列表加载后预热一个空闲历史读取进程，点击会话时不再冷启动 `opencode acp`。
+- 缓存最近 60 秒内的 OpenCode 历史回放结果（最多 8 个会话、32 MB），重新打开同一会话或摘要与首页同时请求时直接复用；发送 Prompt 或关闭后端时失效。
+- 缓存 CLI 原生 API 探测结果，历史读取子进程不再重复执行 `opencode --help` 探测。
+
+### English
+
+- Speed up opening OpenCode sessions: prewarm one idle history reader after the session list loads, so opening a session no longer cold-starts `opencode acp`.
+- Reuse recent OpenCode history replays for 60 seconds (up to 8 Sessions / 32 MB) when reopening the same Session or when summary and first page arrive together; invalidate on prompts and backend close.
+- Cache the CLI native-API probe so history reader subprocesses do not repeat `opencode --help`.
+
 ## 0.2.0-beta.3 — 2026-12-10
 
 > 测试版：npm `beta` dist-tag；`latest` 仍为 `0.1.1`。Beta release on the npm `beta` dist-tag; `latest` remains `0.1.1`.

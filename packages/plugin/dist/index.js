@@ -91824,7 +91824,7 @@ function normalizeServerUrl(value) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = "0.2.0";
+var PLUGIN_VERSION = "0.2.1-beta.1";
 
 // src/server-api.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
@@ -99877,6 +99877,9 @@ var ACP_REQUEST_TIMEOUT_MS2 = 6e4;
 var ACP_HISTORY_LOAD_TIMEOUT_MS = 12e4;
 var ACP_HISTORY_MAX_RAW_BYTES = 64 * 1024 * 1024;
 var ACP_HISTORY_MAX_RAW_UPDATES = 5e4;
+var HISTORY_CACHE_TTL_MS = 6e4;
+var HISTORY_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+var HISTORY_CACHE_MAX_ENTRIES = 8;
 var ACP_PROMPT_TIMEOUT_MS3 = 10 * 6e4;
 var ACP_START_TIMEOUT_MS3 = 2e4;
 var MAX_ACP_LINE_BYTES2 = 288 * 1024 * 1024;
@@ -99909,10 +99912,17 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
   historyBusy = false;
   historyQueue = Promise.resolve();
   historyStop;
+  /** Native API support is a property of the CLI, not of one spawned process. */
+  cachedNativeApiSupported;
+  /** One idle reader kept warm so the next session open skips a cold CLI start. */
+  prewarmedHistory;
   startupAbort = new AbortController();
   nativeApi;
   archivedSessions = /* @__PURE__ */ new Set();
   archivingSessions = /* @__PURE__ */ new Set();
+  /** Freshly replayed transcripts are reused briefly when a Session reopens. */
+  historyCache = /* @__PURE__ */ new Map();
+  historyCacheBytes = 0;
   start() {
     if (this.closed) return Promise.reject(new OpencodeAcpError("OPENCODE_CLOSED", "The OpenCode domain is closed."));
     if (this.ready) return Promise.resolve();
@@ -99942,6 +99952,28 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
       this.archivingSessions.delete(sessionId);
     }
   }
+  /** Keep one idle reader warm so the next session open skips a cold CLI start. */
+  prewarmHistory() {
+    if (this.options.historyReader || this.closed || !this.ready || this.prewarmedHistory !== void 0) return;
+    const client = new _OpencodeAcpClient(this.binary, this.logger, this.spawnAcp, {
+      ...this.options,
+      historyReader: true,
+      ...this.cachedNativeApiSupported === void 0 ? {} : { nativeApiSupported: this.cachedNativeApiSupported }
+    });
+    const timer2 = setTimeout(() => {
+      if (this.prewarmedHistory === entry) this.discardPrewarmedHistory();
+    }, 6e4);
+    timer2.unref?.();
+    const entry = { client, ready: client.start().then(() => true, () => false), timer: timer2 };
+    this.prewarmedHistory = entry;
+  }
+  discardPrewarmedHistory() {
+    const entry = this.prewarmedHistory;
+    if (entry === void 0) return;
+    this.prewarmedHistory = void 0;
+    clearTimeout(entry.timer);
+    void entry.client.close().catch(() => void 0);
+  }
   /**
    * Replay a saved session in one temporary ACP process so a history read never
    * interrupts a live turn. OpenCode emits the transcript as `session/update`
@@ -99957,8 +99989,15 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
     await previous;
     try {
       if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "The OpenCode domain is closed.");
+      const cached2 = this.cachedHistory(sessionId);
+      if (cached2 !== void 0) return cached2;
       this.historyBusy = true;
-      const client = new _OpencodeAcpClient(this.binary, this.logger, this.spawnAcp, { ...this.options, historyReader: true });
+      const prewarmed = this.prewarmedHistory;
+      if (prewarmed !== void 0) {
+        this.prewarmedHistory = void 0;
+        clearTimeout(prewarmed.timer);
+      }
+      let client = prewarmed?.client ?? this.createHistoryReader();
       let stopping;
       const stop = () => stopping ??= client.close();
       this.historyStop = stop;
@@ -99966,9 +100005,9 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
       let bytes = 0;
       let count = 0;
       let overflow = false;
-      const unsubscribe = client.onInbound((message) => {
+      const subscribe = (reader) => reader.onInbound((message) => {
         if (message.kind === "request") {
-          void client.respondError(message.id, -32601, "History reader does not support requests.").catch(() => void 0);
+          void reader.respondError(message.id, -32601, "History reader does not support requests.").catch(() => void 0);
           return;
         }
         if (message.method !== "session/update" || message.params?.sessionId !== sessionId || overflow) return;
@@ -99979,13 +100018,24 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
           void stop().catch(() => void 0);
         } else updates.push(message);
       });
+      let unsubscribe = subscribe(client);
       try {
-        await client.start();
+        const ready = prewarmed === void 0 ? (await client.start(), true) : await prewarmed.ready;
+        if (!ready) {
+          unsubscribe();
+          client = this.createHistoryReader();
+          stopping = void 0;
+          this.historyStop = () => stopping ??= client.close();
+          unsubscribe = subscribe(client);
+          await client.start();
+        }
         if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "OpenCode ACP was closed.");
         await client.call("session/load", { sessionId, cwd: cwd2, mcpServers: [] }, ACP_HISTORY_LOAD_TIMEOUT_MS);
         if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "OpenCode ACP was closed.");
         if (overflow) throw new OpencodeAcpError("OPENCODE_HISTORY_TOO_LARGE", "OpenCode history exceeds the transfer limit.");
-        return acpHistoryEvents(updates, sessionId, "opencode");
+        const events = acpHistoryEvents(updates, sessionId, "opencode");
+        this.rememberHistory(sessionId, events);
+        return events;
       } catch (error62) {
         if (overflow) throw new OpencodeAcpError("OPENCODE_HISTORY_TOO_LARGE", "OpenCode history exceeds the transfer limit.");
         throw error62;
@@ -100000,7 +100050,43 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
       }
     } finally {
       release();
+      if (!this.closed) this.prewarmHistory();
     }
+  }
+  cachedHistory(sessionId) {
+    const entry = this.historyCache.get(sessionId);
+    if (entry === void 0) return void 0;
+    if (Date.now() - entry.at > HISTORY_CACHE_TTL_MS) {
+      this.historyCache.delete(sessionId);
+      this.historyCacheBytes -= entry.bytes;
+      return void 0;
+    }
+    return entry.events;
+  }
+  rememberHistory(sessionId, events) {
+    const bytes = Buffer7.byteLength(JSON.stringify(events));
+    if (bytes > HISTORY_CACHE_MAX_BYTES) return;
+    this.forgetHistory(sessionId);
+    while (this.historyCache.size >= HISTORY_CACHE_MAX_ENTRIES || this.historyCacheBytes + bytes > HISTORY_CACHE_MAX_BYTES) {
+      const oldest = this.historyCache.keys().next().value;
+      if (oldest === void 0) break;
+      this.forgetHistory(oldest);
+    }
+    this.historyCache.set(sessionId, { at: Date.now(), events, bytes });
+    this.historyCacheBytes += bytes;
+  }
+  forgetHistory(sessionId) {
+    const entry = this.historyCache.get(sessionId);
+    if (entry === void 0) return;
+    this.historyCache.delete(sessionId);
+    this.historyCacheBytes -= entry.bytes;
+  }
+  createHistoryReader() {
+    return new _OpencodeAcpClient(this.binary, this.logger, this.spawnAcp, {
+      ...this.options,
+      historyReader: true,
+      ...this.cachedNativeApiSupported === void 0 ? {} : { nativeApiSupported: this.cachedNativeApiSupported }
+    });
   }
   models = /* @__PURE__ */ new Map();
   loads = /* @__PURE__ */ new Map();
@@ -100044,11 +100130,13 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
     }
     if (method === "session/prompt" && id6) {
       if (this.busy.has(id6)) throw new OpencodeAcpError("PROMPT_IN_PROGRESS", "The OpenCode session is busy.");
+      this.forgetHistory(id6);
       this.busy.add(id6);
       try {
         return await this.request(method, params, budget);
       } finally {
         this.busy.delete(id6);
+        this.forgetHistory(id6);
       }
     }
     const result = await this.request(method, params, budget);
@@ -100112,6 +100200,9 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
     this.startupAbort.abort();
     this.ready = false;
     this.models.clear();
+    this.discardPrewarmedHistory();
+    this.historyCache.clear();
+    this.historyCacheBytes = 0;
     this.nativeApi?.close();
     this.failPending(new OpencodeAcpError("OPENCODE_CLOSED", "OpenCode ACP was closed."));
     const history = this.historyStop?.();
@@ -100142,7 +100233,8 @@ var OpencodeAcpClient = class _OpencodeAcpClient {
     if (this.spawnAcp) child = this.spawnAcp(this.binary);
     else {
       const args = this.options.args ?? ["acp"];
-      const nativeApiSupported = await opencodeHasNativeApi(this.binary, args, this.options.cwd, this.startupAbort.signal);
+      const nativeApiSupported = this.options.nativeApiSupported ?? this.cachedNativeApiSupported ?? await opencodeHasNativeApi(this.binary, args, this.options.cwd, this.startupAbort.signal);
+      this.cachedNativeApiSupported = nativeApiSupported;
       const port = nativeApiSupported ? await opencodeLoopbackPort() : void 0;
       if (this.closed) throw new OpencodeAcpError("OPENCODE_CLOSED", "OpenCode ACP was closed.");
       if (port !== void 0) this.nativeApi = new OpencodeNativeApi(`http://127.0.0.1:${port}`);
@@ -101402,6 +101494,10 @@ var AcpRemoteGateway = class {
       if (backend === "pi" || backend === "claude" || backend === "opencode") {
         const cwd2 = path ? await this.requireExistingDirectory(path) : void 0;
         const sessions = await this.listCatalogSessions(backend, cwd2);
+        if (backend === "opencode" && call.params.prewarm !== false) {
+          const reader = this.requireAcp("opencode");
+          reader.prewarmHistory?.();
+        }
         sessions.sort((a, b) => (Date.parse(b.updatedAt ?? "") || 0) - (Date.parse(a.updatedAt ?? "") || 0) || a.sessionId.localeCompare(b.sessionId));
         return { items: sessions.slice(0, limit).map((item) => ({ conversationId: item.sessionId, title: item.title ?? "Untitled Session", createdAt: Date.parse(item.updatedAt ?? "") || 0, updatedAt: Date.parse(item.updatedAt ?? "") || 0, cwd: item.cwd })) };
       }

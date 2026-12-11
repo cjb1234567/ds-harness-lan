@@ -431,6 +431,12 @@ export class AcpRemoteGateway {
       if (backend === 'pi' || backend === 'claude' || backend === 'opencode') {
         const cwd = path ? await this.requireExistingDirectory(path) : undefined
         const sessions = await this.listCatalogSessions(backend, cwd)
+        // Opening a session replays its ACP transcript in a fresh process.
+        // Start one idle reader while the user is still choosing a session.
+        if (backend === 'opencode' && call.params.prewarm !== false) {
+          const reader = this.requireAcp('opencode') as CursorAcpLike & { prewarmHistory?: () => void }
+          reader.prewarmHistory?.()
+        }
         sessions.sort((a, b) => (Date.parse(b.updatedAt ?? '') || 0) - (Date.parse(a.updatedAt ?? '') || 0)
           || a.sessionId.localeCompare(b.sessionId))
         return { items: sessions.slice(0, limit).map(item => ({ conversationId: item.sessionId, title: item.title ?? 'Untitled Session', createdAt: Date.parse(item.updatedAt ?? '') || 0, updatedAt: Date.parse(item.updatedAt ?? '') || 0, cwd: item.cwd })) }
