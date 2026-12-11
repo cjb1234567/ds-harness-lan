@@ -102261,11 +102261,15 @@ var AcpRemoteGateway = class {
       const item = result.sessions.find((candidate) => isRecord18(candidate) && candidate.sessionId === sessionId && typeof candidate.cwd === "string");
       if (isRecord18(item) && typeof item.cwd === "string") {
         if (this.sessionBackends.has(sessionId) && this.sessionBackends.get(sessionId) !== backend) return void 0;
-        const canonical = await this.requireExistingDirectory(item.cwd);
+        const canonical = await this.requireExistingDirectory(item.cwd).catch(() => void 0);
         assertCurrent();
-        this.sessionCwds.set(sessionId, { backend, cwd: canonical });
-        this.sessionBackends.set(sessionId, backend);
-        return canonical;
+        if (canonical === void 0) {
+          if (result.nextCursor == null) return void 0;
+        } else {
+          this.sessionCwds.set(sessionId, { backend, cwd: canonical });
+          this.sessionBackends.set(sessionId, backend);
+          return canonical;
+        }
       }
       if (result.nextCursor == null) return void 0;
       if (seen.has(result.nextCursor) || page === 99) {

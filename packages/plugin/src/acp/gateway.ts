@@ -1284,11 +1284,17 @@ export class AcpRemoteGateway {
         && typeof candidate.cwd === 'string')
       if (isRecord(item) && typeof item.cwd === 'string') {
         if (this.sessionBackends.has(sessionId) && this.sessionBackends.get(sessionId) !== backend) return undefined
-        const canonical = await this.requireExistingDirectory(item.cwd)
+        // A malformed or disappeared workspace is treated as an unknown Session
+        // authority, matching the catalog scan's previous behavior.
+        const canonical = await this.requireExistingDirectory(item.cwd).catch(() => undefined)
         assertCurrent()
-        this.sessionCwds.set(sessionId, { backend, cwd: canonical })
-        this.sessionBackends.set(sessionId, backend)
-        return canonical
+        if (canonical === undefined) {
+          if (result.nextCursor == null) return undefined
+        } else {
+          this.sessionCwds.set(sessionId, { backend, cwd: canonical })
+          this.sessionBackends.set(sessionId, backend)
+          return canonical
+        }
       }
       if (result.nextCursor == null) return undefined
       if (seen.has(result.nextCursor) || page === 99) {
