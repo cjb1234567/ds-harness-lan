@@ -91824,7 +91824,7 @@ function normalizeServerUrl(value) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = "0.2.1-beta.2";
+var PLUGIN_VERSION = "0.2.1";
 
 // src/server-api.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
@@ -106058,7 +106058,7 @@ var HostPluginRuntime = class {
     this.harnessVersion = await this.readHarnessVersion();
     this.lanListener = new LanHostListener(this.config.lan, this.identities, this.connections, this.logger, {
       harnessVersion: this.harnessVersion,
-      clientVersion: "0.5.23-lan.3"
+      clientVersion: PLUGIN_VERSION
     });
     await this.lanListener.start();
     if (this.serverApi !== void 0) {

@@ -31,6 +31,7 @@ import { PluginRouteBridge } from './plugin-route-bridge.js'
 import type { LocalTypertGateway } from './typert-gateway-contract.js'
 import { loadNodeRtcFactory } from './werift-rtc.js'
 import type { AuthenticatedPeerChannel } from './types.js'
+import { PLUGIN_VERSION } from './version.js'
 import { CodexRemoteDomain } from './codex/domain.js'
 import { AcpGateway, StdioAcpAdapter } from './acp.js'
 import { execFileSync } from 'node:child_process'
@@ -199,7 +200,7 @@ export class HostPluginRuntime {
     this.harnessVersion = await this.readHarnessVersion()
     this.lanListener = new LanHostListener(this.config.lan, this.identities, this.connections, this.logger, {
       harnessVersion: this.harnessVersion,
-      clientVersion: '0.5.23-lan.3',
+      clientVersion: PLUGIN_VERSION,
     })
     await this.lanListener.start()
     if (this.serverApi !== undefined) {

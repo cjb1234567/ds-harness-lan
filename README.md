@@ -6,6 +6,10 @@
 
 DSH Desktop Remote (`dsh-desktop-remote`) connects two computers over a trusted LAN using the official Typert Remote carrier. Select a Host and workspace, then continue working in the native DSH interface. Workspaces, sessions, tools, model configuration and execution stay on the Host.
 
+## Why this plugin exists
+
+We tried a lot of remote plugins for DSH: the feature-complete ones were unreliable over the network, and the ones that connected reliably were missing parts of the workflow. Most of them also build the network into the app — relay services, accounts, hole punching — so when the network changes, the whole remote setup breaks. So this plugin only handles the connection: it listens on a port you pick and connects to an IP address you can already reach, and you get the two computers talking with your own VPN, tunnel or port forwarding.
+
 ## IP + port, without intermediaries
 
 The plugin connects directly to the Host's **IP address and listening port**. It does not route through a relay service, require an account or cloud login, or use P2P discovery, hole punching or WebRTC negotiation. A shorter connection path means fewer service dependencies and fewer moving parts when diagnosing reliability problems.
@@ -24,7 +28,7 @@ Earlier plugin names are not aliases: remove any earlier installation through it
 
 ## Release channels
 
-`0.2.0` is the current **`latest`** release and adds CodeX and ACP agent workspaces. Install the unversioned package name (or the GitHub tag `v0.2.0`) on both computers and keep the same version on each side. npm's **`beta`** tag carries prerelease builds for testing.
+`0.2.1` is the current **`latest`** release and adds CodeX and ACP agent workspaces. Install the unversioned package name (or the GitHub tag `v0.2.1`) on both computers and keep the same version on each side. npm's **`beta`** tag carries prerelease builds for testing.
 
 ## Features
 
