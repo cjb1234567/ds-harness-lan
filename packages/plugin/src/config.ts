@@ -1,5 +1,6 @@
 import { hostname } from 'node:os'
 import { isIP } from 'node:net'
+import { DEFAULT_LAN_PORT } from './lan-url.js'
 import type { Volatile, VolatileSnapshot } from '@deepseek-ai/cordis'
 import s from '@deepseek-ai/schemastery'
 import { z } from 'zod'
@@ -285,7 +286,7 @@ export function resolveConfig(input: ConfigInput = {}, env: NodeJS.ProcessEnv = 
     lan: {
       enabled: parsed.lan?.enabled ?? false,
       bindAddress: parsed.lan?.bindAddress ?? '0.0.0.0',
-      port: parsed.lan?.port ?? 59290,
+      port: parsed.lan?.port ?? DEFAULT_LAN_PORT,
       accessToken: parsed.lan?.accessToken ?? '',
       connectTimeoutMs: parsed.lan?.connectTimeoutMs ?? 10_000,
       handshakeTimeoutMs: parsed.lan?.handshakeTimeoutMs ?? 10_000,

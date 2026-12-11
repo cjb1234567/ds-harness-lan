@@ -91599,6 +91599,11 @@ function safeMessage(error62) {
 // src/config.ts
 import { hostname as hostname3 } from "node:os";
 import { isIP } from "node:net";
+
+// src/lan-url.ts
+var DEFAULT_LAN_PORT = 59290;
+
+// src/config.ts
 import s from "@deepseek-ai/schemastery";
 var DEFAULT_REMOTE_SERVER_URL = "https://dsh.r2049.cn";
 var entryConfigSchema = s.object({
@@ -91747,7 +91752,7 @@ function resolveConfig(input4 = {}, env = process.env) {
     lan: {
       enabled: parsed.lan?.enabled ?? false,
       bindAddress: parsed.lan?.bindAddress ?? "0.0.0.0",
-      port: parsed.lan?.port ?? 59290,
+      port: parsed.lan?.port ?? DEFAULT_LAN_PORT,
       accessToken: parsed.lan?.accessToken ?? "",
       connectTimeoutMs: parsed.lan?.connectTimeoutMs ?? 1e4,
       handshakeTimeoutMs: parsed.lan?.handshakeTimeoutMs ?? 1e4,
@@ -91824,7 +91829,7 @@ function normalizeServerUrl(value) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = "0.2.1";
+var PLUGIN_VERSION = "0.2.2-beta.1";
 
 // src/server-api.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;

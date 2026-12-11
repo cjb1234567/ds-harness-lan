@@ -64,8 +64,10 @@
     lanListenerStopped: "Listener is not running.",
     lanInvalidAddress: "Enter a host address without a URL scheme or path",
     lanInvalidPort: "Enter a port from 1 to 65535",
-    lanHostName: "Connection name",
     lanOptionalToken: "Host access token (optional; at least 16 characters if provided)",
+    lanFingerprint: "Host identity fingerprint (optional; 64 hex characters)",
+    lanFingerprintHint: "Public Host key digest, not a secret. Copy it from a Host share URL to pin that Host; leaving it empty trusts the first Host that answers.",
+    lanInvalidFingerprint: "Host identity fingerprint must be 64 hex characters",
     lanTokenTooShort: "Access token must contain at least 16 characters, excluding leading and trailing spaces",
     lanEncrypted: "Encrypted direct connection. WebRTC and relay are not used.",
     lanConnect: "Save and connect",
@@ -409,8 +411,10 @@
     lanListenerStopped: "\u76D1\u542C\u672A\u8FD0\u884C\u3002",
     lanInvalidAddress: "\u8BF7\u8F93\u5165\u4E3B\u673A\u5730\u5740\uFF0C\u4E0D\u542B URL \u534F\u8BAE\u6216\u8DEF\u5F84",
     lanInvalidPort: "\u8BF7\u8F93\u5165 1 \u81F3 65535 \u7684\u7AEF\u53E3",
-    lanHostName: "\u8FDE\u63A5\u540D\u79F0",
     lanOptionalToken: "\u4E3B\u673A\u8BBF\u95EE\u4EE4\u724C\uFF08\u53EF\u9009\uFF1B\u586B\u5199\u65F6\u81F3\u5C11 16 \u4E2A\u5B57\u7B26\uFF09",
+    lanFingerprint: "\u4E3B\u673A\u8EAB\u4EFD\u6307\u7EB9\uFF08\u53EF\u9009\uFF1B64 \u4F4D\u5341\u516D\u8FDB\u5236\uFF09",
+    lanFingerprintHint: "\u4E3B\u673A\u516C\u94A5\u6458\u8981\uFF0C\u4E0D\u662F\u673A\u5BC6\u3002\u53EF\u4ECE\u4E3B\u673A\u7684\u5206\u4EAB\u8FDE\u63A5 URL \u4E2D\u53D6\u5F97\u4EE5\u56FA\u5B9A\u8FD9\u53F0\u4E3B\u673A\uFF1B\u7559\u7A7A\u8868\u793A\u9996\u6B21\u8FDE\u63A5\u65F6\u4FE1\u4EFB\u5E94\u7B54\u7684\u4E3B\u673A\u3002",
+    lanInvalidFingerprint: "\u4E3B\u673A\u8EAB\u4EFD\u6307\u7EB9\u5FC5\u987B\u662F 64 \u4F4D\u5341\u516D\u8FDB\u5236\u5B57\u7B26",
     lanTokenTooShort: "\u8BBF\u95EE\u4EE4\u724C\u81F3\u5C11\u9700\u8981 16 \u4E2A\u5B57\u7B26\uFF08\u4E0D\u8BA1\u9996\u5C3E\u7A7A\u683C\uFF09",
     lanEncrypted: "\u52A0\u5BC6\u76F4\u8FDE\uFF0C\u4E0D\u4F7F\u7528 WebRTC \u6216\u4E2D\u7EE7",
     lanConnect: "\u4FDD\u5B58\u5E76\u8FDE\u63A5",
@@ -1105,7 +1109,9 @@
 .dshDesktopRemoteLocalListener .dshDesktopRemoteListener, .dshDesktopRemoteLocalListener .dshDesktopRemoteShare { gap: 9px; }
 .dshDesktopRemoteLocalListener .dshDesktopRemoteShare { padding: 12px; border: 1px solid var(--dsw-alias-brand-primary); border-radius: 10px; background: var(--dsw-alias-bg-layer-3); }
 .dshDesktopRemoteShareEntry, .dshDesktopRemoteTokenRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; min-width: 0; }
+.dshDesktopRemoteSecretRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; min-width: 0; }
 .dshDesktopRemoteTokenRow { grid-template-columns: minmax(0, 1fr) auto auto; }
+.dshDesktopRemoteSecretRow .dshDesktopRemoteIconButton, .dshDesktopRemoteTokenRow .dshDesktopRemoteIconButton { display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 8px; border-color: transparent; color: var(--dsw-alias-label-secondary); }
 .dshDesktopRemoteLocalListener .dshDesktopRemoteShare input { font-family: monospace; }
 .dshDesktopRemoteLocalListener .dshDesktopRemoteShare p { color: var(--dsw-alias-label-secondary); }
 .dshDesktopRemoteLocalListener .dshDesktopRemoteListenerFields { grid-template-columns: minmax(0, 1fr) minmax(70px, .3fr); gap: 8px; }
@@ -1167,6 +1173,17 @@
   }
 
   // src/client/settings.ts
+  var VISIBILITY_ICON = {
+    show: [
+      "M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z",
+      "M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Z"
+    ],
+    hide: [
+      "M10.6 5.7A10.9 10.9 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17.6 17.6 0 0 1-3.5 4.2M6.3 7.6A17 17 0 0 0 2 12s3.6 6.5 10 6.5c1.5 0 2.9-.4 4.1-1",
+      "m3 3 18 18",
+      "M9.8 9.8a3 3 0 0 0 4.4 4.4"
+    ]
+  };
   function createRemotePluginOptions(React) {
     function RemotePluginOptions(props) {
       let { t } = props, [localDeviceName, setLocalDeviceName] = React.useState(void 0), [loaded, setLoaded] = React.useState(!1), [writable, setWritable] = React.useState(!1), [terminalEnabled, setTerminalEnabled] = React.useState(!1), [remoteToolsEnabled, setRemoteToolsEnabled] = React.useState(!0), [acpBackends, setAcpBackends] = React.useState([]), [acpAvailability, setAcpAvailability] = React.useState({}), [acpChecking, setAcpChecking] = React.useState({}), [acpCheckResults, setAcpCheckResults] = React.useState({}), [settingsView, setSettingsView] = React.useState(void 0), [busy, setBusy] = React.useState(!1), [notice, setNotice] = React.useState(void 0), [error, setError] = React.useState(void 0), alive = React.useRef(!1), pending = React.useRef(!1), applyView = (view) => {
@@ -1321,7 +1338,7 @@
   });
   function createLanSettingsPanel(React) {
     return function(props) {
-      let { t } = props, [view, setView] = React.useState(void 0), [draft, setDraft] = React.useState(void 0), draftDirty = React.useRef(!1), [internalBusy, setBusy] = React.useState(!1), busy = internalBusy || props.externalBusy === !0, [loadError, setLoadError] = React.useState(!1), [remoteFeedback, setRemoteFeedback] = React.useState({}), [localFeedback, setLocalFeedback] = React.useState({}), [editing, setEditing] = React.useState(void 0), [connectionMode, setConnectionMode] = React.useState("url"), tabsId = React.useRef(`remote-connect-${crypto.randomUUID()}`).current, [deleting, setDeleting] = React.useState(void 0), [name, setName] = React.useState(""), [host, setHost] = React.useState(""), [port, setPort] = React.useState(""), [token, setToken] = React.useState(""), [listenerTokenVisible, setListenerTokenVisible] = React.useState(!1), [connectionUrl, setConnectionUrl] = React.useState(""), alive = React.useRef(!1), pending = React.useRef(!1), queuedLoad = React.useRef(!1), [loadRetry, setLoadRetry] = React.useState(0), loadVersion = React.useRef(0), load = async () => {
+      let { t } = props, [view, setView] = React.useState(void 0), [draft, setDraft] = React.useState(void 0), draftDirty = React.useRef(!1), [internalBusy, setBusy] = React.useState(!1), busy = internalBusy || props.externalBusy === !0, [loadError, setLoadError] = React.useState(!1), [remoteFeedback, setRemoteFeedback] = React.useState({}), [localFeedback, setLocalFeedback] = React.useState({}), [editing, setEditing] = React.useState(void 0), [connectionMode, setConnectionMode] = React.useState("url"), tabsId = React.useRef(`remote-connect-${crypto.randomUUID()}`).current, [deleting, setDeleting] = React.useState(void 0), [host, setHost] = React.useState(""), [port, setPort] = React.useState(String(59290)), [token, setToken] = React.useState(""), [fingerprint, setFingerprint] = React.useState(""), [connectionUrlVisible, setConnectionUrlVisible] = React.useState(!1), [hostTokenVisible, setHostTokenVisible] = React.useState(!1), [listenerTokenVisible, setListenerTokenVisible] = React.useState(!1), [connectionUrl, setConnectionUrl] = React.useState(""), alive = React.useRef(!1), pending = React.useRef(!1), queuedLoad = React.useRef(!1), [loadRetry, setLoadRetry] = React.useState(0), loadVersion = React.useRef(0), load = async () => {
         if (pending.current) {
           queuedLoad.current = !0;
           return;
@@ -1410,7 +1427,7 @@
           }
         }
       }, editHost = (entry) => {
-        setEditing(entry), setName(entry?.name ?? ""), setHost(entry?.host ?? ""), setPort(entry === void 0 ? "" : String(entry.port)), setToken(entry?.accessToken ?? ""), setRemoteFeedback({}), entry && setConnectionMode("manual");
+        setEditing(entry), setHost(entry?.host ?? ""), setPort(String(entry === void 0 ? 59290 : entry.port)), setToken(entry?.accessToken ?? ""), setFingerprint(entry?.identityFingerprint ?? ""), setRemoteFeedback({}), entry && setConnectionMode("manual");
       }, submitHost = async (shouldConnect = !1) => {
         if (!(!view || !begin()))
           try {
@@ -1427,13 +1444,18 @@
               feedback("remote", { error: t("lanTokenTooShort") });
               return;
             }
-            let sameAddress = editing !== void 0 && editing.host === address && editing.port === Number(port), entry = {
+            let anchor = fingerprint.trim().toLowerCase();
+            if (anchor !== "" && !/^[0-9a-f]{64}$/.test(anchor)) {
+              feedback("remote", { error: t("lanInvalidFingerprint") });
+              return;
+            }
+            let entry = {
               id: editing?.id ?? crypto.randomUUID(),
-              name: name.trim() || address,
+              name: `${address}:${Number(port)}`,
               host: address,
               port: Number(port),
               ...token === "" ? {} : { accessToken: token },
-              ...sameAddress && editing.identityFingerprint !== void 0 ? { identityFingerprint: editing.identityFingerprint } : {}
+              ...anchor === "" ? {} : { identityFingerprint: anchor }
             };
             await save({ hosts: editing === void 0 ? [...view.config.hosts, entry] : view.config.hosts.map((item) => item.id === entry.id ? entry : item) }, "remote") && (editHost(), shouldConnect ? await connect(entry.id) : feedback("remote", { notice: { key: "lanRemoteSaved" } }));
           } finally {
@@ -1454,7 +1476,7 @@
               // Older URLs carry no anchor; never silently drop an existing one.
               ...endpoint.identityFingerprint === void 0 && existing?.identityFingerprint !== void 0 ? { identityFingerprint: existing.identityFingerprint } : {},
               id: existing?.id ?? crypto.randomUUID(),
-              name: existing?.name || endpoint.host
+              name: `${endpoint.host}:${endpoint.port}`
             };
             await save({ hosts: existing ? view.config.hosts.map((item) => item.id === existing.id ? entry : item) : [...view.config.hosts, entry] }, "remote") && (setConnectionUrl(""), props.onConnect && await connect(entry.id));
           } finally {
@@ -1473,7 +1495,28 @@
           ...type === "number" ? { min: 1, max: 65535, step: 1 } : {},
           onChange: (event) => change(event.target.value)
         })
-      ), renderFeedback = (value) => !value.error && !value.notice ? null : React.createElement("p", {
+      ), visibilityToggle = (visible, change) => {
+        let label = t(visible ? "lanHideToken" : "lanShowToken");
+        return React.createElement("button", {
+          type: "button",
+          className: "dshDesktopRemoteIconButton",
+          disabled: busy,
+          title: label,
+          "aria-label": label,
+          "aria-pressed": visible,
+          onClick: change
+        }, React.createElement("svg", {
+          viewBox: "0 0 24 24",
+          width: 16,
+          height: 16,
+          fill: "none",
+          stroke: "currentColor",
+          strokeWidth: 1.7,
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
+          "aria-hidden": !0
+        }, ...(visible ? VISIBILITY_ICON.hide : VISIBILITY_ICON.show).map((d) => React.createElement("path", { key: d, d }))));
+      }, renderFeedback = (value) => !value.error && !value.notice ? null : React.createElement("p", {
         className: value.error ? "dshDesktopRemoteError" : "dshDesktopRemoteNotice",
         role: value.error ? "alert" : "status",
         "aria-live": "polite"
@@ -1532,9 +1575,14 @@
             { onSubmit: (event) => {
               event.preventDefault(), importUrl();
             } },
-            field(t("lanConnectionUrl"), connectionUrl, (value) => {
-              setConnectionUrl(value), setRemoteFeedback({});
-            }, "password"),
+            React.createElement(
+              "div",
+              { className: "dshDesktopRemoteSecretRow" },
+              field(t("lanConnectionUrl"), connectionUrl, (value) => {
+                setConnectionUrl(value), setRemoteFeedback({});
+              }, connectionUrlVisible ? "text" : "password"),
+              visibilityToggle(connectionUrlVisible, () => setConnectionUrlVisible((current) => !current))
+            ),
             React.createElement("p", null, t("lanUrlHint")),
             React.createElement("button", { className: "dshDesktopRemotePrimary", type: "submit", disabled: busy || !view.writable || !connectionUrl.trim() }, t(props.onConnect ? "lanConnectUrl" : "lanImportUrl"))
           )
@@ -1546,9 +1594,15 @@
             { onSubmit: (event) => {
               event.preventDefault(), submitHost();
             } },
-            field(t("lanHostName"), name, setName),
             React.createElement("div", { className: "dshDesktopRemoteFields" }, field(t("lanHostAddress"), host, setHost), field(t("lanPort"), port, setPort, "number")),
-            field(t("lanOptionalToken"), token, setToken, "password"),
+            React.createElement(
+              "div",
+              { className: "dshDesktopRemoteSecretRow" },
+              field(t("lanOptionalToken"), token, setToken, hostTokenVisible ? "text" : "password"),
+              visibilityToggle(hostTokenVisible, () => setHostTokenVisible((current) => !current))
+            ),
+            field(t("lanFingerprint"), fingerprint, setFingerprint),
+            React.createElement("p", null, t("lanFingerprintHint")),
             React.createElement(
               "div",
               { className: "dshDesktopRemoteActions" },
@@ -1719,12 +1773,7 @@
             field(t("lanAccessToken"), config.accessToken, (value) => {
               update({ accessToken: value });
             }, listenerTokenVisible ? "text" : "password", listening),
-            React.createElement("button", {
-              type: "button",
-              disabled: busy,
-              "aria-pressed": listenerTokenVisible,
-              onClick: () => setListenerTokenVisible((current) => !current)
-            }, t(listenerTokenVisible ? "lanHideToken" : "lanShowToken")),
+            visibilityToggle(listenerTokenVisible, () => setListenerTokenVisible((current) => !current)),
             React.createElement("button", { type: "button", disabled: busy || !view.writable || listening, onClick: () => {
               try {
                 let bytes = crypto.getRandomValues(new Uint8Array(32)), randomToken = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");

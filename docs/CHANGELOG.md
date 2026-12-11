@@ -2,6 +2,26 @@
 
 > **Current scope / 当前范围（2026-12-10）：本插件重新接入 CodeX 与 ACP Agent 工作区（Cursor、Claude、Antigravity、Pi、OpenCode），同时保留原生 Harness 与 LAN 边界。早期「仅原生 Harness」记录仅用于追溯。CodeX/ACP agent workspaces are available again; earlier native-Harness-only entries are historical.**
 
+## 0.2.2-beta.1 — 2026-12-11
+
+> 测试版：npm `beta` dist-tag；`latest` 仍为 `0.2.1`。
+
+### 中文
+
+- 手动连接：新增可选的主机身份指纹输入框，可从主机的分享连接 URL 复制，用于首次连接即固定主机身份；留空仍为首次信任。
+- 手动连接端口默认填入 59290（Host 默认监听端口），只填地址和令牌即可保存。
+- 移除「连接名称」：保存的连接直接以 `地址:端口` 作为名称，减少一次性填写。
+- 连接 URL、主机令牌与本机监听令牌的显示/隐藏改为眼睛图标按钮，便于核对粘贴的长链接和令牌。
+- 兼容性：与 `0.2.1` 无协议或传输变化，可混用；建议两端保持同一版本。
+
+### English
+
+- Manual connection: add an optional Host identity fingerprint field. Copy it from a Host share URL to pin the Host on first contact; an empty field still trusts the first Host that answers.
+- Prefill the manual connection port with 59290, the default Host listener port, so an address and a token are enough to save.
+- Drop the connection name: saved connections are labelled by `address:port` instead of prompting for an extra field.
+- Use eye-icon toggles instead of text buttons for revealing the connection URL, Host token and local listener token.
+- Compatibility: no protocol or transport changes from `0.2.1`; either version can connect, but matching versions are recommended.
+
 ## 0.2.1 — 2026-12-11
 
 ### 中文
@@ -91,8 +111,6 @@
 - Serialize OpenCode history reads so opening the summary and first page together no longer returns `OPENCODE_HISTORY_BUSY`; raise the history replay timeout and raw update limits for cold starts and longer sessions.
 - Preserve safe ACP error codes on history failures.
 - The Android client supports the same agent workspaces and sessions.
-
-## 未发布 — Unreleased
 
 ## 0.2.0-beta.2 — 2026-12-10
 

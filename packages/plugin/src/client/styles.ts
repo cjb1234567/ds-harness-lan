@@ -57,7 +57,9 @@ export const lanStyles = `
 .dshDesktopRemoteLocalListener .dshDesktopRemoteListener, .dshDesktopRemoteLocalListener .dshDesktopRemoteShare { gap: 9px; }
 .dshDesktopRemoteLocalListener .dshDesktopRemoteShare { padding: 12px; border: 1px solid var(--dsw-alias-brand-primary); border-radius: 10px; background: var(--dsw-alias-bg-layer-3); }
 .dshDesktopRemoteShareEntry, .dshDesktopRemoteTokenRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; min-width: 0; }
+.dshDesktopRemoteSecretRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; min-width: 0; }
 .dshDesktopRemoteTokenRow { grid-template-columns: minmax(0, 1fr) auto auto; }
+.dshDesktopRemoteSecretRow .dshDesktopRemoteIconButton, .dshDesktopRemoteTokenRow .dshDesktopRemoteIconButton { display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 8px; border-color: transparent; color: var(--dsw-alias-label-secondary); }
 .dshDesktopRemoteLocalListener .dshDesktopRemoteShare input { font-family: monospace; }
 .dshDesktopRemoteLocalListener .dshDesktopRemoteShare p { color: var(--dsw-alias-label-secondary); }
 .dshDesktopRemoteLocalListener .dshDesktopRemoteListenerFields { grid-template-columns: minmax(0, 1fr) minmax(70px, .3fr); gap: 8px; }

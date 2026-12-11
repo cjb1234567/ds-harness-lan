@@ -1,9 +1,23 @@
 import type { LocalizedMessage, Translate } from '../client-locale.js'
 import { lanStyles } from './styles.js'
-import { formatLanConnectionUrl, parseLanConnectionUrl } from '../lan-url.js'
+import { DEFAULT_LAN_PORT, formatLanConnectionUrl, parseLanConnectionUrl } from '../lan-url.js'
 import type { StatusFeed } from '../status-stream.js'
 import { messageOf } from './presentation.js'
 import type { ClientReact, PluginSettingsView, RemoteStatus } from './types.js'
+
+// Eye icons for the visibility toggles. The icon shows the action, so a masked
+// field offers "show" and a revealed one offers "hide".
+const VISIBILITY_ICON = {
+  show: [
+    'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z',
+    'M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Z',
+  ],
+  hide: [
+    'M10.6 5.7A10.9 10.9 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17.6 17.6 0 0 1-3.5 4.2M6.3 7.6A17 17 0 0 0 2 12s3.6 6.5 10 6.5c1.5 0 2.9-.4 4.1-1',
+    'm3 3 18 18',
+    'M9.8 9.8a3 3 0 0 0 4.4 4.4',
+  ],
+} as const
 
 export function createRemotePluginOptions(React: ClientReact) {
   function RemotePluginOptions(props: {
@@ -180,10 +194,12 @@ export function createLanSettingsPanel(React: ClientReact) {
     const [connectionMode, setConnectionMode] = React.useState<'url' | 'manual'>('url')
     const tabsId = React.useRef(`remote-connect-${crypto.randomUUID()}`).current
     const [deleting, setDeleting] = React.useState<string | undefined>(undefined)
-    const [name, setName] = React.useState('')
     const [host, setHost] = React.useState('')
-    const [port, setPort] = React.useState('')
+    const [port, setPort] = React.useState(String(DEFAULT_LAN_PORT))
     const [token, setToken] = React.useState('')
+    const [fingerprint, setFingerprint] = React.useState('')
+    const [connectionUrlVisible, setConnectionUrlVisible] = React.useState(false)
+    const [hostTokenVisible, setHostTokenVisible] = React.useState(false)
     const [listenerTokenVisible, setListenerTokenVisible] = React.useState(false)
     const [connectionUrl, setConnectionUrl] = React.useState('')
     const alive = React.useRef(false)
@@ -294,8 +310,9 @@ export function createLanSettingsPanel(React: ClientReact) {
       catch (reason) { feedback('remote', { error: messageOf(reason) }) }
     }
     const editHost = (entry?: LanHost): void => {
-      setEditing(entry); setName(entry?.name ?? ''); setHost(entry?.host ?? '')
-      setPort(entry === undefined ? '' : String(entry.port)); setToken(entry?.accessToken ?? '')
+      setEditing(entry); setHost(entry?.host ?? '')
+      setPort(entry === undefined ? String(DEFAULT_LAN_PORT) : String(entry.port))
+      setToken(entry?.accessToken ?? ''); setFingerprint(entry?.identityFingerprint ?? '')
       setRemoteFeedback({}); if (entry) setConnectionMode('manual')
     }
     const submitHost = async (shouldConnect = false): Promise<void> => {
@@ -305,11 +322,13 @@ export function createLanSettingsPanel(React: ClientReact) {
         if (!address || /[\s/?#@]/.test(address) || address.includes('://')) { feedback('remote', { error: t('lanInvalidAddress') }); return }
         if (!validPort(port)) { feedback('remote', { error: t('lanInvalidPort') }); return }
         if (token !== '' && token.trim().length < 16) { feedback('remote', { error: t('lanTokenTooShort') }); return }
-        const sameAddress = editing !== undefined && editing.host === address && editing.port === Number(port)
+        const anchor = fingerprint.trim().toLowerCase()
+        if (anchor !== '' && !/^[0-9a-f]{64}$/.test(anchor)) { feedback('remote', { error: t('lanInvalidFingerprint') }); return }
+        // Saved connections have no user-visible label: the address is the label.
         const entry: LanHost = {
-          id: editing?.id ?? crypto.randomUUID(), name: name.trim() || address, host: address, port: Number(port),
+          id: editing?.id ?? crypto.randomUUID(), name: `${address}:${Number(port)}`, host: address, port: Number(port),
           ...(token === '' ? {} : { accessToken: token }),
-          ...(sameAddress && editing.identityFingerprint !== undefined ? { identityFingerprint: editing.identityFingerprint } : {}),
+          ...(anchor === '' ? {} : { identityFingerprint: anchor }),
         }
         if (await save({ hosts: editing === undefined ? [...view.config.hosts, entry] : view.config.hosts.map(item => item.id === entry.id ? entry : item) }, 'remote')) {
           editHost()
@@ -330,7 +349,7 @@ export function createLanSettingsPanel(React: ClientReact) {
           // Older URLs carry no anchor; never silently drop an existing one.
           ...(endpoint.identityFingerprint === undefined && existing?.identityFingerprint !== undefined
             ? { identityFingerprint: existing.identityFingerprint } : {}),
-          id: existing?.id ?? crypto.randomUUID(), name: existing?.name || endpoint.host,
+          id: existing?.id ?? crypto.randomUUID(), name: `${endpoint.host}:${endpoint.port}`,
         }
         if (await save({ hosts: existing ? view.config.hosts.map(item => item.id === existing.id ? entry : item) : [...view.config.hosts, entry] }, 'remote')) {
           setConnectionUrl(''); if (props.onConnect) await connect(entry.id)
@@ -343,6 +362,16 @@ export function createLanSettingsPanel(React: ClientReact) {
         ...(type === 'number' ? { min: 1, max: 65535, step: 1 } : {}),
         onChange: (event: Event) => change((event.target as HTMLInputElement).value),
       }))
+    const visibilityToggle = (visible: boolean, change: () => void): unknown => {
+      const label = t(visible ? 'lanHideToken' : 'lanShowToken')
+      return React.createElement('button', {
+        type: 'button', className: 'dshDesktopRemoteIconButton', disabled: busy,
+        title: label, 'aria-label': label, 'aria-pressed': visible, onClick: change,
+      }, React.createElement('svg', {
+        viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
+      }, ...(visible ? VISIBILITY_ICON.hide : VISIBILITY_ICON.show).map(d => React.createElement('path', { key: d, d }))))
+    }
     const renderFeedback = (value: Feedback): unknown => !value.error && !value.notice ? null : React.createElement('p', {
       className: value.error ? 'dshDesktopRemoteError' : 'dshDesktopRemoteNotice', role: value.error ? 'alert' : 'status', 'aria-live': 'polite',
     }, value.error ?? t(value.notice!.key, value.notice!.params))
@@ -384,14 +413,19 @@ export function createLanSettingsPanel(React: ClientReact) {
       connectionMode === 'url'
         ? React.createElement('div', { role: 'tabpanel', id: `${tabsId}-url-panel`, 'aria-labelledby': `${tabsId}-url-tab` },
 React.createElement('form', { onSubmit: (event: Event) => { event.preventDefault(); void importUrl() } },
-        field(t('lanConnectionUrl'), connectionUrl, value => { setConnectionUrl(value); setRemoteFeedback({}) }, 'password'),
+        React.createElement('div', { className: 'dshDesktopRemoteSecretRow' },
+          field(t('lanConnectionUrl'), connectionUrl, value => { setConnectionUrl(value); setRemoteFeedback({}) }, connectionUrlVisible ? 'text' : 'password'),
+          visibilityToggle(connectionUrlVisible, () => setConnectionUrlVisible(current => !current))),
         React.createElement('p', null, t('lanUrlHint')),
         React.createElement('button', { className: 'dshDesktopRemotePrimary', type: 'submit', disabled: busy || !view.writable || !connectionUrl.trim() }, t(props.onConnect ? 'lanConnectUrl' : 'lanImportUrl'))))
         : React.createElement('div', { role: 'tabpanel', id: `${tabsId}-manual-panel`, 'aria-labelledby': `${tabsId}-manual-tab` },
         React.createElement('form', { onSubmit: (event: Event) => { event.preventDefault(); void submitHost() } },
-          field(t('lanHostName'), name, setName),
           React.createElement('div', { className: 'dshDesktopRemoteFields' }, field(t('lanHostAddress'), host, setHost), field(t('lanPort'), port, setPort, 'number')),
-          field(t('lanOptionalToken'), token, setToken, 'password'),
+          React.createElement('div', { className: 'dshDesktopRemoteSecretRow' },
+            field(t('lanOptionalToken'), token, setToken, hostTokenVisible ? 'text' : 'password'),
+            visibilityToggle(hostTokenVisible, () => setHostTokenVisible(current => !current))),
+          field(t('lanFingerprint'), fingerprint, setFingerprint),
+          React.createElement('p', null, t('lanFingerprintHint')),
           React.createElement('div', { className: 'dshDesktopRemoteActions' },
             React.createElement('button', { type: 'submit', disabled: busy || !view.writable || !host.trim() }, t('save')),
             props.onConnect ? React.createElement('button', { type: 'button', disabled: busy || !view.writable || !host.trim(), onClick: () => void submitHost(true) }, t('lanConnect')) : null,
@@ -467,8 +501,7 @@ React.createElement('form', { onSubmit: (event: Event) => { event.preventDefault
           field(t('lanPort'), config.port, value => { update({ port: value }) }, 'number', listening)),
         React.createElement('div', { className: 'dshDesktopRemoteTokenRow' },
           field(t('lanAccessToken'), config.accessToken, value => { update({ accessToken: value }) }, listenerTokenVisible ? 'text' : 'password', listening),
-          React.createElement('button', { type: 'button', disabled: busy, 'aria-pressed': listenerTokenVisible,
-            onClick: () => setListenerTokenVisible(current => !current) }, t(listenerTokenVisible ? 'lanHideToken' : 'lanShowToken')),
+          visibilityToggle(listenerTokenVisible, () => setListenerTokenVisible(current => !current)),
           React.createElement('button', { type: 'button', disabled: busy || !view.writable || listening, onClick: () => {
             try {
               const bytes = crypto.getRandomValues(new Uint8Array(32))

@@ -1,3 +1,9 @@
+/**
+ * Default LAN Host listener port. The manual connection form prefills it so a
+ * Host running the default configuration only needs an address and a token.
+ */
+export const DEFAULT_LAN_PORT = 59290
+
 /** Connection data for the LAN client, not a browsable Host web page. */
 export interface LanConnectionAddress {
   /** Canonical IP literal without IPv6 brackets; DNS names are not accepted. */
