@@ -22,6 +22,8 @@
 
 ### 中文
 
+- LAN 认证安全加固：共享 token 不再经明文 HTTP/WS 传输，改为 Noise IK 握手内的加密证明，并绑定 Noise 实际证明的客户端静态公钥；Host 在固定身份、开放业务前校验。
+- 连接 URL 支持 Host 身份指纹（SHA-256）：客户端在出示 token 证明前核对，导入可信 URL 时首次配对即由程序自动校验主机身份。
 - 远程工作区新增 Host 上的 CodeX 与 ACP Agent（Cursor、Claude、Antigravity、Pi、OpenCode）工作区：可浏览会话、继续对话、处理审批，并使用其支持的文件与终端。
 - 插件设置新增「更多 Coding Agent」，可逐后端检测可用性并启用/停用；缺失的后端不影响 Harness、LAN 或其他后端。
 - 修复打开 CodeX 会话时，Harness 请求 500 条历史被 Host 的 200 条上限拒绝，导致「The CodeX call parameters are invalid」；客户端按 Host 上限分页并继续加载更早记录。
@@ -31,6 +33,8 @@
 
 ### English
 
+- LAN authentication hardening: the shared token no longer travels over plain HTTP/WS; it is proved inside the Noise IK handshake and bound to the client key Noise actually verified. The Host checks it before pinning or opening business routing.
+- Connection URLs can carry the Host identity fingerprint (SHA-256); the client verifies it before revealing the token proof, so a URL from a trusted channel anchors first contact and the program verifies the Host identity automatically.
 - Remote workspaces now include CodeX and ACP agent workspaces on the Host (Cursor, Claude, Antigravity, Pi and OpenCode): browse sessions, continue conversations, handle approvals, and use supported files/terminals.
 - Plugin settings gain More Coding Agents with per-backend availability checks and enable/disable controls; missing backends do not block Harness, LAN or other backends.
 - Fix CodeX history failing with “The CodeX call parameters are invalid” when Harness requests 500 messages but the Host caps a page at 200; the client now pages at the Host limit and loads older records through `hasMore`.
